@@ -185,4 +185,12 @@
     url = "https://kick.com";
     match = "orgm-home-kick";
   }
+  {
+    id = "wifi";
+    type = "terminal";
+    name = "Wi-Fi";
+    workspace = "24";
+    control = "keyboard";
+    match = "orgm-home-wifi";
+  }
 ]

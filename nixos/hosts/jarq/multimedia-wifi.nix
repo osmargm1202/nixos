@@ -25,6 +25,23 @@
       # wl can reject MAC changes and subsequent scans (BCME error 23).
       # Keep the hardware address and disable power saving on this appliance.
       networking.networkmanager.wifi.scanRandMacAddress = false;
+      networking.networkmanager.logLevel = "INFO";
+      networking.networkmanager.settings.main.autoconnect-retries-default = 0;
+      # Apply metadata to existing private profiles without copying their PSKs
+      # into the Nix store. Do not activate/deactivate any connection here.
+      systemd.services.orgm-jarq-wifi-profile-defaults = {
+        description = "Jarq Wi-Fi profile defaults (preserve NetworkManager secrets)";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "NetworkManager.service" ];
+        requires = [ "NetworkManager.service" ];
+        path = [ pkgs.networkmanager ];
+        serviceConfig = {
+          Type = "oneshot";
+          UMask = "0077";
+          TimeoutStartSec = 60;
+        };
+        script = builtins.readFile ./wifi-profile-defaults.sh;
+      };
       networking.networkmanager.settings."connection-jarq-wifi" = {
         "match-device" = "interface-name:wlp2s0";
         "wifi.cloned-mac-address" = "permanent";

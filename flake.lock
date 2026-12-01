@@ -462,17 +462,17 @@
     "orgm-multimedia": {
       "flake": false,
       "locked": {
-        "lastModified": 1793839238,
-        "narHash": "sha256-/qXPT6pZfYvl640hE21CXSZv9BFVLreO7vwHiFufW2Y=",
+        "lastModified": 1796167277,
+        "narHash": "sha256-ge+d1JhwIQU0plwavd2Rfxtle9FPjtIDHXGCZOU6Mew=",
         "owner": "osmargm1202",
         "repo": "orgm-multimedia",
-        "rev": "45ee9bcbbe09aac5fcd9ef72bdc7008eb5c7504f",
+        "rev": "188a69777ca7adf1f0a98d8346cffad9c34403b2",
         "type": "github"
       },
       "original": {
         "owner": "osmargm1202",
         "repo": "orgm-multimedia",
-        "rev": "45ee9bcbbe09aac5fcd9ef72bdc7008eb5c7504f",
+        "rev": "188a69777ca7adf1f0a98d8346cffad9c34403b2",
         "type": "github"
       }
     },

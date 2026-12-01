@@ -27,7 +27,7 @@
     };
     nix-flatpak.url = "github:gmodena/nix-flatpak";
     orgm-multimedia = {
-      url = "github:osmargm1202/orgm-multimedia/45ee9bcbbe09aac5fcd9ef72bdc7008eb5c7504f";
+      url = "github:osmargm1202/orgm-multimedia/188a69777ca7adf1f0a98d8346cffad9c34403b2";
       flake = false;
     };
     cinnamon-spices-extensions = {

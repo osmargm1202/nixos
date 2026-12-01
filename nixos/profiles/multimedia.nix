@@ -419,7 +419,8 @@ in
           "org.freedesktop.NetworkManager.network-control",
           "org.freedesktop.NetworkManager.wifi.scan",
           "org.freedesktop.NetworkManager.enable-disable-wifi",
-          "org.freedesktop.NetworkManager.settings.modify.own"
+          "org.freedesktop.NetworkManager.settings.modify.own",
+          "org.freedesktop.NetworkManager.settings.modify.system"
         ].indexOf(action.id) !== -1) return polkit.Result.YES;
       });
       polkit.addRule(function(action, subject) {
@@ -471,6 +472,7 @@ in
         workspace 21 output eDP-1
         workspace 22 output eDP-1
         workspace 23 output eDP-1
+        workspace 24 output eDP-1
         workspace 13 output eDP-1
         workspace 99 output HDMI-A-1
         no_focus [app_id="at.yrlf.wl_mirror"]
