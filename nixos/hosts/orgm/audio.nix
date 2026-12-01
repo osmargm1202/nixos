@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 let
   # Scope the ACP profile and mixer path to this exact USB adapter. Old saved
@@ -28,6 +28,11 @@ let
     input-mappings = mono-fallback
     priority = 6501
   '';
+  headsetEchoCancel = pkgs.writeShellApplication {
+    name = "orgm-headset-echo-cancel";
+    runtimeInputs = [ pkgs.pulseaudio pkgs.jq pkgs.coreutils ];
+    text = builtins.readFile ./audio/headset-echo-cancel.sh;
+  };
   setOrgmDefaultAudio = pkgs.writeShellApplication {
     name = "pipewire-orgm-default-audio";
     runtimeInputs = [
@@ -136,6 +141,18 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
       ExecStart = "${setOrgmDefaultAudio}/bin/pipewire-orgm-default-audio";
+    };
+  };
+
+  systemd.user.services.orgm-headset-echo-cancel = {
+    description = "Cancel desktop audio leaking into the ORGM rear headset microphone";
+    wantedBy = [ "pipewire-pulse.service" ];
+    after = [ "pipewire-pulse.service" "wireplumber-orgm-default-audio.service" ];
+    partOf = [ "pipewire-pulse.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = lib.getExe headsetEchoCancel;
     };
   };
 }
