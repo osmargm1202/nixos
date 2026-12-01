@@ -150,19 +150,9 @@ let
   '';
   monitorHotplug = pkgs.writeShellApplication {
     name = "orgm-i3-monitor-hotplug";
-    runtimeInputs = [ pkgs.autorandr pkgs.xrandr pkgs.gawk pkgs.coreutils ];
+    runtimeInputs = [ pkgs.autorandr pkgs.xrandr pkgs.xset ];
     text = ''
-      # NVIDIA can report an HDMI connection in XRandR without a DRM hotplug event.
-      previous=""
-      while true; do
-        outputs="$(xrandr --query | awk '$2 == "connected" {print $1}')"
-        if [[ -n "$outputs" && "$outputs" != "$previous" ]]; then
-          if autorandr --change --match-edid; then
-            previous="$outputs"
-          fi
-        fi
-        sleep 5
-      done
+      exec ${pkgs.python3}/bin/python3 ${./i3-monitor-hotplug.py}
     '';
   };
   sunshineEnabled = config.services.sunshine.enable;
@@ -296,6 +286,11 @@ in
     # SDDM must decide the type before starting Xorg. Fixing it in the i3
     # launcher is too late: PAM's global Wayland value selects the wrong path.
     environment.sessionVariables.XDG_SESSION_TYPE = lib.mkForce null;
+    # On this host, S3 can resume userspace while both NVIDIA outputs stay dark.
+    environment.etc."systemd/sleep.conf.d/90-orgm-s2idle.conf".text = ''
+      [Sleep]
+      MemorySleepMode=s2idle
+    '';
     services.xserver.enable = lib.mkOverride 90 true;
     services.xserver.desktopManager.xterm.enable = false;
     services.displayManager.sessionPackages = [ desktop ];
