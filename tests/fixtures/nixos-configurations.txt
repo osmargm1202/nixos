@@ -6,5 +6,8 @@ lenovo
 lenovo-server
 orgm
 orgm-ryoku
+orgm-server
+osmar
 thinkpad11e
 x13
+zbook

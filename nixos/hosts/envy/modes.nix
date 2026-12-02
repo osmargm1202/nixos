@@ -9,6 +9,8 @@ let
     programs.niri.enable = lib.mkForce false;
     programs.labwc.enable = lib.mkForce false;
     services.displayManager.sddm.enable = lib.mkForce false;
+    services.displayManager.gdm.enable = lib.mkForce false;
+    orgm.multiDesktop.enable = lib.mkForce false;
     services.displayManager.autoLogin.enable = lib.mkForce false;
     services.xserver = {
       enable = lib.mkForce false;

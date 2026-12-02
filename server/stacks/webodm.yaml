@@ -1,0 +1,48 @@
+# WebODM (drone map). Stand-alone version of the upstream compose files so the stack
+# does not depend on a git checkout. Data: bind mounts under /home/osmarg/services/webodm
+# (restored from the old docker volumes webodm_appmedia / webodm_dbdata).
+# Secret: /home/osmarg/services/webodm/webodm.env with WO_SECRET_KEY.
+name: webodm
+x-env: &env
+  WO_HOST: localhost
+  WO_PORT: "8000"
+  WO_DEBUG: "NO"
+  WO_DEV: "NO"
+  WO_BROKER: redis://broker
+  WO_DEFAULT_NODES: "1"
+services:
+  db:
+    image: opendronemap/webodm_db@sha256:03f18ec0089325ec2b8975ba1781277bcdc212b6d86c9de33f6409d313e90430
+    container_name: db
+    volumes: [ "/home/osmarg/services/webodm/dbdata:/var/lib/postgresql/data" ]
+    restart: unless-stopped
+    oom_score_adj: -100
+  broker:
+    image: redis@sha256:92b8b307ee28ed74da17578064c73307ad41e43f422f0b7e4e91498b406c59e3 # 7.0.10
+    container_name: broker
+    restart: unless-stopped
+    oom_score_adj: -500
+  webapp:
+    image: opendronemap/webodm_webapp@sha256:51594181aeea5973f936d2f3f8ba8445be0e4703490d8578566ef013709c8db5
+    container_name: webapp
+    entrypoint: /bin/bash -c "chmod +x /webodm/*.sh && /bin/bash -c \"/webodm/wait-for-postgres.sh db /webodm/wait-for-it.sh -t 0 broker:6379 -- /webodm/start.sh\""
+    env_file: [ /home/osmarg/services/webodm/webodm.env ]
+    environment: *env
+    volumes: [ "/home/osmarg/services/webodm/appmedia:/webodm/app/media" ]
+    ports: [ "127.0.0.1:8000:8000" ]
+    depends_on: [ db, broker, worker, node-odm ]
+    restart: unless-stopped
+  worker:
+    image: opendronemap/webodm_webapp@sha256:51594181aeea5973f936d2f3f8ba8445be0e4703490d8578566ef013709c8db5
+    container_name: worker
+    entrypoint: /bin/bash -c "/webodm/wait-for-postgres.sh db /webodm/wait-for-it.sh -t 0 broker:6379 -- /webodm/wait-for-it.sh -t 0 webapp:8000 -- /webodm/worker.sh start"
+    env_file: [ /home/osmarg/services/webodm/webodm.env ]
+    environment: *env
+    volumes: [ "/home/osmarg/services/webodm/appmedia:/webodm/app/media" ]
+    depends_on: [ db, broker ]
+    restart: unless-stopped
+    oom_score_adj: 250
+  node-odm:
+    image: opendronemap/nodeodm@sha256:cb07d06e21fd6189cfad287c6fedfa0b72568100355635cd9035cb86eed42ee2
+    restart: unless-stopped
+    oom_score_adj: 500

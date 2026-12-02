@@ -113,7 +113,12 @@ func (r *Runtime) collect() error {
 	for _, p := range r.Programs {
 		layers = append(layers, "users/"+r.User+"/programs/"+p)
 	}
-	layers = append(layers, "users/"+r.User+"/profiles/"+r.Profile, "hosts/"+r.Host+"/shared", "hosts/"+r.Host+"/profiles/"+r.Profile)
+	layers = append(layers, "users/"+r.User+"/profiles/"+r.Profile)
+	// The renamed desktop inherits the existing board-specific files.
+	if r.Host == "osmar" {
+		layers = append(layers, "hosts/orgm/shared", "hosts/orgm/profiles/"+r.Profile)
+	}
+	layers = append(layers, "hosts/"+r.Host+"/shared", "hosts/"+r.Host+"/profiles/"+r.Profile)
 	r.Files = map[string]string{}
 	for _, layer := range layers {
 		root := filepath.Join(r.Repository, "dotfiles/config", layer)

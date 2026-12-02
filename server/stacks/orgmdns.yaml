@@ -1,0 +1,15 @@
+# Dynamic DNS updater (Cloudflare) + mail digest. Image is a local build: `docker save`
+# it before wiping the old host and `docker load` after install.
+name: orgmdns
+services:
+  orgmdns:
+    image: orgmdns:correo-9ace318
+    pull_policy: never
+    container_name: orgmdns
+    restart: always
+    env_file: [ /home/osmarg/services/orgmdns/.env ]
+    command: [ "--debug" ]
+    environment: { NOTIFICATION_DIR: /notifications, NOTIFICATION_SETTLE_SECONDS: "90" }
+    volumes:
+      - /home/osmarg/orgmdns/logs:/app/logs
+      - /home/osmarg/notification-events:/notifications

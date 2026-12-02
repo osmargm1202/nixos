@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root-only, allowlisted SDDM theme switch. Does not start/stop any service.
+"""Root-only, allowlisted Qylock theme switch. Does not start/stop any service.
 
 Paths and Qt environment are substituted at build time in the immutable Nix
 store. The CLI accepts only `select SLUG` or `init`; never a user-provided path.
@@ -17,7 +17,7 @@ PACKAGE = Path('@package@')
 DEFAULT_THEME = '@default_theme@'
 QT_ENVIRONMENT = json.loads('@qt_environment@')
 STATE = Path('/var/lib/orgm-qylock')
-DROPIN = Path('/etc/sddm.conf.d/90-orgm-qylock.conf')
+DROPIN = Path('/etc/sddm.conf.d/90-orgm-qylock.conf') if '@manage_sddm@' != 'false' else None
 MARKER = '# Managed by orgm-qylock; changes take effect at the next login.\n'
 
 
@@ -114,7 +114,8 @@ def apply_theme(slug, package=PACKAGE, state=STATE, dropin=DROPIN):
         raise ValueError('Theme escaped the pinned source or has no Main.qml')
     trusted_directory(state)
     trusted_directory(state/'sddm')
-    trusted_directory(dropin.parent)
+    if dropin is not None:
+        trusted_directory(dropin.parent)
     lock_fd = os.open(state/'apply.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     backups = []
     temporary = state/'sddm'/f'.current-{os.getpid()}'
@@ -123,7 +124,7 @@ def apply_theme(slug, package=PACKAGE, state=STATE, dropin=DROPIN):
         if not stat.S_ISREG(lock_info.st_mode) or lock_info.st_uid != os.geteuid() or lock_info.st_mode & 0o077:
             raise ValueError('Unsafe theme switch lock')
         fcntl.flock(lock_fd, fcntl.LOCK_EX)
-        declarative = managed_dropin(dropin, state)
+        write_dropin = dropin is not None and not managed_dropin(dropin, state)
         target, selection = state/'sddm/current', state/'selection'
         if os.path.lexists(target) and (not target.is_symlink() or target.lstat().st_uid != os.geteuid()):
             raise ValueError('Refusing to replace a non-owned theme symlink')
@@ -133,11 +134,11 @@ def apply_theme(slug, package=PACKAGE, state=STATE, dropin=DROPIN):
                 raise ValueError('Unsafe theme selection state')
         if os.path.lexists(temporary):
             raise ValueError('Unexpected temporary theme entry')
-        for path in ([dropin] if not declarative else []) + [selection, target]:
+        for path in ([dropin] if write_dropin else []) + [selection, target]:
             backups.append((path, snapshot(path)))
         temporary.symlink_to(theme)
         try:
-            if not declarative:
+            if write_dropin:
                 content = MARKER + '[Theme]\nCurrent=current\nThemeDir=' + str(state/'sddm')
                 content += '\n[General]\nGreeterEnvironment=' + greeter_environment(dropin) + '\n'
                 atomic_text(dropin, content)
@@ -162,7 +163,7 @@ def apply_theme(slug, package=PACKAGE, state=STATE, dropin=DROPIN):
 
 def main(args):
     if os.geteuid() != 0:
-        raise PermissionError('Use pkexec; this helper only changes root-owned SDDM state')
+        raise PermissionError('Use pkexec; this helper only changes root-owned Qylock state')
     if args == ['init']:
         selection = STATE/'selection'
         slug = selection.read_text().strip() if selection.is_file() else DEFAULT_THEME

@@ -41,7 +41,7 @@ in
     # exportar buffers VAAPI/dmabuf hacia KWin (que falla silenciosamente
     # en NVIDIA y se lleva el cursor con ella).
     systemd.services.display-manager.environment =
-      lib.mkIf config.services.displayManager.sddm.wayland.enable
+      lib.mkIf (config.services.displayManager.sddm.enable && config.services.displayManager.sddm.wayland.enable)
         {
           # The sddm user has no Home Manager cursor configuration or icon search path.
           XCURSOR_THEME = cursorTheme;

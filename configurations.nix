@@ -12,7 +12,7 @@ let
 in
 {
   inherit (historical) profiles;
-  aliases = { };
+  aliases.orgm = "osmar";
   configurations = {
     thinkpad11e = {
       role = "desktop";
@@ -41,7 +41,14 @@ in
       hardware = ./nixos/hosts/x13/hardware-configuration.nix;
       extraModules = [ ./nixos/hosts/x13/default.nix ];
     };
-    envy = historical.configurations.envy;
+    envy = historical.configurations.envy // {
+      extraModules = historical.configurations.envy.extraModules ++ [
+        ./nixos/profiles/multi-desktop.nix
+        ./nixos/profiles/gnome.nix
+        ./nixos/profiles/hyprland/hyprland.nix
+        ./nixos/hosts/envy/gnome.nix
+      ];
+    };
     lenovo = historical.configurations.lenovo-ryoku;
     lenovo-server = {
       role = "terminal";
@@ -50,8 +57,23 @@ in
       hardware = ./nixos/hosts/lenovo/hardware-configuration.nix;
       extraModules = [ ./nixos/hosts/lenovo/server.nix ];
     };
-    orgm = historical.configurations.orgm-hyprland;
-    orgm-ryoku = historical.configurations.orgm-ryoku;
+    # Home server (HP EliteDesk): replaces the Arch host reachable as `orgm`.
+    orgm-server = {
+      role = "terminal";
+      hostName = "orgm-server";
+      profileName = "terminal";
+      userName = "osmarg";
+      hardware = ./nixos/hosts/orgm-server/hardware-configuration.nix;
+      extraModules = [ ./nixos/hosts/orgm-server/default.nix ];
+    };
+    osmar = historical.configurations.orgm-hyprland // {
+      hostName = "osmar";
+      extraModules = historical.configurations.orgm-hyprland.extraModules ++ [
+        ./nixos/profiles/multi-desktop.nix
+        ./nixos/profiles/gnome.nix
+      ];
+    };
+    orgm-ryoku = historical.configurations.orgm-ryoku // { hostName = "osmar"; };
     ero = historical.configurations.ero-i3;
     jarq = jarqMultimedia;
     jarq-multimedia = jarqMultimedia;

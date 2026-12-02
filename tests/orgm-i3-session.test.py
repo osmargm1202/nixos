@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""The normal i3 profile must coexist with Hyprland without a gaming variant."""
+"""The OsMar i3 session keeps its integrations alongside the other desktops."""
 import importlib.machinery,importlib.util,json,os,re,subprocess,tempfile
 from types import SimpleNamespace
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 projection='''s: let c=s.config; r=c.specialisation.server.configuration; in {
  x11=c.services.xserver.enable; hypr=c.programs.hyprland.enable;
+ host=c.networking.hostName;
+ gdm=c.services.displayManager.gdm.enable;
  default=c.services.displayManager.defaultSession;
  autoLogin=c.services.displayManager.autoLogin;
  browsers=c.programs.firefox.enable && c.orgm.chromium.enable && !c.orgm.browser.enable;
@@ -16,7 +18,7 @@ projection='''s: let c=s.config; r=c.specialisation.server.configuration; in {
  sunshine=c.services.sunshine.enable; tailscale=c.services.tailscale.enable;
  syncthing=c.home-manager.users.osmarg.systemd.user.services ? syncthing;
  dropins=builtins.attrNames c.home-manager.users.osmarg.xdg.configFile;
- greeter=c.services.displayManager.sddm.wayland.enable;
+ greeter=c.services.displayManager.gdm.enable && !c.services.displayManager.sddm.enable;
  sessions=c.services.displayManager.sessionData.sessionNames;
  variables=c.environment.sessionVariables;
  pamEnvironment=c.environment.etc."pam/environment".text;
@@ -43,24 +45,25 @@ r=subprocess.run(['nix','eval','--impure','--json',f'path:{root}#nixosConfigurat
 assert r.returncode==0,r.stderr
 c=json.loads(r.stdout)
 assert c['x11'] and c['hypr'] and c['greeter']
-assert c['default']=='orgm-i3' and c['specialisations']==['server']
+assert c['host']=='osmar' and c['default'] is None and c['gdm']
+assert c['specialisations']==['server']
 assert c['browsers'] and c['defaultBrowser']=='firefox.desktop'
 assert {'orgm-code','orgm-automation','dgii-facturador'} <= set(c['webapps'])
 assert 'ExecStart=\nExecStart=/nix/store/' in c['sunshineDropin']
-assert c['autoLogin']=={'enable':True,'user':'osmarg'} and c['serverAutoLogin'] is False
-assert 'orgm-i3' in c['sessions'] and 'hyprland' in c['sessions'] and 'orgm-gaming' not in c['sessions']
+assert c['autoLogin']['enable'] is False and c['serverAutoLogin'] is False
+assert {'orgm-i3', 'hyprland', 'sway', 'gnome'} <= set(c['sessions'])
+assert 'orgm-gaming' not in c['sessions']
 assert c['sunshine'] and c['tailscale'] and c['syncthing']
 assert not any('90-orgm-gaming' in p for p in c['dropins'])
 assert c['clipcat']==['orgm-i3-session.target'] and not c['picom'] and not c['picomPackages']
-assert c['oskTargets']==['orgm-hyprland-session.target']
+assert {'orgm-hyprland-session.target', 'sway-session.target'} <= set(c['oskTargets'])
 assert c['oskCondition']=='XDG_SESSION_TYPE=wayland'
 assert c['guards']==['[Unit]\nConditionEnvironment=!XDG_CURRENT_DESKTOP=i3\n']+['[Unit]\nConditionEnvironment=XDG_SESSION_TYPE=wayland\n']*3
 assert not c['autorandr']
 assert 'XDG_SESSION_TYPE' not in c['variables']
-# SDDM reads PAM before starting the X server or the session launcher. A
-# Wayland value here makes it run an X11 desktop through wayland-session.
+# The selected session provides the type before the i3 launcher runs.
 assert not re.search(r'^XDG_SESSION_TYPE\s',c['pamEnvironment'],re.M)
-assert c['variables']['QT_QPA_PLATFORM']=='wayland'
+assert 'QT_QPA_PLATFORM' not in c['variables']
 assert '--profile i3 bootstrap' in c['bootstrap']
 assert not c['server']['x11'] and not c['server']['hypr']
 assert not any('orgm-i3-x11-session' in p for p in c['server']['packages'])

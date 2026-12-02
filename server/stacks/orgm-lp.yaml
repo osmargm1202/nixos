@@ -1,0 +1,8 @@
+# ORGM landing page (single deployment; orgm_nextjs / orgm-lp are the same service).
+name: orgm-landing-page
+services:
+  orgm-landing-page:
+    image: orgmcr.or-gm.com/osmargm1202/orgm-landing-page@sha256:da82bb3e935e6d9a3fafa091be45b738bd58c6b4f9f10f7572818719ef148718 # v2
+    container_name: orgm-lp
+    restart: unless-stopped
+    ports: [ "127.0.0.1:3009:3000" ]

@@ -1,0 +1,7 @@
+name: msg-orgm
+services:
+  msg-orgm:
+    image: orgmcr.or-gm.com/osmargm1202/msg-orgm@sha256:22725ad3d5520a2164b45e12cdc377cc80c9a4eff86ed4b7cd13a4795bf14291 # v1
+    container_name: msg-orgm
+    restart: always
+    ports: [ "127.0.0.1:4321:4321" ]

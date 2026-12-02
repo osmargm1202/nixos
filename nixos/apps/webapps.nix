@@ -16,7 +16,7 @@ let
   gnome = config.services.desktopManager.gnome.enable or false;
   sessionSpecific = !origin && (
     originBrowser
-    || (userName == "osmarg" && builtins.elem (config.networking.hostName or "") [ "x13" "orgm" ])
+    || (userName == "osmarg" && builtins.elem (config.networking.hostName or "") [ "x13" "orgm" "osmar" ])
   );
   nativeWayland = origin || sessionSpecific || config.programs.hyprland.enable;
   urlAppId =

@@ -1,6 +1,7 @@
 { hostName, ... }:
 
 let
+  osmarModules = [ ../hardware/gpu/nvidia.nix ../hosts/orgm/ms-7d43.nix ];
   hostModules = {
     envy = [ ../hosts/envy/default.nix ];
     jarq = [
@@ -11,10 +12,8 @@ let
       ../hosts/lenovo/p14s-gen2i-base.nix
       ../hosts/lenovo/audio.nix
     ];
-    orgm = [
-      ../hardware/gpu/nvidia.nix
-      ../hosts/orgm/ms-7d43.nix
-    ];
+    orgm = osmarModules;
+    osmar = osmarModules;
     ero = [ ../hardware/gpu/intel.nix ];
   };
 in

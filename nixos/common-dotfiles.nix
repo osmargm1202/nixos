@@ -11,7 +11,7 @@ let
   programs = config.orgm.user.programs or [ ];
   programEnabled = name: builtins.elem name programs;
   ryokuEnabled = profileName == "ryoku" && (config.programs.ryoku.enable or false);
-  retireTrays = hostName == "x13" || (hostName == "orgm" && profileName == "hyprland");
+  retireTrays = hostName == "x13" || (builtins.elem hostName [ "orgm" "osmar" ] && profileName == "hyprland");
   backgroundSyncthing = programEnabled "syncthing" && (
     profileName == "ryoku" || builtins.elem hostName [ "envy" "lenovo" ] || retireTrays
   );

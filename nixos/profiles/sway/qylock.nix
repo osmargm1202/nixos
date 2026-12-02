@@ -11,6 +11,7 @@ let
     defaultTheme = aliases.${selected} or selected;
     fprintd = config.services.fprintd.package;
     fingerprintEnabled = config.orgm.sway.fingerprint.enable;
+    manageSddm = config.services.displayManager.sddm.enable;
   };
   # Preserve the compositor integration (and non-Qt settings), then use the
   # pinned Qt dependency closure required by ALL catalog themes.
@@ -31,14 +32,14 @@ in
     # HOME launcher prefers this system metadata over the temporary GC root.
     environment.pathsToLink = [ "/share/orgm-qylock" ];
     security.polkit.enable = true;
-    environment.etc."sddm.conf.d/90-orgm-qylock.conf".text = ''
+    environment.etc."sddm.conf.d/90-orgm-qylock.conf" = lib.mkIf config.services.displayManager.sddm.enable { text = ''
       # Managed by orgm-qylock; changes take effect at the next login.
       [Theme]
       Current=current
       ThemeDir=/var/lib/orgm-qylock/sddm
       [General]
       GreeterEnvironment=${greeterEnvironment}
-    '';
+    ''; };
     system.activationScripts.orgmQylock = {
       deps = [ "etc" ];
       text = ''

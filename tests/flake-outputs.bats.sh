@@ -28,12 +28,12 @@ nix eval --option allow-import-from-derivation false --impure --raw --expr '
     expected = {
       envy = { host = "envy"; user = "osmarg"; desktop = "sway"; modes = ["gaming" "server" "windows-vfio"]; };
       lenovo = { host = "lenovo"; user = "osmarg"; desktop = "ryoku"; modes = ["battery" "gaming" "server" "windows-vfio"]; };
-      orgm = { host = "orgm"; user = "osmarg"; desktop = "hyprland"; modes = ["server"]; };
-      orgm-ryoku = { host = "orgm"; user = "osmarg"; desktop = "ryoku"; modes = ["server"]; };
+      osmar = { host = "osmar"; user = "osmarg"; desktop = "hyprland"; modes = ["server"]; };
+      orgm-ryoku = { host = "osmar"; user = "osmarg"; desktop = "ryoku"; modes = ["server"]; };
       ero = { host = "ero"; user = "osmarg"; desktop = "i3"; modes = []; };
     };
     historical = import ./tests/fixtures/legacy-configurations.nix;
-    selected = { envy = "envy"; lenovo = "lenovo-ryoku"; orgm = "orgm-hyprland"; orgm-ryoku = "orgm-ryoku"; ero = "ero-i3"; };
+    selected = { envy = "envy"; lenovo = "lenovo-ryoku"; osmar = "orgm-hyprland"; orgm-ryoku = "orgm-ryoku"; ero = "ero-i3"; };
     # Compare boot, graphics and VM boundaries against the preferred existing
     # descriptor, not an alternative desktop or the old host alias.
     mode = c: {
@@ -72,15 +72,29 @@ nix eval --option allow-import-from-derivation false --impure --raw --expr '
       specialisations = builtins.mapAttrs (_: spec: mode spec.configuration) c.specialisation;
     };
     matches = name: want:
-      let c = f.nixosConfigurations.${name}.config; in
+      let
+        c = f.nixosConfigurations.${name}.config;
+        before = snapshot historical.${selected.${name}}.config;
+        after = snapshot c;
+      in
       c.networking.hostName == want.host
       && c.users.users.${want.user}.isNormalUser
       && builtins.attrNames c.home-manager.users == [want.user]
       && c.system.nixos.label == want.desktop
       && builtins.attrNames c.specialisation == want.modes
-      && snapshot c == snapshot historical.${selected.${name}}.config;
+      && (if name == "osmar" || name == "envy" then
+        after == (before // {
+          normal = before.normal // { defaultSession = null; sway = true; hyprland = true; sddm = false; };
+          specialisations = builtins.mapAttrs (modeName: spec: spec // {
+            defaultSession = null;
+          } // f.inputs.nixpkgs.lib.optionalAttrs (modeName == "windows-vfio") {
+            hyprland = true; sddm = false;
+          }) before.specialisations;
+        })
+      else after == before);
   in
   assert f.nixosConfigurations.jarq.config.system.nixos.label == "jarq-multimedia";
+  assert f.nixosConfigurations.orgm.config.networking.hostName == "osmar";
   assert f.nixosConfigurations.jarq.config.system.build.toplevel.drvPath == f.nixosConfigurations.jarq-multimedia.config.system.build.toplevel.drvPath;
   assert f.inputs.nixpkgs.lib.all (name: matches name expected.${name}) (builtins.attrNames expected);
   "PASS: evaluated canonical host/user/desktop/modes\n"

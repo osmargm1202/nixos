@@ -20,6 +20,7 @@ in {
     ../../tmux
     ../../apps/sops.nix
     ../../apps/nextcloud-server.nix
+    ../../apps/vaultwarden.nix
     ../../apps/orgm-agents.nix
     ../../apps/orgm-automation.nix
   ];
@@ -37,6 +38,8 @@ in {
     enable = true;
     dns.manage = true;
   };
+  # Vaultwarden pasa de orgm a Lenovo; los datos se copian a /var/lib/vaultwarden.
+  orgm.vaultwarden.enable = true;
   systemd.defaultUnit = "multi-user.target";
   # Keep the existing server mode's network access for its deployed services.
   networking.firewall.allowedTCPPorts = [ 80 443 7236 24800 27015 27036 27037 53317 ];

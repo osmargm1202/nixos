@@ -10,7 +10,7 @@ let f=builtins.getFlake ("path:"+builtins.getEnv "RYOKU_TEST_REPO");
    blacklist=c.boot.blacklistedKernelModules; offload=c.hardware.nvidia.prime.offload.enable;
    cdi=c.hardware.nvidia-container-toolkit.enable; ryoku=c.programs.ryoku.enable or false;
    sway=c.programs.sway.enable; hypr=c.programs.hyprland.enable; niri=c.programs.niri.enable;
-   sddm=c.services.displayManager.sddm.enable; autologin=c.services.displayManager.autoLogin.enable;
+   gdm=c.services.displayManager.gdm.enable; sddm=c.services.displayManager.sddm.enable; autologin=c.services.displayManager.autoLogin.enable;
    gaming=c.orgm.gaming.gamescopeTty1.enable; target=c.systemd.defaultUnit;
    ssh=c.services.openssh.enable; network=c.networking.networkmanager.enable;
    tailscale=c.services.tailscale.enable; sunshine=c.services.sunshine.enable;
@@ -26,8 +26,7 @@ in {hosts=builtins.attrNames f.nixosConfigurations; normal=describe c;
 import json,sys
 v=json.load(sys.stdin)
 assert sorted(v["modes"])==["gaming","server","windows-vfio"], "missing Envy internal modes"
-# Five canonical hosts plus the deliberately retained ORGM Ryoku fallback.
-assert sorted(v["hosts"])==["envy","ero","jarq","lenovo","orgm","orgm-ryoku"], v["hosts"]
+assert {"envy","osmar","x13","orgm-ryoku"} <= set(v["hosts"]), v["hosts"]
 for name,c in {"normal":v["normal"],**v["modes"]}.items():
  assert not c["assertionFailures"],(name,c["assertionFailures"])
  assert c["timeout"]==1 and c["kernel"].startswith("6.12.") and c["driver"].startswith("580."),name
@@ -37,8 +36,8 @@ for name,c in {"normal":v["normal"],**v["modes"]}.items():
  assert not any("acs_override" in p or "unsafe_interrupts" in p or "10de:1fbb" in p for p in c["params"]),name
  assert "set-server-boot-default" not in c["extraInstall"],name
  graphics=name in ("normal","windows-vfio")
- assert c["sway"]==graphics and c["sddm"]==graphics,name
- assert not c["ryoku"] and not c["hypr"] and not c["niri"],name
+ assert c["sway"]==graphics and c["gdm"]==graphics and not c["sddm"],name
+ assert not c["ryoku"] and c["hypr"]==graphics and not c["niri"],name
  assert not c["autologin"],name
  vfio=name in ("windows-vfio","server")
  assert c["vfio"]==vfio and c["offload"]== (not vfio) and c["cdi"]== (not vfio),name

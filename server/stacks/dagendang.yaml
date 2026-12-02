@@ -1,0 +1,77 @@
+# Dagendang platform. State stays in /home/osmarg/Code/dagendang-platform/data/*
+# (never synced: excluded by .stignore). Secrets: that folder's .env and
+# /home/osmarg/services/dagendang/web.env (extracted from the running container).
+# Strapi runs `npm run develop` from the bind-mounted source exactly as today.
+name: dagendang
+x-dir: &dir /home/osmarg/Code/dagendang-platform
+services:
+  dagendang-postgres:
+    image: postgres@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea # 16-alpine
+    container_name: dagendang-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dagendang_strapi}
+      POSTGRES_USER: ${POSTGRES_USER:-dagendang_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    volumes: [ "/home/osmarg/Code/dagendang-platform/data/postgres:/var/lib/postgresql/data" ]
+    healthcheck:
+      test: [ CMD-SHELL, "pg_isready -U ${POSTGRES_USER:-dagendang_user} -d ${POSTGRES_DB:-dagendang_strapi}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  dagendang-minio:
+    image: minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e # was :latest
+    container_name: dagendang-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?required}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?required}
+    volumes: [ "/home/osmarg/Code/dagendang-platform/data/minio:/data" ]
+    # Both ports were published on every interface; assets are served via the tunnel.
+    ports: [ "127.0.0.1:9000:9000", "127.0.0.1:9001:9001" ]
+    healthcheck:
+      test: [ CMD, mc, ready, local ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  dagendang-redis:
+    image: redis@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499 # 7-alpine
+    container_name: dagendang-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes: [ "/home/osmarg/Code/dagendang-platform/data/redis:/data" ]
+    healthcheck: { test: [ CMD, redis-cli, ping ], interval: 10s, timeout: 5s, retries: 5 }
+  dagendang-strapi:
+    build: { context: /home/osmarg/Code/dagendang-platform/strapi, dockerfile: Dockerfile }
+    container_name: dagendang-strapi
+    restart: unless-stopped
+    env_file: [ /home/osmarg/Code/dagendang-platform/.env ]
+    command: [ npm, run, develop ]
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      DATABASE_CLIENT: postgres
+      DATABASE_HOST: dagendang-postgres
+      DATABASE_PORT: 5432
+      DATABASE_NAME: ${DATABASE_NAME:-dagendang_strapi}
+      DATABASE_USERNAME: ${DATABASE_USERNAME:-dagendang_user}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?required}
+      DATABASE_SSL: ${DATABASE_SSL:-false}
+      REDIS_URL: ${REDIS_URL:-redis://dagendang-redis:6379}
+    ports: [ "127.0.0.1:1337:1337" ]
+    volumes:
+      - /home/osmarg/Code/dagendang-platform/strapi:/app
+      - /app/node_modules
+      - /app/.cache
+      - /app/build
+    depends_on:
+      dagendang-postgres: { condition: service_healthy }
+      dagendang-minio: { condition: service_healthy }
+      dagendang-redis: { condition: service_healthy }
+  dagendang-web:
+    image: orgmcr.or-gm.com/osmargm1202/dagendang@sha256:7aa9bdee0940380432198d3bc16c9929d2b1c32174d593f3c504db8ca0a08b15 # v2
+    container_name: dagendang-web
+    restart: unless-stopped
+    env_file: [ /home/osmarg/services/dagendang/web.env ]
+    ports: [ "127.0.0.1:3010:3000" ]

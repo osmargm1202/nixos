@@ -1,0 +1,14 @@
+# Public-IP / health monitor. Local image build, see orgmdns.yaml note.
+name: orgmserver
+services:
+  orgmserver:
+    image: orgmserver:correo-8a48c06
+    pull_policy: never
+    container_name: orgmserver
+    restart: always
+    env_file: [ /home/osmarg/services/orgmserver/.env ]
+    environment: { NOTIFICATION_DIR: /notifications }
+    volumes:
+      - /home/osmarg/orgmserver/state:/tmp
+      - /home/osmarg/orgmserver/logs:/root/logs
+      - /home/osmarg/notification-events:/notifications

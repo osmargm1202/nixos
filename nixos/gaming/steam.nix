@@ -6,7 +6,7 @@
   ...
 }:
 let
-  i3SystemComposer = config.networking.hostName == "orgm";
+  i3SystemComposer = builtins.elem config.networking.hostName [ "orgm" "osmar" ];
   nvidiaGameOffload = lib.attrByPath [ "orgm" "lenovo" "windowsVfio" "enable" ] false config == false
     && lib.attrByPath [ "hardware" "nvidia" "prime" "offload" "enable" ] false config;
   nvidiaOffloadEnv = {

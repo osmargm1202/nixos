@@ -1,5 +1,5 @@
 { lib, stdenvNoCC, callPackage, python3, ffmpeg, makeWrapper, quickshell,
-  qt6, kdePackages, pam, fprintd, systemd, defaultTheme ? "winter", fingerprintEnabled ? false }:
+  qt6, kdePackages, pam, fprintd, systemd, defaultTheme ? "winter", fingerprintEnabled ? false, manageSddm ? true }:
 let
   # Destroy removed native lock windows before Qt migrates them to the primary
   # screen. Otherwise mixed-size hotplug fatally breaks ext-session-lock-v1.
@@ -67,6 +67,7 @@ stdenvNoCC.mkDerivation {
     substituteInPlace "$out/bin/orgm-qylock-apply" \
       --replace-fail '@package@' "$out" \
       --replace-fail '@default_theme@' '${defaultTheme}' \
+      --replace-fail '@manage_sddm@' '${lib.boolToString manageSddm}' \
       --replace-fail '@qt_environment@' '${builtins.toJSON greeterEnvironment}'
     chmod 755 "$out/bin/orgm-qylock-apply"
     patchShebangs "$out/bin/orgm-qylock-apply"
@@ -99,7 +100,7 @@ stdenvNoCC.mkDerivation {
       <vendor>OrgM</vendor>
       <action id="org.orgm.qylock.select">
         <description>Cambiar el tema de inicio y bloqueo</description>
-        <message>Autoriza el tema Qylock para el próximo inicio de sesión SDDM</message>
+        <message>Autoriza el cambio de tema de Qylock</message>
         <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
         <annotate key="org.freedesktop.policykit.exec.path">$out/bin/orgm-qylock-apply</annotate>
       </action>

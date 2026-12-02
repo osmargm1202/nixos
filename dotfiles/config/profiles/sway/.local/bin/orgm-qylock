@@ -87,11 +87,11 @@ def select_theme(metadata, slug):
     helper = Path(metadata['apply']).resolve(strict=True)
     info = helper.stat()
     if not helper.is_relative_to('/nix/store') or info.st_uid != 0 or info.st_mode & 0o022:
-        raise ValueError('El helper SDDM no es un ejecutable Nix inmutable')
+        raise ValueError('El helper de Qylock no es un ejecutable Nix inmutable')
     # No selection is recorded before the privileged operation succeeds.
     result = subprocess.run(['/run/wrappers/bin/pkexec', str(helper), 'select', slug])
     if result.returncode:
-        raise RuntimeError('No se cambió el tema: autorización cancelada o fallo al actualizar SDDM')
+        raise RuntimeError('No se cambió el tema: autorización cancelada o fallo al actualizar Qylock')
     # The privileged helper atomically commits the shared symlink. Do not
     # introduce a second, per-user selection which could diverge from SDDM.
 

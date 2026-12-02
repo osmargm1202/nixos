@@ -41,7 +41,7 @@ class SystemArtifact(unittest.TestCase):
         self.assertGreater(len(services), 10)
         for service in services:
             self.assertNotIn('pam_fprintd.so', service.read_text(), service.name)
-        self.assertIn('auth substack login', (self.root/'etc/pam.d/sddm').read_text())
+        self.assertIn('pam_deny.so', (self.root/'etc/pam.d/gdm-fingerprint').read_text())
 
     def test_display_manager_is_not_restarted_for_unit_changes(self):
         text = (self.root/'etc/systemd/system/display-manager.service').read_text()

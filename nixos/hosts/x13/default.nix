@@ -7,6 +7,8 @@ let
 in
 {
   imports = [
+    ../../profiles/multi-desktop.nix
+    ../../profiles/hyprland/hyprland.nix
     ../../profiles/i3/light-session.nix
     ../../profiles/usb-audio-monitor-mute.nix
     ./server.nix

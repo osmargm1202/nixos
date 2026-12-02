@@ -16,6 +16,7 @@ let
   };
   dockPackage = import ./nwg-dock.nix { inherit pkgs; };
   waybarPackage = import ./waybar.nix { inherit pkgs; };
+  multiDesktop = config.orgm.multiDesktop.enable or false;
 in
 {
   imports = [
@@ -115,7 +116,7 @@ in
       '';
     in
     {
-      dconf.settings = lib.mkIf (config.networking.hostName == "orgm") {
+      dconf.settings = lib.mkIf (builtins.elem config.networking.hostName [ "orgm" "osmar" ]) {
         "org/gnome/desktop/interface" = {
           font-name = "Sans 11";
           text-scaling-factor = 1.0;
@@ -159,16 +160,17 @@ in
   environment.sessionVariables = {
     NIXOS_OZONE_WL = "1";
     MOZ_ENABLE_WAYLAND = "1";
+    ELECTRON_OZONE_PLATFORM_HINT = "auto";
+    TERMINAL = "kitty";
+  } // lib.optionalAttrs (!multiDesktop && config.programs.hyprland.enable) {
     XDG_SESSION_TYPE = "wayland";
     XDG_SESSION_DESKTOP = "Hyprland";
     XDG_CURRENT_DESKTOP = "Hyprland";
     QT_QPA_PLATFORM = "wayland";
     QT_QPA_PLATFORMTHEME = "qt5ct";
     QT_QPA_PLATFORMTHEME_QT6 = "qt6ct";
-    ELECTRON_OZONE_PLATFORM_HINT = "auto";
     GDK_BACKEND = "wayland,x11";
     CLUTTER_BACKEND = "wayland";
-    TERMINAL = "kitty";
   };
 
   # The TCL Roku TV uses Miracast over Infrastructure Connection
@@ -246,7 +248,7 @@ in
     gnome-keyring
     hyprlock
     hypridle
-    (rofi.override { plugins = [ rofi-calc ]; })
+    ((if multiDesktop then lib.hiPrio else lib.id) (rofi.override { plugins = [ rofi-calc ]; }))
     rofimoji
     libqalculate
     bluetui
@@ -255,7 +257,7 @@ in
     nwg-displays
     dockPackage
     pulsemixer
-    waybarPackage
+    (if multiDesktop then lib.hiPrio waybarPackage else waybarPackage)
   ];
 
   security.pam.services.hyprlock = { };

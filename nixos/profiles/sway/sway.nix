@@ -3,6 +3,7 @@ let
   # Upstream 0.4.3 only supports bottom/top/left; add the mirrored right edge.
   swayDock = pkgs.callPackage ./nwg-dock-right.nix { };
   quickshellWithImages = import ./quickshell.nix { inherit pkgs; };
+  multiDesktop = config.orgm.multiDesktop.enable or false;
 in
 {
   imports = [ ../../sddm/sddm.nix ../../print/printer.nix ./qylock.nix ];
@@ -24,6 +25,10 @@ in
       fi
       ${config.security.wrapperDir}/gnome-keyring-daemon --start --components=secrets >/dev/null \
         || echo "Sway: GNOME Keyring initialization failed" >&2
+    '' + lib.optionalString multiDesktop ''
+      # The user manager stays alive across SDDM sessions.
+      export XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland
+      dbus-update-activation-environment --systemd XDG_SESSION_TYPE QT_QPA_PLATFORM
     '' + lib.optionalString (config.networking.hostName == "envy") ''
       # Only Intel owns outputs. PRIME offload and VFIO stay host/mode specific.
       export WLR_DRM_DEVICES="$(readlink -f /dev/dri/by-path/pci-0000:00:02.0-card)"
@@ -79,7 +84,9 @@ in
         Type = "dbus";
         BusName = "org.freedesktop.Notifications";
       };
-    }) {
+    }) (lib.filterAttrs (name: _: !multiDesktop || !(builtins.elem name [
+      "orgm-sway-notifications" "orgm-desktop-widgets"
+    ])) {
       orgm-sway-waybar = { description = "Sway status bar"; command = "${config.users.users.${userName}.home}/.local/bin/orgm-sway-waybar"; };
       # Keep above normal windows but below fullscreen; overlay bypasses fullscreen.
       orgm-sway-dock = { description = "Sway application dock"; command = "${config.users.users.${userName}.home}/.local/bin/orgm-session-dock sway ${swayDock}/bin/nwg-dock -p right -i 32 -w 10 -nows -mr 6 -l top -c sway-app-launcher"; };
@@ -90,7 +97,7 @@ in
       orgm-sway-previews = { description = "Session-local window thumbnails"; command = "${config.users.users.${userName}.home}/.local/bin/orgm-sway-desktop previews"; };
       orgm-sway-menus = { description = "Preloaded Quickshell desktop menus"; command = "${config.users.users.${userName}.home}/.local/bin/orgm-sway-desktop menus-daemon"; };
       orgm-desktop-widgets = { description = "Ryoku-derived desktop clock and calendar"; command = "${config.users.users.${userName}.home}/.local/bin/orgm-desktop-widgets daemon"; };
-    }
+    })
   );
   environment.systemPackages = with pkgs; [
     waybar swayDock swaybg swayidle quickshellWithImages mpvpaper ffmpeg

@@ -58,12 +58,12 @@ def run(args, **kwargs):
     return result.stdout
 
 configs = []
-for host, default in [('envy', 'sway'), ('x13', 'gnome')]:
+for host in ('envy', 'x13'):
     c = json.loads(run(['nix', 'eval', '--impure', '--json',
                         f'{FLAKE}#nixosConfigurations.{host}', '--apply', PROJECTION]))
     assert c['before'] == c['after'], (host, c['before'], c['after'])
-    assert c['after']['default'] == default
-    assert 'orgm-i3-light' in c['sessionNames'] and default in c['sessionNames']
+    assert c['after']['default'] is None and c['after']['gdm'] and not c['after']['sddm']
+    assert {'orgm-i3-light', 'gnome', 'sway', 'hyprland'} <= set(c['sessionNames'])
     assert c['x11'] and c['portal'] in ('gtk', ['gtk']) and not c['assertions'], (host, c['x11'], c['portal'], c['assertions'])
     assert 'XDG_SESSION_TYPE' not in c['variables']
     assert c['notifications']['wantedBy'] == ['orgm-i3-light-session.target']
@@ -92,7 +92,7 @@ for host, default in [('envy', 'sway'), ('x13', 'gnome')]:
     assert not re.search(r'@[a-z][a-zA-Z]*@', content)
     run(['i3', '-C', '-c', str(config)])
     configs.append(str(config))
-    print(f'PASS: {host}: optional i3, unchanged {default}/GPU/autostart, headless modes intact; real config parses')
+    print(f'PASS: {host}: optional i3 in GDM, GPU/autostart and headless modes intact; real config parses')
 
 # Execute the real launcher body against stubs; no user manager or display is touched.
 with tempfile.TemporaryDirectory(prefix='i3-light-session-test-') as tmp:

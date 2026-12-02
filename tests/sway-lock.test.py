@@ -226,6 +226,12 @@ class Qylock(unittest.TestCase):
         with patch.object(subprocess,'run',side_effect=AssertionError('No external commands')):
             self.apply('forest')
 
+    def test_gdm_theme_switch_only_updates_qylock_state(self):
+        self.admin.apply_theme('winter', self.package, self.state, None)
+        self.assertFalse(self.dropin.parent.exists())
+        self.assertEqual((self.state/'selection').read_text(), 'winter\n')
+        self.assertEqual((self.state/'sddm/current').resolve().name, 'winter')
+
     def test_root_helper_preserves_unmanaged_dropin(self):
         self.dropin.parent.mkdir();self.dropin.write_text('administrator configuration\n')
         with self.assertRaises(ValueError):self.apply('forest')

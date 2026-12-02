@@ -123,7 +123,7 @@ let
     ++ lib.optionals (hasProgram "syncthing") [ pkgs.syncthing ]
     ++ lib.optionals (hasProgram "syncthing" && profileName != "ryoku"
       && !builtins.elem config.networking.hostName [ "envy" "x13" ]
-      && !(config.networking.hostName == "orgm" && profileName == "hyprland")) [ pkgs.syncthingtray ]
+      && !(builtins.elem config.networking.hostName [ "orgm" "osmar" ] && profileName == "hyprland")) [ pkgs.syncthingtray ]
     ++ lib.optionals (hasProgram "development" || hasProgram "development-cli") developmentCliPackages
     ++ lib.optionals (hasProgram "development") [ pkgs.vscode ]
     ++ lib.optionals (hasProgram "personal-development" || hasProgram "personal-cli") personalCliPackages

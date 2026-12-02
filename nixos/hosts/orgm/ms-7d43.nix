@@ -71,10 +71,7 @@ in
   services.fstrim.enable = lib.mkDefault true;
   services.smartd.enable = lib.mkDefault true;
 
-  # Temporary server use: boot straight into the lightweight i3 (X11) session
-  # so Sunshine, Syncthing, Nextcloud and Tailscale come up unattended.
-  # Hyprland stays selectable from SDDM after logging out.
-  services.displayManager = lib.mkIf (profileName == "hyprland") {
+  services.displayManager = lib.mkIf (profileName == "hyprland" && !(config.orgm.multiDesktop.enable or false)) {
     autoLogin = {
       enable = true;
       user = userName;
@@ -112,6 +109,7 @@ in
     services = {
       displayManager = {
         sddm.enable = lib.mkForce false;
+        gdm.enable = lib.mkForce false;
         autoLogin.enable = lib.mkForce false;
       };
       desktopManager.gnome.enable = lib.mkForce false;

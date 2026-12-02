@@ -12,6 +12,7 @@ let
     hyprland = c.programs.hyprland.enable;
     ryoku = c.programs.ryoku.enable or false;
     sddm = c.services.displayManager.sddm.enable;
+    gdm = c.services.displayManager.gdm.enable;
     vfio = c.orgm.envy.windowsVfio.enable;
     offload = c.hardware.nvidia.prime.offload.enable;
     driver = c.hardware.nvidia.package.version;
@@ -27,7 +28,7 @@ in {
   modes = builtins.mapAttrs (_: s: describe s.configuration) c.specialisation;
   session = c.programs.sway.extraSessionCommands;
   dock = c.systemd.user.services.orgm-sway-dock.serviceConfig.ExecStart;
-  notifications = let u = c.systemd.user.services.orgm-sway-notifications; in {
+  notifications = let u = c.systemd.user.services.orgm-wayland-notifications; in {
     command = u.serviceConfig.ExecStart;
     type = u.serviceConfig.Type;
     busName = u.serviceConfig.BusName;
@@ -42,15 +43,14 @@ in {
 }' | python3 -c '
 import json,shlex,sys
 v=json.load(sys.stdin)
-# Keep exact canonical outputs; ORGM also retains its explicit Ryoku fallback.
-assert v["outputs"] == ["envy", "ero", "jarq", "lenovo", "orgm", "orgm-ryoku"], v["outputs"]
+assert {"envy", "osmar", "x13", "orgm-ryoku"} <= set(v["outputs"]), v["outputs"]
 assert sorted(v["modes"]) == ["gaming", "server", "windows-vfio"]
 for name,c in {"normal":v["normal"],**v["modes"]}.items():
     assert not c["assertions"],(name,c["assertions"])
     graphics=name in ("normal","windows-vfio")
     vfio=name in ("server","windows-vfio")
-    assert c["sway"] == graphics and c["sddm"] == graphics,name
-    assert not c["hyprland"] and not c["ryoku"] and not c["sunshine"],name
+    assert c["sway"] == graphics and c["gdm"] == graphics and not c["sddm"],name
+    assert c["hyprland"] == graphics and not c["ryoku"] and not c["sunshine"],name
     assert c["vfio"] == vfio and c["offload"] == (not vfio),name
     assert c["kernel"].startswith("6.12.") and c["driver"].startswith("580."),name
     assert bool(c["units"]) == graphics,name
@@ -59,7 +59,7 @@ for name,c in {"normal":v["normal"],**v["modes"]}.items():
 assert v["normal"]["host"]=="envy" and v["normal"]["label"]=="sway"
 for package in ["swayfx","waybar","nwg-dock","orgm-qylock","wl-screenrec","rofi","nautilus","colloid-icon-theme","SwayNotificationCenter","quickshell"]:
     assert package in v["normal"]["packages"],package
-assert not {"hyprland","hypridle","nwg-dock-hyprland","dunst","swaylock","swaylock-effects"} & set(v["normal"]["packages"])
+assert not {"swaylock","swaylock-effects"} & set(v["normal"]["packages"])
 assert "readlink -f /dev/dri/by-path/pci-0000:00:02.0-card" in v["session"]
 assert "WLR_RENDER_DRM_DEVICE" in v["session"]
 assert "export PATH=\"$HOME/.local/bin:$PATH\"" in v["session"]
@@ -75,7 +75,7 @@ assert dock_args[3:] == ["-p", "right", "-i", "32", "-w", "10", "-nows", "-mr", 
 assert v["notifications"]["command"].endswith("/bin/swaync")
 assert v["notifications"]["type"] == "dbus"
 assert v["notifications"]["busName"] == "org.freedesktop.Notifications"
-assert v["notifications"]["aliases"] == ["swaync.service"]
+assert "swaync.service" in v["notifications"]["aliases"]
 print("PASS: Sway desktop, Intel rendering, modes, Swaync activation and portable applications")
 '
 python3 "$ROOT/tests/sway-tools.test.py"

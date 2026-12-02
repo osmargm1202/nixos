@@ -110,11 +110,11 @@ assert not c["systemExtensions"]
 assert sorted(c["userExtensions"]) == sorted(c["expectedExtensions"])
 assert not c["enabledExtensions"]
 assert all(c[k] for k in ("gnome", "goa", "browser", "printing", "ai", "graphics", "steam", "deskflow", "zram", "stockKernel", "efi", "mutable", "credentialsUnset"))
-assert c["session"] == "gnome"
+assert c["session"] is None
 assert c["gdm"] and not c["sddm"]
 assert not c["lockDisabled"] and c["lockEnabled"]
 assert c["lockBinding"] == "@as ['<Super>l']"
-assert "thunar" not in c["packages"] + c["hmPackages"]
+assert "thunar" in c["packages"]
 assert {"nautilus", "gnome-text-editor", "loupe", "evince", "gnome-console"} <= set(c["packages"])
 assert {"kitty", "orgmai"} <= set(c["packages"] + c["hmPackages"])
 assert not any(c[k] for k in ("gamescope", "gamescopeTty", "remotePlay", "dedicatedServer", "openrgb", "openrgbNotify", "vms"))

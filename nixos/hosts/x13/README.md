@@ -1,17 +1,11 @@
-# X13: GNOME on encrypted Btrfs
+# X13: Desktop sessions on encrypted Btrfs
 
 `x13` is Osmarg's Lenovo X13 Gen 4 (Intel i7-1365U, Iris Xe, 16 GB RAM).
-It starts with the shared GNOME profile and Osmarg's applications, including
-the native Nextcloud Desktop client. Normal GNOME is the first boot choice;
-the `server` specialisation provides headless SSH rescue.
-
-Optional **i3 ligero (X11)** is prepared in the source for fast sessions,
-retaining GNOME/GDM as the default. It has Rofi and the detailed local i3status
-bar with caffeine, without wallpaper, compositor, OSK or application preloads.
-See [the session guide](../../profiles/i3/README.md). It has **not been deployed**:
-wait for the user to report the laptop powered on before connecting or applying.
-First physical i3 login, lock and display checks remain pending separately from
-the existing GNOME and Server acceptance notes.
+Normal offers GNOME, Sway, Hyprland and [i3 ligero (X11)](../../profiles/i3/README.md)
+through GDM, which remembers the last login session. Osmarg's GNOME profile
+retains its shortcuts, extensions and native Nextcloud Desktop client. GNOME
+uses its integrated lock. Sway and Hyprland use Qylock. The `server`
+specialisation provides headless SSH rescue.
 
 ## GNOME follow-ups and local handoff
 
@@ -65,7 +59,7 @@ unrelated known-host entries or disable host-key verification permanently.
 ## Headless server rescue
 
 Select the generation's `server` entry in systemd-boot (the menu timeout remains
-one second; hold Space at startup to open the menu). Normal keeps GNOME and all
+one second; hold Space at startup to open the menu). Normal keeps the desktops and all
 existing applications. Server boots to `multi-user.target` without GNOME, GOA,
 display-manager/autologin, X/Xwayland, Steam/gaming sessions or Flatpak installers.
 The user's application catalog remains declared; rescue does not uninstall apps.

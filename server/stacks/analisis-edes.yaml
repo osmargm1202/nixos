@@ -1,0 +1,8 @@
+name: analisis-edes
+services:
+  analisis-edes:
+    image: orgmcr.or-gm.com/osmargm1202/analisis-edes@sha256:ed32c91c6cf2d8e590ec025d289603357516bf7ffcef984a5330f6e169178271 # v1
+    container_name: analisis-edes
+    restart: always
+    environment: { CORS_ORIGINS: "", ENABLE_HSTS: "false" }
+    ports: [ "127.0.0.1:8002:8000" ]

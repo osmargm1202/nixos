@@ -25,6 +25,11 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Declarative disk layout for remote installs (nixos-anywhere) of orgm-server.
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     nix-flatpak.url = "github:gmodena/nix-flatpak";
     orgm-multimedia = {
       url = "github:osmargm1202/orgm-multimedia/188a69777ca7adf1f0a98d8346cffad9c34403b2";

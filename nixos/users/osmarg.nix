@@ -35,7 +35,7 @@
       "sops"
       "flatpak"
       "deskflow"
-    ] ++ lib.optional (hostName == "orgm") "sunshine"
+    ] ++ lib.optional (builtins.elem hostName [ "orgm" "osmar" ]) "sunshine"
       ++ lib.optional (hostName != "envy") "nextcloud";
 
     # Preserve Osmarg's explicit existing startup choices, not host defaults.

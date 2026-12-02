@@ -22,7 +22,7 @@ assert builtins.all (s: passwordOnly s.configuration)
 assert lib.hasInfix "pam_unix.so" services.sudo.text;
 assert lib.hasInfix "pam_unix.so" services.login.text;
 assert lib.hasInfix "pam_unix.so" services.polkit-1.text;
-assert lib.hasInfix "auth substack login" services.sddm.text;
+assert lib.hasInfix "pam_deny.so" services.gdm-fingerprint.text;
 assert config.systemd.services.fprintd.serviceConfig.StateDirectory == [ "" "fprint-synatudor-test" ];
 assert lib.hasInfix "StateDirectory=\nStateDirectory=fprint-synatudor-test"
   config.systemd.units."fprintd.service".text;

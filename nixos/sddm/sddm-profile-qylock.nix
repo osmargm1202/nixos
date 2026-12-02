@@ -20,7 +20,7 @@ in
 {
   imports = [ ./sddm-options.nix ];
 
-  config = lib.mkIf (config.orgm.sddm.profile == "qylock") {
+  config = lib.mkIf (config.services.displayManager.sddm.enable && config.orgm.sddm.profile == "qylock") {
     services.displayManager.sddm = {
       theme = config.orgm.sddm.qylockTheme;
       # Qylock imports these Qt 6 QML modules. Video themes additionally use the
