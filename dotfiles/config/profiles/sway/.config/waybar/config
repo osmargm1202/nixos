@@ -127,7 +127,7 @@
   "custom/wallpaper": {
     "format": "",
     "tooltip-format": "Fondo aleatorio del perfil · Super+Alt+W\nClic derecho: elegir fondo",
-    "on-click": "env ORGM_VISUAL_PROFILE_BACKEND=sway orgm-visual-profile random-wallpaper",
+    "on-click": "orgm-sway wallpaper-random",
     "on-click-right": "orgm-sway wallpaper-pick"
   },
   "custom/keybindings_help": {

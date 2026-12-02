@@ -87,7 +87,8 @@ def control_controls():
            'scratchpad':'hyprctl' if SWAY.get('compositor')=='hyprland' else 'swaymsg',
            'workspace':'hyprctl' if SWAY.get('compositor')=='hyprland' else 'swaymsg',
            'media':'playerctl','profile':'powerprofilesctl','dnd':'swaync-client','caffeine':'waybar-caffeine-state',
-           'gaming':SWAY.get('game_mode_helper','sway-game-mode'),'appearance':'orgm-visual-profile','random-wallpaper':'orgm-visual-profile'}
+           'gaming':SWAY.get('game_mode_helper','sway-game-mode'),'appearance':'orgm-visual-profile',
+           'random-wallpaper':'orgm-visual-profile' if SWAY.get('compositor')=='hyprland' else 'orgm-sway'}
     result=[]
     for section,items in groups:
         for item in items:
@@ -182,6 +183,8 @@ def control_action(action, value=''):
     elif action == 'workspace' and value.isdecimal() and 1 <= int(value) <= 10:
         if SWAY.get('compositor') == 'hyprland': run('hyprctl','dispatch','hl.dsp.focus({workspace="'+str(int(value))+'"})')
         else: run('swaymsg','workspace number '+str(int(value)))
+    elif action == 'random-wallpaper' and not value and SWAY.get('compositor') == 'sway':
+        SWAY['random_profile_wallpaper']()
     elif action in ('appearance','random-wallpaper') and not value:
         run('orgm-visual-profile','toggle-mode' if action=='appearance' else 'random-wallpaper',
             env=dict(os.environ,ORGM_VISUAL_PROFILE_BACKEND=SWAY.get('compositor','sway')))
@@ -452,6 +455,9 @@ def menus_daemon():
     config = Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'quickshell/orgm-wallpapers/daemon.qml'
     os.environ['ORGM_SWAY_DESKTOP_BACKEND'] = str(Path(ENTRYPOINT).resolve())
     os.environ['ORGM_DESKTOP_COMPOSITOR'] = SWAY.get('compositor', 'sway')
+    # The user manager can retain the Qt backend from a previous X11 session.
+    os.environ['QT_QPA_PLATFORM'] = 'wayland'
+    os.environ['XDG_SESSION_TYPE'] = 'wayland'
     if os.environ.get('SWAYSOCK'):
         os.environ['I3SOCK'] = os.environ['SWAYSOCK']
     os.execv(binary, [binary, '--no-duplicate', '--path', str(config)])

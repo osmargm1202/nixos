@@ -353,13 +353,13 @@ def wallpaper_images(directory):
             if p.is_file() and p.suffix.lower() in MEDIA_SUFFIXES]
 
 
-def random_wallpaper(directory):
+def random_wallpaper(directory, *, use_shared=True):
     candidates = wallpaper_images(Path(directory).expanduser())
-    if not candidates:
+    if not candidates and use_shared:
         # New visual profiles start with an empty folder: use shared wallpapers.
         candidates = [p for shared in wallpaper_directories() for p in wallpaper_images(shared)]
     if not candidates:
-        raise ValueError('No hay imágenes ni videos en el perfil ni en las carpetas de fondos')
+        raise ValueError(f'No hay imágenes ni videos disponibles para {directory}')
     state = wallpaper_state()
     current = state.read_text().strip() if state.is_file() else ''
     candidates = sorted(set(candidates))
@@ -376,6 +376,30 @@ def current_visual_profile():
     current = visual_profile_state()/'current'
     profile = current.read_text().strip() if current.is_file() else 'orgm'
     return profile if profile in ('slc', 'orgm', 'osmar') else 'orgm'
+
+
+def wallpaper_profile_override():
+    preference = Path(__file__).with_name('wallpaper-profile')
+    if preference.is_file():
+        profile = preference.read_text().strip()
+        if re.fullmatch(r'[a-z0-9][a-z0-9_-]*', profile):
+            return profile
+    return None
+
+
+def wallpaper_profile_directory(profile):
+    pictures = Path(os.environ.get('ORGM_VISUAL_PROFILE_PICTURES_ROOT', Path.home()/'Pictures'))
+    return pictures/profile
+
+
+def random_profile_wallpaper():
+    override = wallpaper_profile_override()
+    if not override and shutil.which('orgm-visual-profile'):
+        run('orgm-visual-profile', 'random-wallpaper',
+            env=dict(os.environ, ORGM_VISUAL_PROFILE_BACKEND=COMPOSITOR))
+        return
+    directory = wallpaper_profile_directory(override or current_visual_profile())
+    random_wallpaper(directory, use_shared=not override)
 
 
 def saved_profile_wallpaper(profile):
@@ -410,10 +434,8 @@ def menu_context():
 
 
 def wallpaper_catalog():
-    config = Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))
-    profile = current_visual_profile()
-    pictures = Path(os.environ.get('ORGM_VISUAL_PROFILE_PICTURES_ROOT', Path.home()/'Pictures'))
-    directories = [pictures/profile]
+    profile = wallpaper_profile_override() or current_visual_profile()
+    directories = [wallpaper_profile_directory(profile)]
     images = set()
     for directory in directories:
         try:
@@ -532,7 +554,8 @@ def graphical_menu(catalog, *, entry=None, result=None):
         if resident is not None:
             return resident
         with subprocess.Popen([binary, '--no-duplicate', '--path', str(target)],
-                              env=dict(os.environ, ORGM_DESKTOP_COMPOSITOR=COMPOSITOR, ORGM_WALLPAPER_DATA=str(data),
+                              env=dict(os.environ, QT_QPA_PLATFORM='wayland', XDG_SESSION_TYPE='wayland',
+                                       ORGM_DESKTOP_COMPOSITOR=COMPOSITOR, ORGM_WALLPAPER_DATA=str(data),
                                        ORGM_WALLPAPER_STATUS=str(status),
                                        ORGM_MENU_RESULT=str(result) if result else '')) as process:
             deadline = time.monotonic() + 10
@@ -656,7 +679,10 @@ def main(args):
     elif command == 'wallpaper-preview':
         print(wallpaper_preview(args[1], thumbnail=True).as_uri())
     elif command == 'wallpaper-random':
-        random_wallpaper(args[1])
+        if len(args) > 1:
+            random_wallpaper(args[1])
+        else:
+            random_profile_wallpaper()
     elif command in ("wallpaper", "wallpaper-pick"):
         wallpaper(command == "wallpaper-pick")
     elif command == "screenshot":

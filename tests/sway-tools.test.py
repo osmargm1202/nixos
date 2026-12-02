@@ -268,7 +268,7 @@ class SwayWorkflows(unittest.TestCase):
 
     def test_wallpaper_button_is_random_and_picker_is_secondary(self):
         bar = json.loads((ROOT / 'dotfiles/config/profiles/sway/.config/waybar/config').read_text())
-        self.assertIn('random-wallpaper', bar['custom/wallpaper']['on-click'])
+        self.assertEqual('orgm-sway wallpaper-random', bar['custom/wallpaper']['on-click'])
         self.assertNotIn('wallpaper-pick', bar['custom/wallpaper']['on-click'])
         self.assertEqual(bar['custom/wallpaper']['on-click-right'], 'orgm-sway wallpaper-pick')
 

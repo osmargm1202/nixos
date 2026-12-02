@@ -99,7 +99,7 @@ bindsym $mod+z $exec woomer
 bindsym $mod+Mod1+l $exec orgm-qylock lock
 bindsym $mod+Ctrl+p $exec orgm-sway power
 bindsym $mod+Mod1+e $exec orgm-sway power
-bindsym $mod+Mod1+w $exec env ORGM_VISUAL_PROFILE_BACKEND=sway orgm-visual-profile random-wallpaper
+bindsym $mod+Mod1+w $exec orgm-sway wallpaper-random
 bindsym Ctrl+space input type:keyboard xkb_switch_layout next
 bindsym $mod+s scratchpad show
 bindsym $mod+Shift+s move scratchpad

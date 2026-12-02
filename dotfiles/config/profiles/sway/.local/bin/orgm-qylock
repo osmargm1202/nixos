@@ -138,7 +138,8 @@ def choose_theme(metadata):
         data.write_text(json.dumps(picker_catalog(metadata), ensure_ascii=False))
         data.chmod(0o600)
         with subprocess.Popen([metadata['qs'], '--no-duplicate', '--path', str(qml)],
-                env=dict(os.environ, ORGM_WALLPAPER_DATA=str(data), ORGM_WALLPAPER_STATUS=str(status))) as child:
+                env=dict(os.environ, QT_QPA_PLATFORM='wayland', XDG_SESSION_TYPE='wayland',
+                         ORGM_WALLPAPER_DATA=str(data), ORGM_WALLPAPER_STATUS=str(status))) as child:
             deadline = time.monotonic()+10
             while child.poll() is None and not status.exists() and time.monotonic() < deadline:
                 time.sleep(.05)

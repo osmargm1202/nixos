@@ -63,6 +63,21 @@ class WallpaperTests(unittest.TestCase):
         self.assertEqual({p['path'] for p in data['items']}, {str(p) for p in videos})
         self.assertTrue(all(p['kind'] == 'video' for p in data['items']))
 
+    def test_wallpaper_profile_override_controls_catalog_and_random_choice(self):
+        preference = self.file('settings/wallpaper-profile', 'hm\n')
+        selected = self.file('Pictures/hm/nested/photo.png')
+        self.file('Pictures/orgm/excluded.png')
+        self.file('Pictures/Wallpapers/shared.png')
+        with patch.dict(ENV, __file__=str(preference.with_name('shell.py')), set_wallpaper=MagicMock()) as env:
+            data = MODULE['wallpaper_catalog']()
+            self.assertEqual(data['profile'], 'hm')
+            self.assertEqual([p['path'] for p in data['items']], [str(selected)])
+            MODULE['random_profile_wallpaper']()
+            env['set_wallpaper'].assert_called_once_with(selected)
+            selected.unlink()
+            with self.assertRaisesRegex(ValueError, 'Pictures/hm'):
+                MODULE['random_profile_wallpaper']()
+
     def test_catalog_keeps_only_this_profiles_saved_external_assignment(self):
         saved = self.file('shared/saved.png')
         other = self.file('shared/other.png')

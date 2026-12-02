@@ -18,6 +18,9 @@ let
   qmlPath = lib.makeSearchPath "lib/qt-6/qml" [ qt6.qtdeclarative qt6.qt5compat qt6.qtmultimedia qt6.qtsvg ];
   pluginPath = lib.makeSearchPath "lib/qt-6/plugins" [ qt6.qtbase qt6.qtwayland qt6.qt5compat qt6.qtmultimedia qt6.qtsvg qt6.qtimageformats ];
   greeterEnvironment = {
+    # Different pinned themes share the mutable current/ URL and Nix store
+    # timestamps. A cached QML document can survive a theme switch at that URL.
+    QML_DISABLE_DISK_CACHE = "1";
     QML_XHR_ALLOW_FILE_READ = "1";
     # SDDM itself adds its compiled-in component/resource import paths.
     QML_IMPORT_PATH = qmlPath;
