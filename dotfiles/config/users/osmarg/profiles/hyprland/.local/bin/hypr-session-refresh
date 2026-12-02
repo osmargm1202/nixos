@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-orgm-visual-profile apply
+orgm-hyprland wallpaper-restore
 hypr-game-mode sync || true
 hypr-display-targets ensure || true
 exec systemctl --user restart orgm-hyprland-waybar.service

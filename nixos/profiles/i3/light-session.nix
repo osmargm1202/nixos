@@ -11,6 +11,7 @@ let
     cfg.enable
     && (config.services.displayManager.gdm.enable || config.services.displayManager.sddm.enable);
   target = "orgm-i3-light-session.target";
+  wallpaper = import ./wallpaper.nix { inherit pkgs lib; };
   caffeine = pkgs.writeShellApplication {
     name = "i3-caffeine-toggle";
     runtimeInputs = [
@@ -48,6 +49,7 @@ let
     rofi = lib.getExe cfg.rofi;
     extraConfig = cfg.extraConfig;
     status = "${status}/bin/i3-light-status";
+    wallpaper = lib.getExe wallpaper;
     caffeine = "${caffeine}/bin/i3-caffeine-toggle";
     lock = "${pkgs.i3lock}/bin/i3lock -n -c 000000";
     xssLock = "${pkgs.xss-lock}/bin/xss-lock";
@@ -90,7 +92,7 @@ let
         cat > "$out/share/xsessions/orgm-i3-light.desktop" <<EOF
         [Desktop Entry]
         Name=i3 ligero (X11)
-        Comment=Sesión rápida sin fondo, efectos ni teclado virtual
+        Comment=Sesión X11 con i3
         Exec=${session}/bin/i3-light-session
         Type=Application
         DesktopNames=i3;X-NIXOS-SYSTEMD-AWARE;
@@ -98,7 +100,7 @@ let
       '';
 in
 {
-  imports = [ ./game-activation.nix ];
+  imports = [ ./game-activation.nix ../wallpapers.nix ];
   options.orgm.i3LightSession = {
     enable = lib.mkEnableOption "an optional lightweight i3 X11 session";
     terminal = lib.mkPackageOption pkgs "kitty" { };

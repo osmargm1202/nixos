@@ -123,7 +123,7 @@ def install_shell(namespace, backend=None):
         if selected.isdecimal() and int(selected) < len(items):
             backend.focus_window(items[int(selected)]['id'])
 
-    def set_wallpaper(value, record=True):
+    def set_wallpaper(value):
         path = Path(value).expanduser().resolve(strict=True)
         if not path.is_file() or path.suffix.lower() not in g['MEDIA_SUFFIXES']:
             raise ValueError('Formato de fondo no admitido')
@@ -133,8 +133,9 @@ def install_shell(namespace, backend=None):
         if not choose:
             run('hypr-wallpaper', 'restore')
             return
-        if not g['graphical_wallpaper_picker'](g['wallpaper_catalog']()):
-            value = g['pick']('Fondo de pantalla', [str(p) for p in g['wallpaper_images'](Path.home()/'Pictures'/g['current_visual_profile']())])
+        catalog = g['wallpaper_catalog']()
+        if not g['graphical_wallpaper_picker'](catalog):
+            value = g['pick']('Fondo de pantalla', [item['path'] for item in catalog['items']])
             if value:
                 set_wallpaper(value)
 

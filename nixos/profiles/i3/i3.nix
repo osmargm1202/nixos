@@ -125,6 +125,7 @@ in
   imports = [
     ../../sddm/sddm.nix
     ../../print/printer.nix
+    ../wallpapers.nix
   ];
 
   options.orgm.i3.lightweight = lib.mkEnableOption "resource-efficient i3 without visual effects";

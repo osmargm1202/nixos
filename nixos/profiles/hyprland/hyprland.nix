@@ -22,6 +22,7 @@ in
   imports = [
     ../../sddm/sddm.nix
     ../../print/printer.nix
+    ../wallpapers.nix
     ./desktop-session.nix
   ];
   environment.etc."scrolloverview.so" = lib.mkIf config.programs.hyprland.enable {

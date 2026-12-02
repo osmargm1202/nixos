@@ -29,28 +29,21 @@ for name in ('orgm-sway', 'orgm-sway-desktop', 'sway-app-launcher', 'sway-rofi-l
 shutil.copy2(ROOT/'dotfiles/config/profiles/wayland/.local/bin/orgm-rofi', binary/'orgm-rofi')
 calls = home/'calls'
 calls.touch()
-for name in ('orgm-qylock', 'systemctl', 'orgm-visual-profile'):
+for name in ('orgm-qylock', 'systemctl'):
     stub = binary/name
     stub.write_text('#!/usr/bin/env python3\nimport json,pathlib,sys\n'
         f'with pathlib.Path({str(calls)!r}).open("a") as f:f.write(json.dumps([pathlib.Path(sys.argv[0]).name,*sys.argv[1:]])+"\\n")\n')
     stub.chmod(0o755)
-state = home/'.local/state/orgm-visual-profile'
-state.mkdir(parents=True)
-(state/'current').write_text('slc\n')
-
-
 def chunk(kind, data):
     return struct.pack('!I', len(data))+kind+data+struct.pack('!I', zlib.crc32(kind+data))
 
 
-for profile, color in (('slc', [255, 0, 0]), ('orgm', [0, 255, 0]), ('osmar', [0, 0, 255])):
-    image = home/'Pictures'/profile/'saved.png'
-    image.parent.mkdir(parents=True)
+wallpapers = home/'Pictures/Wallpapers'
+wallpapers.mkdir(parents=True)
+for name, color in (('rojo', [255, 0, 0]), ('verde', [0, 255, 0])):
+    image = wallpapers/(name+'.png')
     image.write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR', struct.pack('!2I5B', 8, 8, 8, 2, 0, 0, 0))
                       +chunk(b'IDAT', zlib.compress((b'\0'+bytes(color)*8)*8))+chunk(b'IEND', b''))
-    saved = state/'profiles'/profile/'wallpaper'
-    saved.parent.mkdir(parents=True)
-    saved.write_text(str(image)+'\n')
 (config/'waybar').mkdir()
 (config/'waybar/orgm-current.css').write_text('@define-color base #071422;\n@define-color blue #71b7ff;\n')
 (home/'sway.conf').write_text('xwayland disable\noutput HEADLESS-1 mode 1280x720\nfont pango:monospace 10\n')
@@ -102,8 +95,7 @@ def start(kind):
     process = subprocess.Popen([str(binary/'orgm-sway'), kind], env=env, stdout=log, stderr=log, start_new_session=True)
     children.append(process)
     wait(lambda: (data := status()) and data['kind'] == kind, kind+' IPC')
-    namespace = 'orgm-power' if kind == 'power' else 'orgm-profiles'
-    wait(lambda: any(s.get('namespace') == namespace for o in json.loads(
+    wait(lambda: any(s.get('namespace') == 'orgm-power' for o in json.loads(
          command('swaymsg', '-r', '-t', 'get_outputs').stdout) for s in o.get('layer_shell_surfaces', [])), 'menu surface')
     time.sleep(.25)
     if service_pid: assert status()['pid'] == service_pid
@@ -137,11 +129,11 @@ try:
         daemon = subprocess.Popen([str(binary/'orgm-sway-desktop'), 'menus-daemon'], env=env, stdout=log, stderr=log, start_new_session=True)
         children.append(daemon)
         service_pid = wait(lambda: (data := status()) and data['pid'], 'resident menus ready')
-        assert len(status()['preloaded']) == 7
+        assert len(status()['preloaded']) == 6
     process = start('power')
     assert status()['choice'] == 'Bloquear'
     assert status()['colors']['accent'] == '#71b7ff'
-    key('5')
+    key('6')
     key('Return')
     assert status()['confirming'] is True and recorded() == []
     command('grim', str(home/'power-confirm.png')).check_returncode()
@@ -149,31 +141,16 @@ try:
     assert process.wait(timeout=5) == 0 and recorded() == []
     process = start('power')
     assert status()['choice'] == 'Bloquear' and not status()['confirming'], 'Confirmation must reset after cancellation'
-    key('5')
+    key('6')
     key('Return')
     key('Return')
     assert process.wait(timeout=5) == 0
     assert recorded() == [['systemctl', 'poweroff']], recorded()
     process = start('power')
-    key('2')
+    key('3')
     key('Return')
     assert process.wait(timeout=5) == 0
     assert recorded()[-2:] == [['orgm-qylock', 'lock'], ['systemctl', 'suspend']]
-    process = start('profiles')
-    data = status()
-    assert data['choice'] == 'slc' and all(item['preview'].startswith('file:///') for item in data['items'])
-    command('grim', str(home/'profiles.png')).check_returncode()
-    key('Right')
-    assert status()['choice'] == 'orgm'
-    key('Return')
-    assert process.wait(timeout=5) == 0
-    assert recorded()[-1] == ['orgm-visual-profile', 'set', 'orgm']
-    (state/'current').write_text('orgm\n')
-    process = start('profiles')
-    assert status()['choice'] == 'orgm', 'Current profile must be selected on open'
-    before = recorded()
-    key('Escape')
-    assert process.wait(timeout=5) == 0 and recorded() == before
     if resident_mode:
         # Wallpaper application stays in the picker, including failure/retry.
         wallpaper_backend = binary/'wallpaper-test-backend'
@@ -183,8 +160,8 @@ try:
             f'if pathlib.Path({str(failure)!r}).exists():print("fixture wallpaper failure",file=sys.stderr);sys.exit(1)\n'
             f'with pathlib.Path({str(calls)!r}).open("a") as f:f.write(json.dumps(["wallpaper",*sys.argv[1:]])+"\\n")\n')
         wallpaper_backend.chmod(0o755)
-        items = [dict(path=str(home/'Pictures'/p/'saved.png'), url=(home/'Pictures'/p/'saved.png').as_uri(), name=p, kind='image') for p in ('slc','orgm')]
-        catalog = dict(kind='wallpaper', backend=str(wallpaper_backend), profile='orgm', items=items,
+        items = [dict(path=str(p), url=p.as_uri(), name=p.stem, kind='image') for p in sorted(wallpapers.glob('*.png'))]
+        catalog = dict(kind='wallpaper', backend=str(wallpaper_backend), items=items,
                        current=items[1]['path'], screen='HEADLESS-1', colors=dict(bg='#071422', accent='#71b7ff'))
         def open_wallpaper():
             p = subprocess.Popen(['python3','-c','import json,runpy,sys; m=runpy.run_path(sys.argv[1]); assert m["graphical_wallpaper_picker"](json.loads(sys.argv[2]))',str(binary/'orgm-sway'),json.dumps(catalog)],env=env,stdout=log,stderr=log,start_new_session=True)
@@ -229,8 +206,7 @@ try:
     command('grim', str(home/'launcher.png')).check_returncode()
     key('Escape')
     assert launcher.wait(timeout=5) in (0, 1)
-    # Profile changes retain Waybar/Caffeine, so its CSS watcher must survive
-    # repeated atomic palette replacements, as performed by the real helper.
+    # Check Waybar's CSS watcher across repeated atomic palette replacements.
     bar_config = config/'waybar/config'
     bar_config.write_text(json.dumps(dict(name='menu-test-bar', position='top',
         height=30, modules_left=['clock'], reload_style_on_change=True)).replace('modules_left', 'modules-left'))
@@ -261,7 +237,7 @@ try:
     log.flush()
     diagnostics = (home/'session.log').read_text()
     assert 'TypeError:' not in diagnostics and 'ReferenceError:' not in diagnostics, diagnostics
-    print('PASS: power confirmation/cancel/suspend, saved profile previews/selection, active palette and real Rofi')
+    print('PASS: power confirmation, wallpaper selection, active palette and real Rofi')
     print('Screenshots and isolated logs: '+str(home))
 finally:
     for process in reversed(children):

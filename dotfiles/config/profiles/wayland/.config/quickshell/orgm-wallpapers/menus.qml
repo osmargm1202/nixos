@@ -12,7 +12,6 @@ ShellRoot {
     FileView { id: startup; path: Quickshell.env("ORGM_WALLPAPER_STATUS"); blockWrites: true; printErrors: false }
     FileView { id: result; path: Quickshell.env("ORGM_MENU_RESULT"); blockWrites: true; printErrors: false }
     Component { id: power; PowerMenu {} }
-    Component { id: profiles; ProfilePicker {} }
     Component { id: control; ControlMenu {} }
     Component { id: audio; AudioMenu {} }
     Component { id: windows; WindowSwitcher {} }
@@ -20,7 +19,7 @@ ShellRoot {
     Loader {
         id: menu
         active: false
-        sourceComponent: ({ power, profiles, control, audio, windows, clipboard })[root.catalog.kind] || power
+        sourceComponent: ({ power, control, audio, windows, clipboard })[root.catalog.kind] || power
         onLoaded: {
             item.catalog = root.catalog
             item.dismissed.connect(Qt.quit)
@@ -51,7 +50,7 @@ ShellRoot {
     Component.onCompleted: {
         try {
             root.catalog = JSON.parse(data.text())
-            if (!["power", "profiles", "control", "audio", "windows", "clipboard"].includes(root.catalog.kind)) throw new Error("Menú desconocido")
+            if (!["power", "control", "audio", "windows", "clipboard"].includes(root.catalog.kind)) throw new Error("Menú desconocido")
             Style.palette = root.catalog.colors || {}
             menu.active = true
         } catch (error) {

@@ -6,6 +6,7 @@ for real wheel/click regression tests. ORGM_TEST_WALLPAPER_UI selects an alterna
 QML directory for before/after comparisons.
 ORGM_TEST_VIDEO_TOOLS=/path/to/bin enables real WebP/video/restore tests. These
 create uniquely named transient units on the user manager, always cleaned up.
+ORGM_TEST_WALLHAVEN=1 exercises the public Wallhaven catalog.
 Never sends input or applies wallpapers to the user's compositor.
 """
 import json
@@ -41,7 +42,7 @@ real_swaymsg = shutil.which('swaymsg')
     ' sys.exit(0)\n'
     f'os.execv({real_swaymsg!r}, [{real_swaymsg!r}]+sys.argv[1:])\n')
 (bin_dir/'swaymsg').chmod(0o755)
-profile = HOME/'Pictures/slc'
+profile = HOME/'Pictures/Wallpapers'
 profile.mkdir(parents=True)
 
 def png(path, phase):
@@ -135,7 +136,7 @@ try:
     command(real_swaymsg, 'focus output HEADLESS-2').check_returncode()
     p = start()
     data = wait(status, 'QML carousel mapping')
-    assert data['count'] == 3 and data['profile'] == 'slc' and data['screen'] == 'HEADLESS-2', data
+    assert data['count'] == 3 and not data['online'] and data['screen'] == 'HEADLESS-2', data
     assert data['selected'] == str(images[0]), data
     duplicate = start()
     assert duplicate.wait(timeout=5) == 0 and status()['selected'] == str(images[0])
@@ -188,6 +189,22 @@ try:
     assert p.wait(timeout=5) == 0
     assert state.read_text().strip() == str(images[0])
     print('PASS: real QML, active monitor, saved image, arrows, duplicate prevention and cancellation', flush=True)
+
+    if os.environ.get('ORGM_TEST_WALLHAVEN') == '1':
+        p = start()
+        wait(status, 'Wallhaven mapping')
+        key('Tab')
+        first_page = wait(lambda: (s if (s := status()) and s['online'] and s['count'] else None),
+                          'first Wallhaven page')
+        key('End')
+        key('Right')
+        wait(lambda: (s if (s := status()) and s['count'] > first_page['count'] else None),
+             'next Wallhaven page')
+        key('Tab')
+        assert not status()['online'] and status()['selected'] == str(images[0])
+        key('Escape')
+        assert p.wait(timeout=5) == 0
+        print('PASS: Wallhaven source, real pagination and return to the local catalog', flush=True)
 
     command(real_swaymsg, 'focus output HEADLESS-1').check_returncode()
     p = start()

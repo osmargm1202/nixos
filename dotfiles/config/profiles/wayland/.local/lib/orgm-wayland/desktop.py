@@ -53,7 +53,7 @@ def control_commands():
         'apps': [('hypr' if comp == 'hyprland' else 'sway')+'-app-launcher'],
         'windows': [shell, 'windows'], 'audio': [shell, 'audio'],
         'advanced-audio': ['pavucontrol'], 'terminal-mixer': ['kitty','-e','pulsemixer'],
-        'clipboard': [shell, 'clipboard'], 'profiles': [shell, 'profiles'],
+        'clipboard': [shell, 'clipboard'],
         'wallpaper': [shell, 'wallpaper-pick'], 'power': [shell, 'power'],
         'help': [shell, 'help'], 'themes': ['orgm-qylock', 'themes'],
         'widgets': ['orgm-desktop-widgets', 'edit'], 'wifi': ['nm-connection-editor'],
@@ -78,8 +78,8 @@ def control_controls():
          *([('gaming-options','Opciones de juegos')] if SWAY.get('compositor')=='hyprland' else []),
          ('power-saver','Ahorro','profile','power-saver'), ('balanced','Equilibrado','profile','balanced'), ('performance','Rendimiento','profile','performance')]),
         ('Espacios de trabajo', [('workspace-'+str(i),str(i),'workspace',str(i)) for i in range(1,11)]),
-        ('Apariencia', [('profiles','Perfil visual'), ('wallpaper','Elegir fondo'), ('random-wallpaper','Fondo aleatorio','random-wallpaper',''),
-         ('appearance','Claro / oscuro','appearance',''), ('themes','Inicio y bloqueo'), ('widgets','Editar widgets'), ('displays','Pantallas')]),
+        ('Apariencia', [('wallpaper','Elegir fondo'), ('random-wallpaper','Fondo aleatorio','random-wallpaper',''),
+         ('themes','Inicio y bloqueo'), ('widgets','Editar widgets'), ('displays','Pantallas')]),
         ('Herramientas y sesión', [('clipboard','Portapapeles'), ('files','Archivos'), ('accounts','Cuentas en línea'), ('monitor','Monitor del sistema'), ('help','Atajos'), ('power','Bloquear / salir / apagar')]),
     ]
     commands=control_commands()
@@ -87,8 +87,8 @@ def control_controls():
            'scratchpad':'hyprctl' if SWAY.get('compositor')=='hyprland' else 'swaymsg',
            'workspace':'hyprctl' if SWAY.get('compositor')=='hyprland' else 'swaymsg',
            'media':'playerctl','profile':'powerprofilesctl','dnd':'swaync-client','caffeine':'waybar-caffeine-state',
-           'gaming':SWAY.get('game_mode_helper','sway-game-mode'),'appearance':'orgm-visual-profile',
-           'random-wallpaper':'orgm-visual-profile' if SWAY.get('compositor')=='hyprland' else 'orgm-sway'}
+           'gaming':SWAY.get('game_mode_helper','sway-game-mode'),
+           'random-wallpaper':'orgm-hyprland' if SWAY.get('compositor')=='hyprland' else 'orgm-sway'}
     result=[]
     for section,items in groups:
         for item in items:
@@ -183,11 +183,8 @@ def control_action(action, value=''):
     elif action == 'workspace' and value.isdecimal() and 1 <= int(value) <= 10:
         if SWAY.get('compositor') == 'hyprland': run('hyprctl','dispatch','hl.dsp.focus({workspace="'+str(int(value))+'"})')
         else: run('swaymsg','workspace number '+str(int(value)))
-    elif action == 'random-wallpaper' and not value and SWAY.get('compositor') == 'sway':
-        SWAY['random_profile_wallpaper']()
-    elif action in ('appearance','random-wallpaper') and not value:
-        run('orgm-visual-profile','toggle-mode' if action=='appearance' else 'random-wallpaper',
-            env=dict(os.environ,ORGM_VISUAL_PROFILE_BACKEND=SWAY.get('compositor','sway')))
+    elif action == 'random-wallpaper' and not value:
+        SWAY['random_wallpaper']()
     else:
         raise ValueError('Acción de control no válida')
     return control_state()
@@ -197,7 +194,7 @@ def control_choice(selection):
     commands=control_commands()
     if selection not in commands: raise ValueError('Control no válido')
     if selection in ('audio','clipboard','windows'): main([selection])
-    elif selection in ('profiles','power'): SWAY['main']([selection])
+    elif selection == 'power': SWAY['main']([selection])
     else: run(*commands[selection])
 
 

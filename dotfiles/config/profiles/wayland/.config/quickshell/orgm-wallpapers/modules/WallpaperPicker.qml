@@ -9,8 +9,13 @@ import qs.components
 MenuWindow {
     id: root
     property var catalog: ({})
-    readonly property var files: catalog.items || []
+    property bool online: false
+    property var onlineFiles: []
+    property int onlinePage: 0
+    property bool onlineMore: true
+    readonly property var files: online ? onlineFiles : (catalog.items || [])
     readonly property int count: files.length
+    readonly property var selected: files[current]
     property int current: 0
     property real pos: 0
     property bool snap: false
@@ -29,6 +34,7 @@ MenuWindow {
 
     function step(n) {
         if (!busy && count > 0) current = Math.max(0, Math.min(count - 1, current + n))
+        if (online && n > 0 && current >= count - 3) loadMore()
     }
     function syncToSaved() {
         const index = files.findIndex(item => item.path === catalog.current)
@@ -38,15 +44,36 @@ MenuWindow {
         snap = false
     }
     function reset() {
+        if (pageProc.running) pageProc.running = false
+        online = false
+        onlineFiles = []
+        onlinePage = 0
+        onlineMore = true
         errorText = ""
         wheelInput.remainder = 0
         syncToSaved()
     }
+    function loadMore() {
+        if (!online || !onlineMore || pageProc.running) return
+        errorText = ""
+        pageProc.command = [catalog.backend, "wallpaper-online-list", String(onlinePage + 1)]
+        pageProc.running = true
+    }
+    function toggleSource() {
+        if (busy || pageProc.running) return
+        if (online) {
+            reset()
+        } else {
+            online = true
+            syncToSaved()
+            loadMore()
+        }
+    }
     function apply() {
-        if (count === 0 || busy) return
+        if (!selected || busy) return
         errorText = ""
         busy = true
-        applyProc.command = [catalog.backend, "wallpaper-set", files[current].path]
+        applyProc.command = [catalog.backend, online ? "wallpaper-online-set" : "wallpaper-set", selected.path]
         applyProc.running = true
         launchGuard.restart()
     }
@@ -58,6 +85,7 @@ MenuWindow {
         case Qt.Key_L: step(1); break
         case Qt.Key_Home: current = 0; break
         case Qt.Key_End: current = Math.max(0, count - 1); break
+        case Qt.Key_Tab: toggleSource(); break
         case Qt.Key_Return:
         case Qt.Key_Enter: apply(); break
         default: return
@@ -69,14 +97,31 @@ MenuWindow {
         target: "wallpaper"
         function status(): string {
             return JSON.stringify({current: root.current, count: root.count, busy: root.busy,
-                selected: root.count ? root.files[root.current].path : "",
-                profile: root.catalog.profile, screen: root.screen ? root.screen.name : "",
+                selected: root.selected ? root.selected.path : "",
+                online: root.online, screen: root.screen ? root.screen.name : "",
                 error: root.errorText,
                 previews: root.files.map((file, i) => ({path: file.path,
                     ready: cards.itemAt(i) ? cards.itemAt(i).previewReady : false,
                     failed: cards.itemAt(i) ? cards.itemAt(i).previewFailed : false}))})
         }
         function close(): void { root.close() }
+    }
+    Process {
+        id: pageProc
+        stdout: StdioCollector { id: pageOutput }
+        onExited: (exitCode, exitStatus) => {
+            if (!root.online) return
+            try {
+                if (exitCode !== 0 || exitStatus !== 0) throw new Error()
+                const response = JSON.parse(pageOutput.text)
+                const seen = new Set(root.onlineFiles.map(item => item.path))
+                root.onlineFiles = root.onlineFiles.concat(response.items.filter(item => !seen.has(item.path)))
+                root.onlineMore = response.more
+                root.onlinePage++
+            } catch (error) {
+                root.errorText = "No se pudieron cargar los fondos de Wallhaven."
+            }
+        }
     }
     Process {
         id: applyProc
@@ -132,16 +177,23 @@ MenuWindow {
         }
     }
 
-    Text {
+    Row {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: carousel.top
-        anchors.bottomMargin: 30
-        text: "Fondos · " + (root.catalog.profile || "orgm").toUpperCase()
-        textFormat: Text.PlainText
-        color: Style.fg
-        font.family: Style.font
-        font.pixelSize: Style.fontLarge
+        anchors.bottomMargin: 22
+        spacing: 12
         opacity: root.progress
+        MenuButton {
+            text: root.online ? "Fondos locales" : "Wallhaven"
+            enabled: !root.busy && !pageProc.running
+            onClicked: root.toggleSource()
+        }
+        MenuButton {
+            visible: root.online && root.onlineMore
+            text: pageProc.running ? "Cargando…" : "Cargar más"
+            enabled: !pageProc.running && !root.busy
+            onClicked: root.loadMore()
+        }
     }
     Item {
         id: carousel
@@ -174,7 +226,7 @@ MenuWindow {
                 function loadPoster() {
                     // PNG decoders may allocate the full source image despite
                     // sourceSize. Retry rejected stills as bounded FFmpeg PNGs.
-                    if (root.open && visible && (isVideo || preview.status === Image.Error)
+                    if (!root.online && root.open && visible && (isVideo || preview.status === Image.Error)
                             && !poster && !posterProc.running && !posterFailed) {
                         posterProc.command = [root.catalog.backend, "wallpaper-preview", modelData.path]
                         posterProc.running = true
@@ -270,7 +322,7 @@ MenuWindow {
             width: Math.min(implicitWidth, parent.width - 36)
             elide: Text.ElideRight
             text: (root.current + 1) + " / " + root.count + "   "
-                  + (root.count > 0 ? root.files[root.current].name : "")
+                  + (root.selected ? root.selected.name : "")
             textFormat: Text.PlainText
             color: Style.fg
             font.family: Style.font
@@ -282,7 +334,7 @@ MenuWindow {
         anchors.top: nameTag.bottom
         anchors.topMargin: 12
         opacity: root.progress * 0.85
-        text: root.busy ? "Aplicando…" : "← → / rueda: elegir     Enter: aplicar     Esc: cerrar"
+        text: root.busy ? "Aplicando…" : "← → / rueda: elegir     Tab: cambiar fuente     Enter: aplicar     Esc: cerrar"
         textFormat: Text.PlainText
         color: Style.muted
         font.family: Style.font
@@ -292,7 +344,9 @@ MenuWindow {
         visible: root.count === 0
         anchors.centerIn: parent
         width: root.width - 64
-        text: "No hay fondos en la carpeta del perfil " + (root.catalog.profile || "").toUpperCase() + "."
+        text: root.online
+              ? (pageProc.running ? "Cargando fondos de Wallhaven…" : "No hay fondos de Wallhaven para mostrar.")
+              : "No hay fondos en Pictures/Wallpapers ni en Pictures/wallpapers."
         textFormat: Text.PlainText
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap

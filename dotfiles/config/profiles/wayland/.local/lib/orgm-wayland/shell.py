@@ -299,7 +299,7 @@ def start_wallpaper_video(path):
     raise RuntimeError('No se pudo iniciar mpvpaper; consulta journalctl --user -u ' + unit)
 
 
-def set_wallpaper(value, record=True):
+def set_wallpaper(value):
     path = Path(value).expanduser().resolve(strict=True)
     if not path.is_file() or path.suffix.lower() not in MEDIA_SUFFIXES:
         raise ValueError('Formato de fondo no admitido')
@@ -309,8 +309,7 @@ def set_wallpaper(value, record=True):
         wallpaper_tool('mpvpaper')
     state = wallpaper_state()
     state.parent.mkdir(parents=True, exist_ok=True)
-    # Serialize restore, profile changes and carousel requests, but release before
-    # calling the profile recorder (which owns a different, reentrant lock).
+    # Serialize restores and carousel requests.
     with (state.parent/'wallpaper.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         owner = state.parent/'wallpaper-video-unit'
@@ -333,19 +332,13 @@ def set_wallpaper(value, record=True):
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as rollback:
                     raise RuntimeError(f'{error}; tampoco se pudo restaurar el fondo anterior: {rollback}') from error
             raise
-        # Keep original media for profiles; the locker receives only an image.
+        # Keep the original media; the locker receives only an image.
         for target, text in ((state, str(path)), (state.parent/'wallpaper-preview', str(preview)), (owner, unit)):
             temporary = target.with_name(target.name + '.tmp')
             temporary.write_text(text + '\n')
             temporary.replace(target)
-    helper = Path.home()/'.local/bin/orgm-visual-profile'
-    if record and helper.is_file() and os.environ.get('ORGM_VISUAL_PROFILE_SKIP_RECORD') != '1':
-        run(str(helper), 'record-wallpaper', str(path))
-
-
 def wallpaper_directories():
-    return (Path.home()/'Pictures/Wallpapers', Path.home()/'Pictures/wallpapers',
-            Path.home()/'Wallpapers', Path.home()/'.local/share/wallpapers')
+    return (Path.home()/'Pictures/Wallpapers', Path.home()/'Pictures/wallpapers')
 
 
 def wallpaper_images(directory):
@@ -353,62 +346,16 @@ def wallpaper_images(directory):
             if p.is_file() and p.suffix.lower() in MEDIA_SUFFIXES]
 
 
-def random_wallpaper(directory, *, use_shared=True):
-    candidates = wallpaper_images(Path(directory).expanduser())
-    if not candidates and use_shared:
-        # New visual profiles start with an empty folder: use shared wallpapers.
-        candidates = [p for shared in wallpaper_directories() for p in wallpaper_images(shared)]
+def random_wallpaper(directory=None):
+    directories = (Path(directory).expanduser(),) if directory else wallpaper_directories()
+    candidates = [path for folder in directories for path in wallpaper_images(folder)]
     if not candidates:
-        raise ValueError(f'No hay imágenes ni videos disponibles para {directory}')
+        raise ValueError('No hay imágenes ni videos disponibles en las carpetas de fondos')
     state = wallpaper_state()
     current = state.read_text().strip() if state.is_file() else ''
     candidates = sorted(set(candidates))
     alternatives = [p for p in candidates if str(p) != current]
     set_wallpaper(random.choice(alternatives or candidates))
-
-
-def visual_profile_state():
-    return Path(os.environ.get('ORGM_VISUAL_PROFILE_STATE_DIR',
-                str(Path(os.environ.get('XDG_STATE_HOME', Path.home()/'.local/state')) / 'orgm-visual-profile')))
-
-
-def current_visual_profile():
-    current = visual_profile_state()/'current'
-    profile = current.read_text().strip() if current.is_file() else 'orgm'
-    return profile if profile in ('slc', 'orgm', 'osmar') else 'orgm'
-
-
-def wallpaper_profile_override():
-    preference = Path(__file__).with_name('wallpaper-profile')
-    if preference.is_file():
-        profile = preference.read_text().strip()
-        if re.fullmatch(r'[a-z0-9][a-z0-9_-]*', profile):
-            return profile
-    return None
-
-
-def wallpaper_profile_directory(profile):
-    pictures = Path(os.environ.get('ORGM_VISUAL_PROFILE_PICTURES_ROOT', Path.home()/'Pictures'))
-    return pictures/profile
-
-
-def random_profile_wallpaper():
-    override = wallpaper_profile_override()
-    if not override and shutil.which('orgm-visual-profile'):
-        run('orgm-visual-profile', 'random-wallpaper',
-            env=dict(os.environ, ORGM_VISUAL_PROFILE_BACKEND=COMPOSITOR))
-        return
-    directory = wallpaper_profile_directory(override or current_visual_profile())
-    random_wallpaper(directory, use_shared=not override)
-
-
-def saved_profile_wallpaper(profile):
-    saved = visual_profile_state()/'profiles'/profile/'wallpaper'
-    if saved.is_file() and (value := saved.read_text().strip()):
-        path = Path(value).expanduser()
-        if path.is_file() and path.suffix.lower() in MEDIA_SUFFIXES:
-            return path.resolve()
-    return None
 
 
 def menu_colors():
@@ -434,47 +381,20 @@ def menu_context():
 
 
 def wallpaper_catalog():
-    profile = wallpaper_profile_override() or current_visual_profile()
-    directories = [wallpaper_profile_directory(profile)]
+    directories = wallpaper_directories()
     images = set()
     for directory in directories:
         try:
             images.update(wallpaper_images(directory))
         except OSError:
             continue
-    # A saved assignment belongs to this profile even when stored elsewhere.
-    if saved := saved_profile_wallpaper(profile):
-        images.add(saved)
     state = wallpaper_state()
     current = state.read_text().strip() if state.is_file() else ''
-    return dict(profile=profile, current=current, **menu_context(),
+    return dict(current=current, **menu_context(),
                 directories=[str(p) for p in directories], backend=str(Path(ENTRYPOINT).resolve()),
                 items=[dict(path=str(p), url=p.as_uri(), name=clean(p.name),
                             kind='video' if p.suffix.lower() in VIDEO_SUFFIXES else 'image')
                        for p in sorted(images, key=lambda p: (p.name.casefold(), str(p)))])
-
-
-def profile_catalog():
-    items = []
-    for profile in ('slc', 'orgm', 'osmar'):
-        path = saved_profile_wallpaper(profile)
-        preview = ''
-        if path:
-            try:
-                preview = wallpaper_preview(path).as_uri()
-            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
-                pass
-        items.append(dict(id=profile, name=profile.upper(), preview=preview))
-    return dict(kind='profiles', current=current_visual_profile(), items=items, **menu_context())
-
-
-def profiles():
-    handled, selected = graphical_selection(profile_catalog())
-    if not handled:
-        selected = pick('Perfil visual', ['slc', 'orgm', 'osmar'])
-    if selected in ('slc', 'orgm', 'osmar'):
-        run(str(Path.home()/'.local/bin/orgm-visual-profile'), 'set', selected,
-            env=dict(os.environ, ORGM_VISUAL_PROFILE_BACKEND=COMPOSITOR, ORGM_VISUAL_PROFILE_KEEP_WAYBAR='1'))
 
 
 def launcher_theme():
@@ -603,7 +523,10 @@ def wallpaper(choose=False):
     if state.is_file():
         path = Path(state.read_text().strip())
         if path.is_file():
-            set_wallpaper(path, record=False)
+            set_wallpaper(path)
+            return
+    if any(wallpaper_images(folder) for folder in wallpaper_directories()):
+        random_wallpaper()
 
 
 def screenshot(mode):
@@ -638,13 +561,6 @@ def apply_appearance():
     # Keep its existing size limit and global thumbnailer policy unchanged.
     run('dconf', 'write', '/org/gnome/nautilus/preferences/show-image-thumbnails',
         json.dumps(thumbnails))
-    helper = Path.home()/'.local/bin/orgm-visual-profile'
-    if helper.is_file():
-        # Reloading the compositor must preserve Caffeine and click processes
-        # owned by Waybar; its CSS watcher can refresh the palette in place.
-        run(str(helper), 'apply', env=dict(os.environ, ORGM_VISUAL_PROFILE_BACKEND='sway',
-                                         ORGM_VISUAL_PROFILE_KEEP_WAYBAR='1'))
-
 
 def main(args):
     command = args[0] if args else "menu"
@@ -671,7 +587,7 @@ def main(args):
     elif command in ("power", "logout"):
         power("Cerrar sesión" if command == "logout" else None)
     elif command == 'profiles':
-        profiles()
+        wallpaper(True)
     elif command == 'launcher-theme':
         print(launcher_theme())
     elif command == 'wallpaper-set':
@@ -679,10 +595,16 @@ def main(args):
     elif command == 'wallpaper-preview':
         print(wallpaper_preview(args[1], thumbnail=True).as_uri())
     elif command == 'wallpaper-random':
-        if len(args) > 1:
-            random_wallpaper(args[1])
+        random_wallpaper(args[1] if len(args) > 1 else None)
+    elif command in ('wallpaper-online-list', 'wallpaper-online-set'):
+        import runpy
+        wallhaven = runpy.run_path(str(Path(__file__).with_name('wallhaven.py')))
+        if command == 'wallpaper-online-list':
+            print(json.dumps(wallhaven['search'](args[1])))
         else:
-            random_profile_wallpaper()
+            folders = wallpaper_directories()
+            directory = next((folder for folder in folders if folder.is_dir()), folders[0])
+            set_wallpaper(wallhaven['download'](args[1], directory))
     elif command in ("wallpaper", "wallpaper-pick"):
         wallpaper(command == "wallpaper-pick")
     elif command == "screenshot":
@@ -703,7 +625,6 @@ def main(args):
             "Cuentas en línea": ["gnome-online-accounts-gtk"],
             "Monitor del sistema": ["gnome-system-monitor"],
             "Archivos": ["nautilus", "--new-window"],
-            "Perfil visual": ["orgm-sway", "profiles"],
             "Fondo de pantalla": ["orgm-sway", "wallpaper-pick"],
             "Inicio y bloqueo": ["orgm-qylock", "themes"],
             "Sesión / suspender": ["orgm-sway", "power"],

@@ -7,7 +7,7 @@
   "spacing": 4,
   "reload_style_on_change": true,
   "modules-left": [
-    "custom/launcher", "custom/visual-profile", "sway/workspaces", "sway/scratchpad", "sway/mode",
+    "custom/launcher", "sway/workspaces", "sway/scratchpad", "sway/mode",
     "backlight", "battery", "pulseaudio", "pulseaudio#microphone",
     "idle_inhibitor", "custom/game_mode", "sway/language", "custom/wallpaper", "custom/keybindings_help"
   ],
@@ -23,13 +23,6 @@
     "on-click": "sway-app-launcher",
     "on-click-right": "orgm-sway menu",
     "tooltip-format": "Aplicaciones · Super+Space\nClic derecho: centro de control"
-  },
-  "custom/visual-profile": {
-    "exec": "orgm-visual-profile waybar",
-    "return-type": "json",
-    "interval": 5,
-    "on-click": "orgm-sway profiles",
-    "on-click-right": "env ORGM_VISUAL_PROFILE_BACKEND=sway orgm-visual-profile toggle-mode"
   },
   "sway/workspaces": {
     "disable-scroll": false,

@@ -9,7 +9,7 @@ class Center(unittest.TestCase):
   for comp in ('sway','hyprland'):
    with patch.dict(G,SWAY=dict(G['SWAY'],compositor=comp)),patch.object(G['shutil'],'which',return_value='/fixture/tool'):
     controls=M['control_controls']();ids={c['id'] for c in controls}
-    self.assertTrue({'tablet','keyboard','windows','apps','audio','advanced-audio','terminal-mixer','clipboard','wifi','bluetooth','notifications','dnd','gaming','caffeine','profiles','wallpaper','random-wallpaper','appearance','themes','widgets','power','displays','files','accounts','monitor','help','layout','scratchpad','previous','play-pause','next','power-saver','balanced','performance'}<=ids,ids)
+    self.assertTrue({'tablet','keyboard','windows','apps','audio','advanced-audio','terminal-mixer','clipboard','wifi','bluetooth','notifications','dnd','gaming','caffeine','wallpaper','random-wallpaper','themes','widgets','power','displays','files','accounts','monitor','help','layout','scratchpad','previous','play-pause','next','power-saver','balanced','performance'}<=ids,ids)
     self.assertTrue({'workspace-'+str(i) for i in range(1,11)}<=ids)
     self.assertTrue(all(isinstance(c['available'],bool) for c in controls))
  def test_manual_tablet_and_shared_keyboard_dispatch_only(self):

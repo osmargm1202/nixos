@@ -76,7 +76,7 @@ function M.setup(programs)
   hl.bind("ALT + Print", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
 
   hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("orgm-hyprland wallpaper-pick"))
-  hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("env ORGM_VISUAL_PROFILE_BACKEND=hyprland orgm-visual-profile random-wallpaper"))
+  hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("orgm-hyprland wallpaper-random"))
 
   hl.bind(mainMod .. " + CTRL + O", hl.dsp.exec_cmd("orgm-osk toggle"))
 

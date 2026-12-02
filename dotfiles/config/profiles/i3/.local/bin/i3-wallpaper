@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The i3 baseline uses the user's own Pictures directory. Osmarg's visual
-# profile wrapper selects its profile-specific directory independently.
-export I3_WALLPAPER_DIR="${I3_WALLPAPER_DIR:-$HOME/Pictures}"
+library="$HOME/Pictures/Wallpapers"
+if [[ ! -d "$library" && -d "$HOME/Pictures/wallpapers" ]]; then
+  library="$HOME/Pictures/wallpapers"
+fi
+export I3_WALLPAPER_DIR="${I3_WALLPAPER_DIR:-$library}"
 exec i3-wallpaper-base "$@"

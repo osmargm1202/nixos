@@ -143,7 +143,7 @@ state="$tmp/state"
 hyprpaper_surfaces="$tmp/hyprpaper-surfaces"
 mpvpaper_surfaces="$tmp/mpvpaper-surfaces"
 hyprpaper_ready="$tmp/hyprpaper-ready"
-mkdir -p "$bin" "$home/Pictures/Wallpapers" "$home/Videos/wallpapers" "$runtime" "$state" \
+mkdir -p "$bin" "$home/Pictures/Wallpapers" "$runtime" "$state" \
   "$hyprpaper_surfaces" "$mpvpaper_surfaces"
 printf 'fallback' >"$home/Pictures/Wallpapers/xnm1-background.png"
 
@@ -491,7 +491,7 @@ if "$script" random "$thumb_only_dir"; then
 fi
 [[ "$(<"$state/hypr-wallpaper/current")" == "$state_before_thumb_only" ]]
 
-default_video="$home/Videos/wallpapers/default video.mp4"
+default_video="$home/Pictures/Wallpapers/default video.mp4"
 printf 'video' >"$default_video"
 "$script" random --type video
 [[ "$(<"$state/hypr-wallpaper/current")" == "$default_video" ]]

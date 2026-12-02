@@ -192,7 +192,7 @@ class SwayWorkflows(unittest.TestCase):
         self.assertLessEqual(bar['tray']['icon-size'], 16)
         self.assertIn('font-size: 12px', css)
         self.assertIn('@import "orgm-current.css"', css)
-        self.assertIn('custom/visual-profile', bar['modules-left'])
+        self.assertNotIn('custom/visual-profile', bar['modules-left'])
         config = (profile / 'sway/config').read_text()
         self.assertIn('default_border none', config)
         self.assertIn('default_floating_border none', config)
@@ -236,19 +236,6 @@ class SwayWorkflows(unittest.TestCase):
         self.assertEqual(bar['position'], 'top')
         self.assertNotIn('width', bar)
 
-    def test_profile_selector_uses_sway_backend_and_ignores_custom_input(self):
-        for selection in ('slc', 'cancelled', '../../bad'):
-            with patch.dict(ENV, pick=lambda *a: selection,
-                            graphical_selection=lambda _: (False, ''), profile_catalog=lambda: {},
-                            run=lambda *args, **kwargs: calls.append((args, kwargs))):
-                calls = []
-                MODULE['main'](['profiles'])
-            if selection == 'slc':
-                self.assertEqual(calls[0][0][1:], ('set', 'slc'))
-                self.assertEqual(calls[0][1]['env']['ORGM_VISUAL_PROFILE_BACKEND'], 'sway')
-            else:
-                self.assertFalse(calls)
-
     def test_wallpaper_backend_failure_keeps_saved_state(self):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp)
@@ -272,12 +259,12 @@ class SwayWorkflows(unittest.TestCase):
         self.assertNotIn('wallpaper-pick', bar['custom/wallpaper']['on-click'])
         self.assertEqual(bar['custom/wallpaper']['on-click-right'], 'orgm-sway wallpaper-pick')
 
-    def test_random_wallpaper_prefers_profile_and_avoids_the_current_image(self):
+    def test_random_wallpaper_uses_explicit_folder_and_avoids_the_current_image(self):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp)
-            profile = home / 'Pictures/slc'
-            profile.mkdir(parents=True)
-            current, other = profile/'current.png', profile/'other.jpg'
+            folder = home / 'Pictures/custom'
+            folder.mkdir(parents=True)
+            current, other = folder/'current.png', folder/'other.jpg'
             current.touch()
             other.touch()
             state = home / '.config/sway/wallpaper'
@@ -286,10 +273,10 @@ class SwayWorkflows(unittest.TestCase):
             with patch.object(Path, 'home', return_value=home), patch.dict(
                     os.environ, XDG_CONFIG_HOME=str(home/'.config')), patch.dict(
                     ENV, set_wallpaper=(calls := []).append, wallpaper_directories=lambda: self.fail('Unexpected fallback')):
-                MODULE['random_wallpaper'](profile)
+                MODULE['random_wallpaper'](folder)
             self.assertEqual(calls, [other])
 
-    def test_empty_profile_uses_shared_wallpapers_without_opening_a_menu(self):
+    def test_random_uses_shared_wallpapers_without_opening_a_menu(self):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp)
             shared = home / 'Pictures/Wallpapers'
@@ -300,7 +287,7 @@ class SwayWorkflows(unittest.TestCase):
             with patch.object(Path, 'home', return_value=home), patch.dict(
                     os.environ, XDG_CONFIG_HOME=str(home/'.config')), patch.dict(
                     ENV, set_wallpaper=(calls := []).append, pick=lambda *a: self.fail('Unexpected picker')):
-                MODULE['random_wallpaper'](home/'Pictures/slc')
+                MODULE['random_wallpaper']()
             self.assertEqual(calls, [image])
 
     def test_first_boot_keeps_ryoku_files_and_installs_independent_helpers(self):
@@ -362,9 +349,8 @@ class SwayWorkflows(unittest.TestCase):
             with patch.object(Path, 'home', return_value=home), patch.dict(
                     ENV, run=lambda *args, **kwargs: calls.append((args, kwargs))):
                 MODULE['apply_appearance']()
-            args, kwargs = calls[-1]
-            self.assertEqual(args, (str(helper), 'apply'))
-            self.assertEqual(kwargs['env']['ORGM_VISUAL_PROFILE_KEEP_WAYBAR'], '1')
+            self.assertTrue(calls)
+            self.assertTrue(all(args[0] == 'dconf' for args, _ in calls))
 
     def test_thumbnail_policy_is_editable_and_rejects_invalid_values(self):
         for mode in ('always', 'local-only', 'never', 'invalid'):

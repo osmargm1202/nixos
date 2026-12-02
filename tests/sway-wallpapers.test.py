@@ -38,54 +38,30 @@ class WallpaperTests(unittest.TestCase):
         path.write_text(text)
         return path
 
-    def test_catalog_is_scoped_to_active_profile_and_deduplicates(self):
+    def test_catalog_uses_both_picture_folders_and_deduplicates(self):
         self.file('.local/state/orgm-visual-profile/current', 'slc\n')
-        active = self.file('Pictures/slc/nested/a.png')
+        active = self.file('Pictures/wallpapers/nested/a.png')
         shared = self.file('Pictures/Wallpapers/b.JPG')
         external = self.file('other/current.webp')
         self.file('.config/sway/wallpaper', str(external)+'\n')
         self.file('Pictures/orgm/excluded.png')
-        self.file('Pictures/slc/not-an-image.pdf')
+        self.file('Pictures/wallpapers/not-an-image.pdf')
         (active.parent/'alias.png').symlink_to(active)
         data = MODULE['wallpaper_catalog']()
-        self.assertEqual(data['profile'], 'slc')
+        self.assertNotIn('profile', data)
         self.assertEqual(data['screen'], 'TEST-2')
-        self.assertEqual({p['path'] for p in data['items']}, {str(active)})
+        self.assertEqual({p['path'] for p in data['items']}, {str(active), str(shared)})
         self.assertEqual(data['current'], str(external))
         self.assertTrue(all(p['url'].startswith('file:///') for p in data['items']))
 
     def test_catalog_includes_videos_without_decoding_them(self):
-        videos = [self.file('Pictures/orgm/'+name) for name in ('movie.MP4', 'a.webm', 'b.mkv', 'c.mov', 'd.m4v', 'e.avi')]
+        videos = [self.file('Pictures/Wallpapers/'+name) for name in ('movie.MP4', 'a.webm', 'b.mkv', 'c.mov', 'd.m4v', 'e.avi')]
         current = self.file('external/current.mp4')
         self.file('.config/sway/wallpaper', str(current)+'\n')
         with patch.dict(ENV, wallpaper_preview=lambda _: self.fail('Catalog must not decode videos')):
             data = MODULE['wallpaper_catalog']()
         self.assertEqual({p['path'] for p in data['items']}, {str(p) for p in videos})
         self.assertTrue(all(p['kind'] == 'video' for p in data['items']))
-
-    def test_wallpaper_profile_override_controls_catalog_and_random_choice(self):
-        preference = self.file('settings/wallpaper-profile', 'hm\n')
-        selected = self.file('Pictures/hm/nested/photo.png')
-        self.file('Pictures/orgm/excluded.png')
-        self.file('Pictures/Wallpapers/shared.png')
-        with patch.dict(ENV, __file__=str(preference.with_name('shell.py')), set_wallpaper=MagicMock()) as env:
-            data = MODULE['wallpaper_catalog']()
-            self.assertEqual(data['profile'], 'hm')
-            self.assertEqual([p['path'] for p in data['items']], [str(selected)])
-            MODULE['random_profile_wallpaper']()
-            env['set_wallpaper'].assert_called_once_with(selected)
-            selected.unlink()
-            with self.assertRaisesRegex(ValueError, 'Pictures/hm'):
-                MODULE['random_profile_wallpaper']()
-
-    def test_catalog_keeps_only_this_profiles_saved_external_assignment(self):
-        saved = self.file('shared/saved.png')
-        other = self.file('shared/other.png')
-        self.file('.local/state/orgm-visual-profile/profiles/orgm/wallpaper', str(saved)+'\n')
-        self.file('.local/state/orgm-visual-profile/profiles/slc/wallpaper', str(other)+'\n')
-        self.file('Pictures/Wallpapers/excluded.png')
-        data = MODULE['wallpaper_catalog']()
-        self.assertEqual({p['path'] for p in data['items']}, {str(saved)})
 
     def test_video_preview_cache_invalidation_and_literal_arguments(self):
         video = self.file('Pictures/orgm/ñ $(touch BAD)  #.mp4')
@@ -315,17 +291,17 @@ class WallpaperTests(unittest.TestCase):
         self.file('.config/sway/wallpaper', str(video)+'\n')
         with patch.dict(ENV, set_wallpaper=MagicMock()) as env:
             MODULE['wallpaper']()
-            env['set_wallpaper'].assert_called_once_with(video, record=False)
+            env['set_wallpaper'].assert_called_once_with(video)
 
     def test_palette_and_override_paths_are_validated_not_executed(self):
         self.file('custom-state/current', 'osmar\n')
-        image = self.file('custom-pictures/osmar/mañana "$(touch BAD)" #.png')
+        image = self.file('Pictures/Wallpapers/mañana "$(touch BAD)" #.png')
         self.file('.config/waybar/orgm-current.css', '@define-color base #123AbC;\n'
             '@define-color blue #abcdef;\n@define-color red url(evil);\n@define-color text #00000000;\n')
         with patch.dict(os.environ, ORGM_VISUAL_PROFILE_STATE_DIR=str(self.home/'custom-state'),
                         ORGM_VISUAL_PROFILE_PICTURES_ROOT=str(self.home/'custom-pictures')):
             data = MODULE['wallpaper_catalog']()
-        self.assertEqual(data['profile'], 'osmar')
+        self.assertNotIn('profile', data)
         self.assertEqual(data['items'][0]['path'], str(image))
         self.assertIn('%23', data['items'][0]['url'])
         self.assertIn('%22', data['items'][0]['url'])
@@ -336,10 +312,10 @@ class WallpaperTests(unittest.TestCase):
 
     def test_invalid_profile_cannot_escape_pictures_root(self):
         self.file('.local/state/orgm-visual-profile/current', '../../escape\n')
-        image = self.file('Pictures/orgm/normal.png')
+        image = self.file('Pictures/Wallpapers/normal.png')
         with patch.dict(ENV, query=lambda _: (_ for _ in ()).throw(RuntimeError('no IPC'))):
             data = MODULE['wallpaper_catalog']()
-        self.assertEqual(data['profile'], 'orgm')
+        self.assertNotIn('profile', data)
         self.assertEqual(data['screen'], '')
         self.assertEqual(data['items'][0]['path'], str(image))
 
@@ -362,6 +338,7 @@ class WallpaperTests(unittest.TestCase):
             MODULE['wallpaper_ipc_path'](image)
         directory.unlink()
         directory.mkdir(mode=0o755)
+        directory.chmod(0o755)
         with self.assertRaises(ValueError):
             MODULE['wallpaper_ipc_path'](image)
 
@@ -423,7 +400,7 @@ class WallpaperTests(unittest.TestCase):
         child.kill.assert_not_called()
 
     def test_missing_or_failed_gui_falls_back_without_changes_on_cancel(self):
-        image = self.file('Pictures/orgm/a.png')
+        image = self.file('Pictures/Wallpapers/a.png')
         self.file('.config/sway/wallpaper', str(image)+'\n')
         for handled in (True, False):
             calls = []
@@ -469,7 +446,7 @@ class WallpaperTests(unittest.TestCase):
         self.assertIn('onDismissed: Qt.quit()', shell)
         self.assertNotIn('PowerMenu', shell)
         self.assertNotIn('WifiMenu', shell)
-        self.assertIn('[catalog.backend, "wallpaper-set", files[current].path]', picker)
+        self.assertIn('online ? "wallpaper-online-set" : "wallpaper-set"', picker)
         self.assertNotIn('set-wallpaper.sh', picker)
         self.assertIn('textFormat: Text.PlainText', picker)
         self.assertNotIn('FolderListModel', picker)

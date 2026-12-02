@@ -1,4 +1,4 @@
-/* Fallback palette; orgm-visual-profile apply restores the saved selection. */
+/* Default palette. */
 @define-color panel_bg rgba(8, 8, 8, 0.82);
 @define-color text #f5f5f5;
 @define-color overlay0 #b8b8b8;

@@ -1,4 +1,4 @@
-/* Fallback; orgm-visual-profile restores the selected palette on Sway login. */
+/* Default palette. */
 @define-color base #080808;
 @define-color surface0 #202020;
 @define-color surface1 #303030;

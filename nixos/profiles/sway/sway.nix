@@ -6,7 +6,7 @@ let
   multiDesktop = config.orgm.multiDesktop.enable or false;
 in
 {
-  imports = [ ../../sddm/sddm.nix ../../print/printer.nix ./qylock.nix ];
+  imports = [ ../../sddm/sddm.nix ../../print/printer.nix ./qylock.nix ../wallpapers.nix ];
   services.xserver.enable = false;
   services.displayManager.defaultSession = "sway";
   programs.sway = {

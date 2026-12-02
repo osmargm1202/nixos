@@ -10,7 +10,7 @@ bin_dir="${HYPR_BIN_DIR:-$HOME/.local/bin}"
 menu_items=(
   '󰀻 Apps'
   '󰆧 Programas y ventanas'
-  '󰖟 Set profile wallpaper'
+  '󰖟 Random wallpaper'
 )
 if [[ -d "${HYPR_SHADER_ROOT:-/etc/hyprwindowshade-shaders/open}" ]]; then
   menu_items+=('󰎔 Shaders de apertura')
@@ -21,7 +21,7 @@ choice="$(printf '%s\n' "${menu_items[@]}" | hypr_rofi_dmenu 'Hyprland' || true)
 case "$choice" in
   *'Apps') exec "$bin_dir/hypr-apps-menu" ;;
   *'Programas y ventanas') exec "$bin_dir/hypr-config-editor" "lua/windows-workspaces.lua" ;;
-  *'Set profile wallpaper') exec orgm-visual-profile random-wallpaper ;;
+  *'Random wallpaper') exec orgm-hyprland wallpaper-random ;;
   *'Shaders de apertura') exec "$bin_dir/hypr-shader-menu" ;;
   *'Tools') exec "$bin_dir/hypr-tools-menu" ;;
   *'Symbols and emoji') exec rofi-symbols ;;

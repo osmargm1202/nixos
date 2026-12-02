@@ -8,7 +8,6 @@
   "reload_style_on_change": true,
   "modules-left": [
     "custom/launcher",
-    "custom/visual-profile",
     "hyprland/workspaces",
     "backlight",
     "battery",
@@ -45,13 +44,6 @@
     "on-click": "hypr-app-launcher",
     "on-click-right": "orgm-hyprland menu",
     "tooltip-format": "Aplicaciones · Super+Space\nClic derecho: centro de control"
-  },
-  "custom/visual-profile": {
-    "exec": "orgm-visual-profile waybar",
-    "return-type": "json",
-    "interval": 5,
-    "on-click": "orgm-hyprland profiles",
-    "on-click-right": "env ORGM_VISUAL_PROFILE_BACKEND=hyprland orgm-visual-profile toggle-mode"
   },
   "clock#day_month": {
     "format": "{:%A - %B}",
@@ -150,7 +142,7 @@
   "custom/wallpaper": {
     "format": "",
     "tooltip-format": "Fondo aleatorio del perfil · Super+Alt+W\nClic derecho: elegir fondo",
-    "on-click": "env ORGM_VISUAL_PROFILE_BACKEND=hyprland orgm-visual-profile random-wallpaper",
+    "on-click": "orgm-hyprland wallpaper-random",
     "on-click-right": "orgm-hyprland wallpaper-pick"
   },
   "custom/keybindings_help": {

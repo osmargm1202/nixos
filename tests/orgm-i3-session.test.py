@@ -98,6 +98,8 @@ personal=next(Path(line.removeprefix('include ')) for line in minimal.splitlines
 assert 'exec steam -silent' in personal
 assert 'syncthingtray' not in personal
 assert 'orgm-visual-profile' not in personal and 'set $status_command' not in personal
+assert '/bin/i3-light-wallpaper --restore' in minimal
+assert '/bin/i3-light-wallpaper --random' in minimal
 assert c['dunst']['Install']['WantedBy']==['orgm-i3-session.target']
 assert c['dunst']['Service']['BusName']=='org.freedesktop.Notifications'
 assert c['gameTargets']==['orgm-i3-session.target']
@@ -152,4 +154,4 @@ with open(os.environ['PROBE_LOG'],'a') as f:f.write(json.dumps([Path(sys.argv[0]
  assert ['systemctl','--user','start','orgm-i3-session.target'] in calls
  assert ['i3','-c',c['minimalConfig']] in calls
  assert not any(any(unit in call for unit in ['syncthing.service','sunshine.service','tailscaled.service']) for call in calls)
-print('PASS: i3 startup/bindings and Steam preserved; detailed bar and caffeine; no OSK, Picom or wallpaper startup; X11 and headless Server preserved')
+print('PASS: i3 startup, wallpapers, bindings, Steam, status and X11 isolation; headless Server preserved')

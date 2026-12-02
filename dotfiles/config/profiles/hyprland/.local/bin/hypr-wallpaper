@@ -20,15 +20,12 @@ hyprpaper_config="$runtime_dir/hypr-wallpaper-hyprpaper.conf"
 video_pid_file="$runtime_dir/hypr-wallpaper-mpvpaper.pid"
 monitor_video_pid_dir="$runtime_dir/hypr-wallpaper-mpvpaper-monitors"
 video_log="$state_dir/video-wallpaper.log"
-profile_id="${ORGM_VISUAL_PROFILE_ID:-}"
-if [[ -z "$profile_id" && "${ORGM_VISUAL_PROFILE_SKIP_RECORD:-}" != 1 ]] &&
-   command -v orgm-visual-profile >/dev/null 2>&1; then
-  profile_id="$(orgm-visual-profile current 2>/dev/null || printf orgm)"
+library="$HOME/Pictures/Wallpapers"
+if [[ ! -d "$library" && -d "$HOME/Pictures/wallpapers" ]]; then
+  library="$HOME/Pictures/wallpapers"
 fi
-case "$profile_id" in slc|orgm|osmar) ;; *) profile_id=orgm ;; esac
-default_dir="${HYPR_WALLPAPER_DIR:-$HOME/Pictures/$profile_id}"
-default_video_dir="${HYPR_VIDEO_WALLPAPER_DIR:-$HOME/Videos/wallpapers}"
-committed_global_wallpaper=''
+default_dir="${HYPR_WALLPAPER_DIR:-$library}"
+default_video_dir="${HYPR_VIDEO_WALLPAPER_DIR:-$library}"
 session_key="$(printf '%s' "${HYPRLAND_INSTANCE_SIGNATURE:-no-session}" | sha256sum | cut -d ' ' -f1)"
 session_runtime_dir="$runtime_dir/hypr-wallpaper-sessions/$session_key"
 session_hyprpaper_pid_file="$session_runtime_dir/hyprpaper.pid"
@@ -607,7 +604,6 @@ set_global() {
   clear_monitor_metadata
   rm -f -- "$hidden_file"
   publish_runtime_wallpaper "$wallpaper"
-  committed_global_wallpaper="$wallpaper"
   rm -rf -- "$layout"
 }
 
@@ -778,7 +774,3 @@ case "${1:-}" in
 esac
 flock -u "$wallpaper_lock_fd"
 exec {wallpaper_lock_fd}>&-
-if [[ -n "$committed_global_wallpaper" && "${ORGM_VISUAL_PROFILE_SKIP_RECORD:-}" != 1 ]] &&
-   command -v orgm-visual-profile >/dev/null 2>&1; then
-  orgm-visual-profile record-wallpaper "$committed_global_wallpaper" || true
-fi

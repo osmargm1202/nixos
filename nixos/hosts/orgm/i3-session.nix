@@ -21,6 +21,7 @@ let
   target = "orgm-i3-session.target";
   home = config.users.users.${userName}.home;
   dot = pkgs.callPackage ../../orgm/orgm-dot.nix { };
+  wallpaper = import ../../profiles/i3/wallpaper.nix { inherit pkgs lib; };
   lock = "${pkgs.i3lock-color}/bin/i3lock-color --fill -i ${./i3-lock-background.png}";
   # i3bar only hosts XEmbed icons; StatusNotifier apps (Nextcloud, Sunshine)
   # must start after snixembed owns the watcher or they never show in the tray.
@@ -237,6 +238,8 @@ let
 
       # Desktop size for streaming (Sunshine also sets it per client).
       bindsym $mod+F11 exec --no-startup-id ${resolutionMenu}
+      exec --no-startup-id ${lib.getExe wallpaper} --restore
+      bindsym $mod+Mod1+w exec --no-startup-id ${lib.getExe wallpaper} --random
 
       # Rofi menus use normal X11 windows; keep them centered and floating.
       for_window [class="(?i)^rofi$"] floating enable, border pixel 0, move position center
@@ -265,7 +268,7 @@ let
         cat > "$out/share/xsessions/orgm-i3.desktop" <<EOF
         [Desktop Entry]
         Name=i3 (X11)
-        Comment=Sesión ligera sin fondo, efectos ni teclado virtual
+        Comment=Sesión X11 con i3
         Exec=${session}/bin/orgm-i3-session
         Type=Application
         DesktopNames=i3;X-NIXOS-SYSTEMD-AWARE;
