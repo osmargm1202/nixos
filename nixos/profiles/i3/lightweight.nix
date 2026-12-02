@@ -89,22 +89,11 @@
   ];
   home-manager.users.${userName} = {
     home.sessionVariables.TERMINAL = "xterm";
-    xresources.properties = {
+    xresources.properties = (import ./xterm-resources.nix) // {
       "orgm.i3.terminal" = "xterm";
       "orgm.i3.alternateTerminal" = "xterm";
       "orgm.i3.statusCommand" = "exec env I3_STATUS_PICOM=0 ~/.local/bin/i3status-localized";
       "orgm.i3.barFont" = "JetBrainsMono Nerd Font 9.5";
-      "XTerm*renderFont" = true;
-      "XTerm*faceName" = "JetBrainsMono Nerd Font Mono";
-      "XTerm*faceSize" = 10;
-      "XTerm*saveLines" = 2000;
-      "XTerm*selectToClipboard" = true;
-      "XTerm*background" = "#1a1b26";
-      "XTerm*foreground" = "#c0caf5";
-      "XTerm*scrollBar" = false;
-      # Permit OSC 52 clipboard writes from SSH/tmux; clipboard reads stay denied.
-      "XTerm*disallowedWindowOps" = "GetChecksum,GetIconTitle,GetSelection,GetWinTitle,SetXprop";
-      "XTerm*allowWindowOps" = false;
     };
     programs.firefox = {
       enable = true;

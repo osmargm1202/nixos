@@ -70,4 +70,4 @@ for arg in "$@"; do
   case "$arg" in -l|-lines) row_argument=true;; esac
   [[ "$arg" == -normal-window ]] || args+=("$arg")
 done
-exec /run/current-system/sw/bin/rofi "${args[@]}" -dpi 96 -theme "$theme" -theme-str "$override listview { lines: $lines; }"
+exec "${ORGM_I3_ROFI_BIN:-/run/current-system/sw/bin/rofi}" "${args[@]}" -dpi 96 -theme "$theme" -theme-str "$override listview { lines: $lines; }"

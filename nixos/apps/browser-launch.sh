@@ -5,6 +5,15 @@ case "${1:-}" in
       if [[ -n "$address" ]]; then
         exec hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })"
       fi
+    elif [[ -n "${SWAYSOCK:-}" ]]; then
+      identifier="$(swaymsg -t get_tree 2>/dev/null | jq -r '
+        [.. | objects | select(.app_id? == "brave-origin"
+          or ((.window_properties.class? // "") | ascii_downcase) == "brave-origin")]
+        | sort_by(.focused) | reverse | .[0].id // empty')" || identifier=''
+      if [[ "$identifier" =~ ^[0-9]+$ ]] &&
+        swaymsg "[con_id=$identifier] focus" | jq -e 'length > 0 and all(.[]; .success == true)' >/dev/null; then
+        exit 0
+      fi
     elif [[ "${XDG_CURRENT_DESKTOP:-}" == *i3* ]]; then
       # Main browser windows only: URL-app windows share Brave's process but
       # have different WM_CLASS values and must not satisfy Win+W.

@@ -50,6 +50,13 @@ for original in sorted(source.rglob('Main.qml')):
     (theme/'Main.qml').rename(theme/'OriginalMain.qml')
     original_text=original.read_text()
     bridged=bridge_submit(original_text)
+    if original.parent.name == 'material-you-dark':
+        # Empty submission initiates PAM fingerprint auth at the SDDM greeter.
+        # Qylock still owns its independent password and fingerprint logic.
+        guard = 'if (!root.isQuickshell && pwd.text !== "") {'
+        if bridged.count(guard) != 1:
+            raise RuntimeError('Material You Dark SDDM login guard changed')
+        bridged = bridged.replace(guard, 'if (!root.isQuickshell) {')
     if bridged!=original_text:
         (theme/'OriginalMain.qml').unlink()
         (theme/'OriginalMain.qml').write_text(bridged)

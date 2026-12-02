@@ -118,6 +118,33 @@ for configuration, native_wayland in (("hyprland", True), ("i3", False)):
         assert not any(arg.startswith("--profile-directory") for arg in flags)
 print("PASS: Hyprland Wayland and i3 X11 webapps retain isolated profiles and desktop identities")
 
+zbook = evaluate(
+    "--impure", f"path:{root}#nixosConfigurations.zbook.config", "--apply",
+    '''c: {
+      brave = c.orgm.browser.enable;
+      chromium = c.orgm.chromium.enable;
+      mime = c.xdg.mime.defaultApplications;
+      homeMime = c.home-manager.users.hm.home.activation.setPreferredFileHandlers.data;
+      launchers = map (p: { inherit (p) name text; })
+        (builtins.filter (p: builtins.match "orgm-webapp-.*" p.name != null)
+          c.home-manager.users.hm.home.packages);
+      selected = c.orgm.user.webapps;
+    }''',
+)
+assert zbook["brave"] and zbook["chromium"]
+for mime in ("text/html", "application/xhtml+xml", "x-scheme-handler/http", "x-scheme-handler/https"):
+    assert zbook["mime"][mime] == "brave-origin.desktop"
+    assert f"default brave-origin.desktop {mime}" in zbook["homeMime"]
+assert {p["name"] for p in zbook["launchers"]} == {"orgm-webapp-" + app for app in zbook["selected"]}
+for launcher in zbook["launchers"]:
+    app = launcher["name"].removeprefix("orgm-webapp-")
+    script = launcher["text"]
+    assert f"--user-data-dir=/home/hm/.local/share/chromium-webapps/{app}" in script
+    assert "/bin/chromium " in script
+    assert "--ozone-platform=wayland" in script
+    assert f"--ozone-platform=x11 --class={launcher['name']}" in script
+print("PASS: zbook opens links in Brave Origin and keeps Chromium webapps isolated in both session types")
+
 # Mutate only disposable catalog copies: invalid data must fail even when a
 # consumer asks only for entry names (before Nix's lazy listToAttrs can hide it).
 with tempfile.TemporaryDirectory(prefix="chromium-webapps-regression-") as temporary:

@@ -1,4 +1,4 @@
-# Canonical systems select one desktop per host; retain ORGM's Ryoku fallback.
+# Canonical systems select a default desktop per host.
 let
   historical = import ./configurations-legacy.nix;
   jarqMultimedia = {
@@ -22,6 +22,15 @@ in
       userName = "hm";
       hardware = ./nixos/hosts/thinkpad11e/hardware-configuration.nix;
       extraModules = [ ./nixos/hosts/thinkpad11e/default.nix ];
+    };
+    zbook = {
+      role = "desktop";
+      hostName = "zbook";
+      profileName = "sway";
+      profile = ./nixos/profiles/sway/sway.nix;
+      userName = "hm";
+      hardware = ./nixos/hosts/zbook/hardware-configuration.nix;
+      extraModules = [ ./nixos/hosts/zbook/default.nix ];
     };
     x13 = {
       role = "desktop";

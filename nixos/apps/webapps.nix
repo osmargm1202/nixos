@@ -10,11 +10,14 @@ let
   selectedIds = config.orgm.user.webapps;
   catalog = import ./webapps.catalog.nix;
   chromium = pkgs.chromium.override { enableWideVine = true; };
-  origin = config.orgm.browser.enable or false;
+  originBrowser = config.orgm.browser.enable or false;
+  origin = config.orgm.browser.useForWebapps or originBrowser;
   backend = if origin then config.orgm.browser.package else chromium;
   gnome = config.services.desktopManager.gnome.enable or false;
-  sessionSpecific = !origin && userName == "osmarg"
-    && builtins.elem (config.networking.hostName or "") [ "x13" "orgm" ];
+  sessionSpecific = !origin && (
+    originBrowser
+    || (userName == "osmarg" && builtins.elem (config.networking.hostName or "") [ "x13" "orgm" ])
+  );
   nativeWayland = origin || sessionSpecific || config.programs.hyprland.enable;
   urlAppId =
     prefix: url:
@@ -126,7 +129,7 @@ let
   ) checkedApps;
   migratePins = origin || sessionSpecific;
   pinMap = lib.listToAttrs (
-    (if origin then [
+    (if originBrowser then [
       (lib.nameValuePair "firefox" "brave-origin")
       (lib.nameValuePair "chromium-browser" "brave-origin")
     ] else [

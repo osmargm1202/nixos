@@ -4,7 +4,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HELPER="$ROOT/dotfiles/config/profiles/sway/.local/bin/sway-firefox-tabs"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 bash -n "$HELPER"
-grep -Fq 'bindsym $mod+Escape $exec sway-firefox-tabs' "$ROOT/dotfiles/config/profiles/sway/.config/sway/config" || fail 'Win+Esc binding missing'
+config="$ROOT/dotfiles/config/profiles/sway/.config/sway/config"
+grep -Fxq 'set $browser_tabs $exec sway-firefox-tabs' "$config" || fail 'Firefox tab picker default missing'
+grep -Fxq 'bindsym $mod+Escape $browser_tabs' "$config" || fail 'Win+Esc binding missing'
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 # Include the shared launcher dependency in this private HOME, as deployment does.

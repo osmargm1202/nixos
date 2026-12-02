@@ -22,9 +22,11 @@ class SwayWorkflows(unittest.TestCase):
         wrapper = next(line.removeprefix('set $exec ') for line in config.splitlines()
                        if line.startswith('set $exec '))
         self.assertIn('bindsym $mod+space $exec sway-app-launcher', config)
-        self.assertIn('bindsym $mod+w $exec sway-firefox-open-tab --restore-or-focus', config)
+        self.assertIn('set $browser_ctl sway-firefox-open-tab', config)
+        self.assertIn('bindsym $mod+w $exec $browser_ctl --restore-or-focus', config)
         self.assertIn('bindsym $mod+e $exec nautilus --new-window', config)
-        self.assertIn('bindsym $mod+b $exec chromium', config)
+        self.assertIn('set $browser chromium', config)
+        self.assertIn('bindsym $mod+b $exec $browser', config)
         self.assertFalse(any(' exec ' in line for line in config.splitlines()
                              if line.startswith('bindsym ')))
         with tempfile.TemporaryDirectory(prefix='sway-path-') as temp:

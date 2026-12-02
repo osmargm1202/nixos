@@ -92,3 +92,5 @@ bar {
 }
 
 for_window [class="(?i)^rofi$"] floating enable, border pixel 0, move position center
+
+@extraConfig@

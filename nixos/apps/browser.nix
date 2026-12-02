@@ -27,7 +27,12 @@ let
 in
 {
   options.orgm.browser = {
-    enable = lib.mkEnableOption "shared-profile Brave Origin browsing and webapps";
+    enable = lib.mkEnableOption "Brave Origin as the main browser";
+    useForWebapps = lib.mkOption {
+      type = lib.types.bool;
+      default = cfg.enable;
+      description = "Run webapps in Brave Origin's main browser profile.";
+    };
     package = lib.mkOption {
       type = lib.types.package;
       # The same package is used from the primary Wayland desktop and i3/X11.

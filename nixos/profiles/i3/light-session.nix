@@ -44,8 +44,9 @@ let
   i3Config = pkgs.replaceVars ./light-config {
     DEFAULT_SINK = null;
     DEFAULT_SOURCE = null;
-    terminal = "${pkgs.kitty}/bin/kitty";
-    rofi = "${pkgs.rofi.override { plugins = [ pkgs.rofi-calc ]; }}/bin/rofi";
+    terminal = lib.getExe cfg.terminal;
+    rofi = lib.getExe cfg.rofi;
+    extraConfig = cfg.extraConfig;
     status = "${status}/bin/i3-light-status";
     caffeine = "${caffeine}/bin/i3-caffeine-toggle";
     lock = "${pkgs.i3lock}/bin/i3lock -n -c 000000";
@@ -98,7 +99,20 @@ let
 in
 {
   imports = [ ./game-activation.nix ];
-  options.orgm.i3LightSession.enable = lib.mkEnableOption "an optional lightweight i3 X11 session";
+  options.orgm.i3LightSession = {
+    enable = lib.mkEnableOption "an optional lightweight i3 X11 session";
+    terminal = lib.mkPackageOption pkgs "kitty" { };
+    rofi = lib.mkOption {
+      type = lib.types.package;
+      default = pkgs.rofi.override { plugins = [ pkgs.rofi-calc ]; };
+      description = "Rofi executable used by the i3 session bindings.";
+    };
+    extraConfig = lib.mkOption {
+      type = lib.types.lines;
+      default = "";
+      description = "Additional configuration for the i3 session.";
+    };
+  };
   config = lib.mkIf enabled {
     orgm.i3GameActivation.targets = [ target ];
     # Do not enable the standalone i3 profile, change the login manager or

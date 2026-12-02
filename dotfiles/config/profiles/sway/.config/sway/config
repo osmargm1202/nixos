@@ -60,6 +60,9 @@ include ~/.config/sway/outputs.conf
 include ~/.config/sway/workspaces.conf
 include ~/.config/sway/outputs
 include ~/.config/sway/workspaces
+set $browser chromium
+set $browser_ctl sway-firefox-open-tab
+set $browser_tabs $exec sway-firefox-tabs
 include /etc/sway/config.d/*
 exec_always env PATH="$HOME/.local/bin:$PATH" orgm-sway appearance
 exec_always env PATH="$HOME/.local/bin:$PATH" orgm-sway wallpaper
@@ -68,14 +71,14 @@ bindsym $mod+Return $exec kitty
 bindsym $mod+Shift+Return $exec kitty
 bindsym $mod+Ctrl+Return $exec kitty -e tmux -u new-session -A -s main
 bindsym $mod+e $exec nautilus --new-window
-bindsym $mod+b $exec chromium
+bindsym $mod+b $exec $browser
 bindsym --no-repeat $mod+Mod1+y $exec orgm-send-youtube
 bindsym $mod+o $exec orgm-sway obsidian
-bindsym $mod+w $exec sway-firefox-open-tab --restore-or-focus
-bindsym $mod+Shift+w $exec sway-firefox-open-tab --focus
+bindsym $mod+w $exec $browser_ctl --restore-or-focus
+bindsym $mod+Shift+w $exec $browser_ctl --focus
 bindsym $mod+Ctrl+w $exec windows-rdp toggle
-bindsym $mod+m $exec sway-firefox-open-tab --new-tab --prompt
-bindsym $mod+Escape $exec sway-firefox-tabs
+bindsym $mod+m $exec $browser_ctl --new-tab --prompt
+bindsym $mod+Escape $browser_tabs
 bindsym $mod+a $exec kitty --class orgmai-chat -o remember_window_size=no -e orgmai new
 bindsym $mod+Shift+a $exec kitty --class orgmai-config -e orgmai prev
 bindsym $mod+Ctrl+Shift+a $exec kitty --class orgmai-config -e orgmai config

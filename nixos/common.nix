@@ -143,7 +143,7 @@ in
   environment.etc."orgm/desktop-profile".text = lib.mkDefault "normal\n";
 
   # Chromium is the browser backend for selected web applications.
-  orgm.chromium.enable = hasProgram "webapps" && !config.orgm.browser.enable;
+  orgm.chromium.enable = hasProgram "webapps" && !config.orgm.browser.useForWebapps;
 
   # The Logitech RGB daemon is personal hardware integration, not a desktop
   # baseline. It stays off for users that did not select it.
