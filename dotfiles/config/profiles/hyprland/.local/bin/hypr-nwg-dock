@@ -98,9 +98,9 @@ fi
   exec "$dock_bin" \
     -x \
     -i "$icon_size" \
-    -p right \
+    -p bottom \
     -a center \
-    -mr 6 \
+    -mb 6 \
     -c hypr-app-launcher \
     -s style.css
 ) >>"$state_dir/nwg-dock.log" 2>&1 &

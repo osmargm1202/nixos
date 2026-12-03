@@ -23,7 +23,13 @@ def main():
             return
         with socket.socket(socket.AF_UNIX) as connection:
             connection.connect(str(endpoint))
+            subprocess.run(['systemctl', '--user', 'stop', 'sway-session.target'],
+                           check=False, stderr=subprocess.DEVNULL)
             subprocess.run(['hypr-session-import-env'], check=True)
+            keyring = Path('/run/wrappers/bin/gnome-keyring-daemon')
+            if keyring.is_file() and (runtime/'keyring/control').is_socket():
+                subprocess.run([str(keyring), '--start', '--components=secrets'],
+                               check=False, stdout=subprocess.DEVNULL)
             signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
             try:
                 # Restore the user's wallpaper and game state before its

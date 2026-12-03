@@ -1,14 +1,30 @@
 { config, lib, pkgs, userName, ... }:
 let
   # Upstream 0.4.3 only supports bottom/top/left; add the mirrored right edge.
-  swayDock = pkgs.callPackage ./nwg-dock-right.nix { };
+  swayDock = pkgs.nwg-dock;
   quickshellWithImages = import ./quickshell.nix { inherit pkgs; };
   multiDesktop = config.orgm.multiDesktop.enable or false;
+  swaySession = pkgs.writeShellApplication {
+    name = "orgm-sway-session";
+    runtimeInputs = [ pkgs.systemd pkgs.dbus pkgs.gnugrep pkgs.swayfx ];
+    text = ''
+      systemctl --user stop orgm-hyprland-session.target 2>/dev/null || true
+      dbus-update-activation-environment --systemd DISPLAY WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP
+      systemctl --user start sway-session.target
+      swaymsg -m -t subscribe '["shutdown"]' >/dev/null || true
+      if systemctl --user show-environment | grep -Fx "SWAYSOCK=$SWAYSOCK" >/dev/null; then
+        systemctl --user stop sway-session.target
+      fi
+    '';
+  };
 in
 {
   imports = [ ../../sddm/sddm.nix ../../print/printer.nix ./qylock.nix ../wallpapers.nix ];
   services.xserver.enable = false;
   services.displayManager.defaultSession = "sway";
+  environment.etc."sway/config.d/nixos.conf".source = lib.mkForce (pkgs.writeText "nixos.conf" ''
+    exec ${lib.getExe swaySession}
+  '');
   programs.sway = {
     enable = true;
     package = pkgs.swayfx;
@@ -89,7 +105,7 @@ in
     ])) {
       orgm-sway-waybar = { description = "Sway status bar"; command = "${config.users.users.${userName}.home}/.local/bin/orgm-sway-waybar"; };
       # Keep above normal windows but below fullscreen; overlay bypasses fullscreen.
-      orgm-sway-dock = { description = "Sway application dock"; command = "${config.users.users.${userName}.home}/.local/bin/orgm-session-dock sway ${swayDock}/bin/nwg-dock -p right -i 32 -w 10 -nows -mr 6 -l top -c sway-app-launcher"; };
+      orgm-sway-dock = { description = "Sway application dock"; command = "${config.users.users.${userName}.home}/.local/bin/orgm-session-dock sway ${swayDock}/bin/nwg-dock -p bottom -i 32 -w 10 -nows -mb 6 -l top -c sway-app-launcher"; };
       orgm-sway-notifications = { description = "Sway notification center and OSD"; command = "${pkgs.swaynotificationcenter}/bin/swaync"; };
       orgm-sway-policy = { description = "Graphical authentication"; command = "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1"; };
       orgm-sway-idle = { description = "Lock before suspend and switch idle displays off"; command = "${pkgs.swayidle}/bin/swayidle -w -C %h/.config/swayidle/config"; };

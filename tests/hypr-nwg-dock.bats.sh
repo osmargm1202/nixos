@@ -51,7 +51,7 @@ cmp "$PINS" "$cache/nwg-dock-pinned" ||
   fail 'dock must seed its pins when no user pin state exists'
 [[ ! -e "$cache/nwg-dock-hyprland/nwg-dock-pinned" ]] ||
   fail 'dock must not initialize pins in the legacy nested cache path'
-grep -Fxq -- "-x -i 32 -p right -a center -mr 6 -c hypr-app-launcher -s style.css" "$DOCK_ARGS" ||
+grep -Fxq -- "-x -i 32 -p bottom -a center -mb 6 -c hypr-app-launcher -s style.css" "$DOCK_ARGS" ||
   fail 'dock must retain its Sway-style right geometry and Rofi launcher'
 [[ "$(<"$DOCK_XDG_DATA_DIRS")" == "$home/.local/state/nix/profiles/home-manager/home-path/share:"* ]] ||
   fail 'dock must search the active Home Manager desktop entries first'
@@ -64,7 +64,7 @@ mkdir -p "$home/.local/bin"
 printf '#!/usr/bin/env bash\n[[ "${1:-}" == active ]]\n' >"$home/.local/bin/orgm-tablet"
 chmod +x "$home/.local/bin/orgm-tablet"
 env HYPRLAND_INSTANCE_SIGNATURE=test-dock HOME="$home" XDG_STATE_HOME="$state" XDG_CONFIG_HOME="$config" XDG_CACHE_HOME="$cache" NWG_DOCK_BIN="$bin/nwg-dock-hyprland" PATH="$bin:$PATH" "$HELPER"
-grep -Fxq -- "-x -i 48 -p right -a center -mr 6 -c hypr-app-launcher -s style.css" "$DOCK_ARGS" || fail 'tablet mode must keep native app dock with larger icons'
+grep -Fxq -- "-x -i 48 -p bottom -a center -mb 6 -c hypr-app-launcher -s style.css" "$DOCK_ARGS" || fail 'tablet mode must keep native app dock with larger icons'
 [[ "$(<"$cache/nwg-dock-pinned")" == custom ]] || fail 'tablet mode must not replace favorites'
 rm "$home/.local/bin/orgm-tablet"
 DOCK_BLOCK=1 env HYPRLAND_INSTANCE_SIGNATURE=test-dock HOME="$home" \

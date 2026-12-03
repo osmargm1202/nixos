@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix='tablet-private-') as temp:
   shutil.copytree(ROOT/'dotfiles/config/profiles/sway/.local/share/nwg-dock',home/'.data/nwg-dock',dirs_exist_ok=True)
   # Native0.4.3 uses XDG_CONFIG_HOME for pins when XDG_CACHE_HOME is set.
   pins=home/'.config/nwg-dock-pinned';pins.parent.mkdir(parents=True,exist_ok=True);pins.write_text('tablet-fixture\n');saved_pins=pins.read_bytes()
-  dock=start(str(wrapper),'sway',native,'-p','right','-i','32','-w','10','-nows','-mr','6','-l','top','-c','sway-app-launcher')
+  dock=start(str(wrapper),'sway',native,'-p','bottom','-i','32','-w','10','-nows','-mb','6','-l','top','-c','sway-app-launcher')
   wait(lambda:b'-i\x0048\x00' in Path('/proc/'+str(dock.pid)+'/cmdline').read_bytes(),'actual enlarged native dock')
   assert pins.read_bytes()==saved_pins
   pointer=Pointer(display)
@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix='tablet-private-') as temp:
   assert dock.poll() is None and pins.read_bytes()==saved_pins
   # Prove actual native app icons render, not just a living PID/argv. This
   # region excludes Waybar and contains only our fixture dock on black.
-  pixels=subprocess.check_output(['grim','-t','ppm','-g','1150,52 130x748','-'],env=env).split(b'\n',3)[-1]
+  pixels=subprocess.check_output(['grim','-t','ppm','-g','0,660 1280x140','-'],env=env).split(b'\n',3)[-1]
   assert max(pixels)>100 and len(set(pixels))>8,'native dock has no visible icons'
   if os.environ.get('ORGM_TEST_TABLET_SCREENSHOT'):cmd('grim',os.environ['ORGM_TEST_TABLET_SCREENSHOT'])
   click(dict(x=1215,y=1,width=55,height=50))
