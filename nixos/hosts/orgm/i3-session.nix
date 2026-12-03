@@ -19,6 +19,7 @@ let
       ;
   };
   target = "orgm-i3-session.target";
+  sessionId = if config.services.displayManager.gdm.enable then "i3" else "orgm-i3";
   home = config.users.users.${userName}.home;
   dot = pkgs.callPackage ../../orgm/orgm-dot.nix { };
   wallpaper = import ../../profiles/i3/wallpaper.nix { inherit pkgs lib; };
@@ -261,11 +262,11 @@ let
   desktop =
     pkgs.runCommand "orgm-i3-x11-session"
       {
-        passthru.providedSessions = [ "orgm-i3" ];
+        passthru.providedSessions = [ sessionId ];
       }
       ''
         mkdir -p "$out/share/xsessions"
-        cat > "$out/share/xsessions/orgm-i3.desktop" <<EOF
+        cat > "$out/share/xsessions/${sessionId}.desktop" <<EOF
         [Desktop Entry]
         Name=i3 (X11)
         Comment=Sesión X11 con i3
@@ -299,7 +300,11 @@ in
     services.displayManager.sessionPackages = [ desktop ];
     systemd.services.display-manager.restartIfChanged = false;
     environment.systemPackages =
-      lib.filter (package: lib.getName package != "picom-pijulius") existing.config.environment.systemPackages
+      builtins.map (package:
+        if package == pkgs.i3 && config.services.displayManager.gdm.enable
+        then import ../../profiles/i3/tools.nix { inherit pkgs; }
+        else package
+      ) (lib.filter (package: lib.getName package != "picom-pijulius") existing.config.environment.systemPackages)
       ++ [
         desktop
         session

@@ -34,6 +34,7 @@ PROJECTION = '''s: let
  };
 in {
  inherit (c.services.displayManager.sessionData) sessionNames;
+ gdmDataDirs=c.services.displayManager.generic.environment.XDG_DATA_DIRS;
  before=unchanged baseline; after=unchanged c;
  x11=c.services.xserver.enable;
  variables=c.environment.sessionVariables;
@@ -63,7 +64,8 @@ for host in ('envy', 'x13'):
                         f'{FLAKE}#nixosConfigurations.{host}', '--apply', PROJECTION]))
     assert c['before'] == c['after'], (host, c['before'], c['after'])
     assert c['after']['default'] is None and c['after']['gdm'] and not c['after']['sddm']
-    assert {'orgm-i3-light', 'gnome', 'sway', 'hyprland'} <= set(c['sessionNames'])
+    assert {'i3', 'gnome', 'sway', 'hyprland'} <= set(c['sessionNames'])
+    assert 'orgm-i3-light' not in c['sessionNames'] and 'i3-with-shmlog' not in c['sessionNames']
     assert c['x11'] and c['portal'] in ('gtk', ['gtk']) and not c['assertions'], (host, c['x11'], c['portal'], c['assertions'])
     assert 'XDG_SESSION_TYPE' not in c['variables']
     assert c['notifications']['wantedBy'] == ['orgm-i3-light-session.target']
@@ -72,15 +74,19 @@ for host in ('envy', 'x13'):
     assert 'orgm-i3-light-session.target' not in c['oskTargets']
     for mode in [c['server'], c['gaming']]:
         if mode is not None:
-            assert not mode['x11'] and 'orgm-i3-light' not in mode['sessions']
+            assert not mode['x11'] and {'i3', 'orgm-i3-light'}.isdisjoint(mode['sessions'])
             assert 'orgm-i3-light-session' not in mode['targets']
             assert mode['gameTargets'] == []
     if host == 'envy':
-        assert 'orgm-i3-light' in c['windows']
-    package = run(['nix', 'build', '--impure', '--no-link', '--print-out-paths', '--expr',
+        assert 'i3' in c['windows']
+    desktops = run(['nix', 'build', '--impure', '--no-link', '--print-out-paths', '--expr',
                    f'let s=(builtins.getFlake "{FLAKE}").nixosConfigurations.{host}; in '
-                   's.pkgs.lib.findFirst (p: (p.name or "") == "i3-light-desktop") null s.config.services.displayManager.sessionPackages']).strip()
-    desktop = (Path(package) / 'share/xsessions/orgm-i3-light.desktop').read_text()
+                   's.config.services.displayManager.sessionData.desktops']).strip()
+    x_sessions = Path(desktops) / 'share/xsessions'
+    assert str(x_sessions.parent) in c['gdmDataDirs'].split(':')
+    assert {path.name for path in x_sessions.glob('i3*.desktop')} == {'i3.desktop'}
+    desktop = (x_sessions / 'i3.desktop').read_text()
+    assert 'Name=i3 ligero (X11)' in desktop
     launcher = Path(re.search(r'^Exec=(.+)$', desktop, re.M)[1])
     config = Path(re.search(r'export I3_LIGHT_CONFIG=(\S+)', launcher.read_text())[1])
     content = config.read_text()

@@ -11,6 +11,8 @@ let
     cfg.enable
     && (config.services.displayManager.gdm.enable || config.services.displayManager.sddm.enable);
   target = "orgm-i3-light-session.target";
+  # GDM can retain or request the upstream session ID when launching i3.
+  sessionId = if config.services.displayManager.gdm.enable then "i3" else "orgm-i3-light";
   wallpaper = import ./wallpaper.nix { inherit pkgs lib; };
   caffeine = pkgs.writeShellApplication {
     name = "i3-caffeine-toggle";
@@ -85,11 +87,11 @@ let
   desktop =
     pkgs.runCommand "i3-light-desktop"
       {
-        passthru.providedSessions = [ "orgm-i3-light" ];
+        passthru.providedSessions = [ sessionId ];
       }
       ''
         mkdir -p "$out/share/xsessions"
-        cat > "$out/share/xsessions/orgm-i3-light.desktop" <<EOF
+        cat > "$out/share/xsessions/${sessionId}.desktop" <<EOF
         [Desktop Entry]
         Name=i3 ligero (X11)
         Comment=Sesión X11 con i3
@@ -126,7 +128,7 @@ in
     environment.systemPackages = [
       desktop
       session
-      pkgs.i3
+      (if config.services.displayManager.gdm.enable then import ./tools.nix { inherit pkgs; } else pkgs.i3)
       status
       caffeine
     ];

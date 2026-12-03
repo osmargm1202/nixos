@@ -51,7 +51,8 @@ assert c['browsers'] and c['defaultBrowser']=='firefox.desktop'
 assert {'orgm-code','orgm-automation','dgii-facturador'} <= set(c['webapps'])
 assert 'ExecStart=\nExecStart=/nix/store/' in c['sunshineDropin']
 assert c['autoLogin']['enable'] is False and c['serverAutoLogin'] is False
-assert {'orgm-i3', 'hyprland', 'sway', 'gnome'} <= set(c['sessions'])
+assert {'i3', 'hyprland', 'sway', 'gnome'} <= set(c['sessions'])
+assert {'orgm-i3', 'i3-with-shmlog'}.isdisjoint(c['sessions'])
 assert 'orgm-gaming' not in c['sessions']
 assert c['sunshine'] and c['tailscale'] and c['syncthing']
 assert not any('90-orgm-gaming' in p for p in c['dropins'])
