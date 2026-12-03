@@ -82,6 +82,7 @@ let
     text = ''
       export I3_LIGHT_CONFIG=${i3Config}
     ''
+    + lib.optionalString config.services.displayManager.gdm.enable (builtins.readFile ./gdm-session.sh)
     + builtins.readFile ./light-session.sh;
   };
   desktop =

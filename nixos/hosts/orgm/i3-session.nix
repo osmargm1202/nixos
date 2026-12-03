@@ -257,6 +257,9 @@ let
     text = ''
       export ORGM_I3_CONFIG=${i3Config}
     ''
+    + lib.optionalString config.services.displayManager.gdm.enable (
+      builtins.readFile ../../profiles/i3/gdm-session.sh
+    )
     + builtins.readFile ./i3-session.sh;
   };
   desktop =

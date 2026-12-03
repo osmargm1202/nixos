@@ -88,7 +88,9 @@ for host in ('envy', 'x13'):
     desktop = (x_sessions / 'i3.desktop').read_text()
     assert 'Name=i3 ligero (X11)' in desktop
     launcher = Path(re.search(r'^Exec=(.+)$', desktop, re.M)[1])
-    config = Path(re.search(r'export I3_LIGHT_CONFIG=(\S+)', launcher.read_text())[1])
+    launcher_text = launcher.read_text()
+    assert 'SetSessionType s ""' in launcher_text
+    config = Path(re.search(r'export I3_LIGHT_CONFIG=(\S+)', launcher_text)[1])
     content = config.read_text()
     assert not re.search(r'\b(picom|orgm-osk|feh|swaybg|dex|orgm-visual-profile)\b', content)
     assert 'include ' not in content and 'autotiling' not in content
@@ -99,6 +101,19 @@ for host in ('envy', 'x13'):
     run(['i3', '-C', '-c', str(config)])
     configs.append(str(config))
     print(f'PASS: {host}: optional i3 in GDM, GPU/autostart and headless modes intact; real config parses')
+
+with tempfile.TemporaryDirectory(prefix='i3-gdm-session-type-') as tmp:
+    calls = Path(tmp) / 'calls'
+    busctl = Path(tmp) / 'busctl'
+    busctl.write_text('#!/usr/bin/env bash\nprintf "<%s>\\n" "$@" > "$CALLS"\n')
+    busctl.chmod(0o700)
+    env = dict(os.environ, PATH=tmp + os.pathsep + os.environ['PATH'],
+               CALLS=str(calls), GDMSESSION='i3', XDG_SESSION_TYPE='x11')
+    helper = str(ROOT / 'nixos/profiles/i3/gdm-session.sh')
+    run(['bash', helper], env=dict(env, XDG_SESSION_TYPE='wayland'))
+    assert not calls.exists()
+    run(['bash', helper], env=env)
+    assert calls.read_text().splitlines()[-3:] == ['<SetSessionType>', '<s>', '<>']
 
 # Execute the real launcher body against stubs; no user manager or display is touched.
 with tempfile.TemporaryDirectory(prefix='i3-light-session-test-') as tmp:
