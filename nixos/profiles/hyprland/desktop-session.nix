@@ -9,7 +9,12 @@ in
   imports = [ ../sway/qylock.nix ];
   systemd.user.targets.orgm-hyprland-session = lib.mkIf enabled {
     description = "Hyprland desktop services (owned by compositor event socket)";
+    bindsTo = [ "graphical-session.target" ];
+    wants = [ "graphical-session-pre.target" ];
+    after = [ "graphical-session-pre.target" ];
   };
+  # Editable tray launchers from previous generations may still start this.
+  systemd.user.targets.nixos-fake-graphical-session.partOf = lib.mkIf enabled [ target ];
   systemd.user.services = lib.mkIf enabled (lib.mapAttrs (_: spec: {
     description = spec.description;
     partOf = [ target ];

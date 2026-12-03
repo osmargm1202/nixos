@@ -15,6 +15,8 @@ class PolkitAgent(unittest.TestCase):
           cfg = system.config;
         in {
           enabled = cfg.security.polkit.enable;
+          graphicalSession = cfg.systemd.user.targets.orgm-hyprland-session.bindsTo;
+          legacySession = cfg.systemd.user.targets.nixos-fake-graphical-session.partOf;
           agent = if cfg.systemd.user.services ? hyprpolkitagent then
             let service = cfg.systemd.user.services.hyprpolkitagent;
             in { inherit (service) wantedBy partOf unitConfig serviceConfig; }
@@ -27,6 +29,8 @@ class PolkitAgent(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(result.stdout)
         self.assertTrue(data['enabled'])
+        self.assertIn('graphical-session.target', data['graphicalSession'])
+        self.assertIn('orgm-hyprland-session.target', data['legacySession'])
         agent = data['agent']
         self.assertIsNotNone(agent, 'Hyprland installs an agent but its session never starts it')
         self.assertIn('orgm-hyprland-session.target', agent['wantedBy'])
