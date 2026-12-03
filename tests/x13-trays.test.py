@@ -69,10 +69,28 @@ in { inherit name; value = {
   trayPackage = builtins.any (p: (p.pname or "") == "syncthingtray") hm.home.packages;
   sync = hm.systemd.user.services.syncthing.Service.ExecStart or "";
   vpn = c.services.tailscale.enable;
+  shortcuts = if builtins.elem name [ "orgm" "envy" ] then {
+    close = hm.dconf.settings."org/gnome/desktop/wm/keybindings".close;
+    input = hm.dconf.settings."org/gnome/desktop/wm/keybindings".switch-input-source;
+    tray = hm.dconf.settings."org/gnome/shell/keybindings".toggle-message-tray;
+    lock = hm.dconf.settings."org/gnome/settings-daemon/plugins/media-keys".screensaver;
+    clipboard = hm.dconf.settings."org/gnome/shell/extensions/clipboard-indicator".toggle-menu;
+    ai = hm.dconf.settings."org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/x13-orgmai".binding;
+    focus = hm.systemd.user.services.x13-focus-shortcuts.Service.ExecStart;
+    serverHasFocus = c.specialisation.server.configuration.home-manager.users.osmarg.systemd.user.services ? x13-focus-shortcuts;
+  } else null;
 }; }) [ "orgm" "envy" "orgm-ryoku" ])'''
 r = subprocess.run(['nix', 'eval', '--impure', '--json', f'path:{root}#nixosConfigurations', '--apply', previous], cwd=root, text=True, capture_output=True)
 assert r.returncode == 0, r.stderr
 for name, host in json.loads(r.stdout).items():
     assert not host['trayPackage'] and host['sync'] and host['vpn'], (name, host)
     assert all(not text or 'Hidden=true' in text for text in host['masks']), (name, host)
+    if shortcuts := host['shortcuts']:
+        for key, binding in {'close': 'q', 'tray': 'm', 'lock': 'l', 'clipboard': 'v'}.items():
+            assert shortcuts[key] == f"@as ['<Super>{binding}']", (name, shortcuts)
+        assert '<Super>space' in shortcuts['input'] and '<Super>a' in shortcuts['ai']
+        assert 'clipboard-indicator@tudmotu.com' in shortcuts['focus'][0]
+        assert '--keep-legacy-ui-extension' in shortcuts['focus'][0]
+        assert not shortcuts['serverHasFocus'], name
 print('PASS: existing ORGM, Envy and Ryoku tray/service policies preserved')
+print('PASS: Envy and Osmar share the GNOME shortcuts; Server modes omit them')

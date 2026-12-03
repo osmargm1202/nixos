@@ -1,6 +1,6 @@
 { config, lib, userName, ... }:
 {
-  imports = [ ../../profiles/gnome/login-background.nix ];
+  imports = [ ../../profiles/gnome/login-background.nix ../../profiles/gnome/shortcuts.nix ];
   orgm.gdm.wallpaperSource = "${config.users.users.${userName}.home}/.config/background";
 
   # Keep Envy's existing Synaptics policy. Only Qylock uses this reader.

@@ -1,4 +1,4 @@
-{ pkgs, userName, ... }:
+{ config, lib, pkgs, userName, ... }:
 let
   orgmai = pkgs.callPackage ../../orgm/orgm-ai.nix {};
   launcher = pkgs.writeShellScript "x13-orgmai-chat" ''
@@ -13,7 +13,7 @@ let
     exec ${python}/bin/python3 ${./ai-shortcut-enable.py}
   '';
 in {
-  home-manager.users.${userName} = { lib, ... }: {
+  home-manager.users.${userName} = lib.mkIf config.services.desktopManager.gnome.enable ({ lib, ... }: {
     dconf.settings = {
       # GNOME's default Super+A application grid would otherwise compete.
       "org/gnome/shell/keybindings".toggle-application-view = [];
@@ -39,5 +39,5 @@ in {
       Service = { Type = "oneshot"; ExecStart = "${merge}"; };
       Install.WantedBy = [ "gnome-session.target" ];
     };
-  };
+  });
 }

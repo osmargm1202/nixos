@@ -5,7 +5,7 @@ let
 in
 base // {
   imports = base.imports
-    ++ [ ./focus-shortcuts.nix ./native-desktop.nix ../../profiles/gnome/login-background.nix ./fingerprint.nix ./ai-shortcut.nix ./bitwarden.nix ];
+    ++ [ ../../profiles/gnome/shortcuts.nix ./native-desktop.nix ../../profiles/gnome/login-background.nix ./fingerprint.nix ./bitwarden.nix ];
   # Preserve shared settings; only relocate compatible extension packages.
   environment = base.environment // {
     systemPackages = builtins.filter (p: !(isExtension p)) base.environment.systemPackages;
@@ -31,21 +31,6 @@ base // {
         [ "xkb" "us" ]
         [ "xkb" "latam" ]
       ];
-      "org/gnome/desktop/wm/keybindings".switch-input-source = [
-        "<Control><Super>space"
-        "<Super>space"
-        "XF86Keyboard"
-      ];
-      "org/gnome/desktop/lockdown".disable-lock-screen = false;
-      "org/gnome/desktop/screensaver".lock-enabled = true;
-      "org/gnome/settings-daemon/plugins/media-keys".screensaver = [ "<Super>l" ];
-      # Win+V opens Clipboard Indicator's history (Windows-style); the
-      # notification list stays on Win+M.
-      "org/gnome/shell/keybindings".toggle-message-tray = [ "<Super>m" ];
-      "org/gnome/shell/extensions/clipboard-indicator" = {
-        enable-keybindings = true;
-        toggle-menu = [ "<Super>v" ];
-      };
       # Let GNOME's sliders go past 100% (up to 150%).
       "org/gnome/desktop/sound".allow-volume-above-100-percent = true;
     };

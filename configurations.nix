@@ -71,6 +71,7 @@ in
       extraModules = historical.configurations.orgm-hyprland.extraModules ++ [
         ./nixos/profiles/multi-desktop.nix
         ./nixos/profiles/gnome.nix
+        ./nixos/profiles/gnome/shortcuts.nix
       ];
     };
     orgm-ryoku = historical.configurations.orgm-ryoku // { hostName = "osmar"; };
