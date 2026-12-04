@@ -10,6 +10,7 @@
     ./disk.nix
     ./services.nix
     ./stacks.nix
+    ./backup-nextcloud.nix
     ../../tmux
     ../../apps/sops.nix
     ../../apps/cloudflared-token.nix
