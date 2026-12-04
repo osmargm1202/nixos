@@ -4,16 +4,22 @@
 # - Mirror per source with rsync over SSH (key ~/.ssh/id_rsa, no agent needed).
 # - Files deleted or overwritten at the source are NOT lost: they are moved to
 #   ~/orgm-deleted/<date>/ and pruned after `keepDays`.
-# - Not included: Nextcloud's own data dir and database (unreadable by `osmar`
-#   without sudo). See the note at the end of this file.
+# - Connects as root@nextcloud (key-only) so www-data files are readable: this includes
+#   /var/www/nextcloud (config.php + data/ with every user's folder).
+# - --fake-super keeps the original owner/group/mode in xattrs even though the
+#   receiver runs as an unprivileged user, so a restore can reproduce them.
+# - The Nextcloud PostgreSQL database is dumped every run to ~/orgm-db (last
+#   `keepDumps` kept). Files and dump are taken live, not in maintenance mode.
 { pkgs, lib, ... }:
 let
   user = "osmarg";
   home = "/home/${user}";
-  remote = "osmar@100.89.45.64";
+  remote = "root@100.89.45.64";
   dest = "${home}/orgm";
   trash = "${home}/orgm-deleted";
   keepDays = 30;
+  keepDumps = 5;
+  dbDir = "${home}/orgm-db";
 
   # remote path -> folder under ~/orgm (same layout the manual copies already use).
   sources = {
@@ -35,7 +41,7 @@ let
       lib.mapAttrsToList (name: path: ''
         echo "== ${name}: ${remote}:${path}"
         mkdir -p "${dest}/${name}" "${trash}/$stamp/${name}"
-        rsync -aH --delete-delay --partial --numeric-ids \
+        rsync -aH --fake-super --delete-delay --partial --numeric-ids \
           --backup --backup-dir="${trash}/$stamp/${name}" \
           --info=stats1 -e "$ssh_cmd" \
           "${remote}:${path}" "${dest}/${name}/"
@@ -49,6 +55,15 @@ let
         esac
       '') sources
     )}
+
+    echo "== database nextcloud"
+    mkdir -p "${dbDir}"
+    if $ssh_cmd ${remote} "su postgres -s /bin/sh -c 'pg_dump -Fc nextcloud'" > "${dbDir}/nextcloud-$stamp.dump.part"; then
+      mv "${dbDir}/nextcloud-$stamp.dump.part" "${dbDir}/nextcloud-$stamp.dump"
+      ls -1t "${dbDir}"/nextcloud-*.dump | tail -n +$((${toString keepDumps} + 1)) | xargs -r rm -f
+    else
+      echo "ERROR: pg_dump failed"; rm -f "${dbDir}/nextcloud-$stamp.dump.part"; worst=1
+    fi
 
     # Drop empty dated folders and prune old deleted-file snapshots.
     find "${trash}" -mindepth 1 -type d -empty -delete 2>/dev/null || true
@@ -86,7 +101,6 @@ in
   };
 }
 
-# Restore of a full Nextcloud needs its database and data dir. Both belong to www-data
-# on the Nextcloud host: add them with a narrow sudoers rule there
-# (e.g. `osmar ALL=(root) NOPASSWD: /usr/bin/rsync --server --sender *`) plus a
-# `pg_dump` job, then add `--rsync-path="sudo rsync"` and /var/www/nextcloud/data here.
+# Restore: copy ~/orgm/nextcloud back with `rsync --fake-super` from a root shell on the
+# target (xattrs become real owners), `pg_restore -c -d nextcloud` the newest dump, then
+# `sudo -u www-data php occ maintenance:data-fingerprint`.
