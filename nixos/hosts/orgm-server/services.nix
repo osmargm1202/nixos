@@ -217,6 +217,9 @@ in
           listen = [ { addr = "127.0.0.1"; port = 9100; } ];
           locations."/" = {
             proxyPass = "http://127.0.0.1:9000";
+            # The recommended headers add a second `Host`, and MinIO answers 400
+            # to duplicate Host headers (broken images).
+            recommendedProxySettings = false;
             extraConfig = ''
               limit_except GET HEAD { deny all; }
               proxy_set_header Host $proxy_host;

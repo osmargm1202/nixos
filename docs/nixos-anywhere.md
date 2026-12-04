@@ -59,3 +59,7 @@ Wait for the reboot, then `ssh` in. A VPS (e.g. Contabo) can be reinstalled from
 - Public TLS: ACME DNS-01 with a Cloudflare token; the nginx 443 vhosts the old server had must exist before formatting.
 - Never print tokens: mask before logging (a bad sed mask leaked a tunnel token once).
 - Notify the owner with `~/.local/bin/agent-push question|done "..."`.
+- Before every `nixos-rebuild` on a server, make sure its checkout equals the repo (`git pull`, or
+  `rsync -rnci` dry run). Switching from a stale copy silently reverts earlier fixes and restarts the stacks.
+- nginx `recommendedProxySettings` re-adds `Host` after a custom `proxy_set_header Host`; MinIO answers
+  400 to duplicate Host headers (images stop loading). Use `recommendedProxySettings = false` there.
