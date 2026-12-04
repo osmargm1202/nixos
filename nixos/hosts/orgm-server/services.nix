@@ -5,6 +5,13 @@
 let
   home = "/home/${userName}";
   hold = lib.mkIf config.orgm.server.bootstrap (lib.mkForce [ ]);
+  tailnetOnly = ''
+    allow 100.64.0.0/10;
+    allow fd7a:115c:a1e0::/48;
+    allow 127.0.0.1;
+    allow ::1;
+    deny all;
+  '';
 in
 {
   # ---- Jellyfin: keeps the container's layout ---------------------------------
@@ -45,17 +52,64 @@ in
   # container stack on the existing data in place (see stacks.nix).
 
   # ---- Pi-hole (replaces the container and the docker socket proxy) ----------
+  # Settings mirror the old container's pihole.toml (the old gravity.db had no custom
+  # groups, clients or domains: only the StevenBlack list). The web password hash comes
+  # from sops as FTLCONF_webserver_api_pwhash so it never enters the Nix store.
   services.pihole-ftl = {
     enable = true;
     openFirewallDNS = false; # LAN rule in default.nix
-    settings.dns.listeningMode = "ALL";
-    settings.webserver.port = "8086";
+    settings = {
+      dns = {
+        listeningMode = "ALL";
+        upstreams = [ "8.8.8.8" "8.8.4.4" ];
+        hosts = [
+          "10.0.0.13 orgm.local"
+          "10.0.0.1 router.local"
+          "10.0.0.13 pihole.local"
+          "10.0.0.13 jellyfin.local"
+          "10.0.0.13 torrent.local"
+          "10.0.0.13 file.local"
+          "10.0.0.13 ai.local"
+          "10.0.0.13 n8n.local"
+          "10.0.0.13 portainer.local"
+          "10.0.0.13 pyload.local"
+          "10.0.0.13 nginx.local"
+          "10.0.0.13 romm.local"
+          "10.0.0.13 vw.local"
+          "10.0.0.13 fotos.local"
+          "10.0.0.13 hc.local"
+        ];
+      };
+      webserver.port = "8086";
+    };
+    lists = [
+      {
+        url = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts";
+        description = "StevenBlack unified hosts";
+      }
+    ];
   };
+  sops.secrets."pihole-env" = {
+    sopsFile = ../../../secrets/shared/orgm-server.yaml;
+    key = "pihole-env";
+  };
+  systemd.services.pihole-ftl.serviceConfig.EnvironmentFile = config.sops.secrets."pihole-env".path;
+  # nixpkgs' setup script re-adds the declared lists on every start and exits 1 when they
+  # already exist in the persistent gravity.db (gravity itself is refreshed fine).
+  systemd.services.pihole-ftl-setup.serviceConfig.SuccessExitStatus = [ 1 ];
   services.pihole-web = {
     enable = true;
     ports = [ 8086 ];
   };
   systemd.services.pihole-ftl.wantedBy = hold;
+
+  # MinIO (dagendang assets) is flagged insecure in nixpkgs 26.05, like on Lenovo. It is
+  # accepted knowingly: bound to loopback, anonymous access limited to GET/HEAD below.
+  nixpkgs.config.permittedInsecurePackages = [ "minio-2025-10-15T17-29-55Z" ];
+
+  # The registry is this machine: resolve its public name locally so pulls of
+  # orgmcr.or-gm.com/... do not depend on the router hairpinning to the WAN address.
+  networking.hosts."127.0.0.1" = [ "orgmcr.or-gm.com" ];
 
   # ---- OCI registry (images for the custom stacks come from here) ------------
   services.dockerRegistry = {
@@ -70,6 +124,10 @@ in
       path = "${home}/docker-registry/auth/htpasswd";
     };
   };
+  # The module creates a `docker-registry` user whose home is the storage path, and
+  # reassigns the directory to it (mode 700) at every activation. The service runs as
+  # `${userName}`, so that must not happen.
+  users.users.docker-registry.createHome = lib.mkForce false;
   systemd.services.docker-registry = {
     unitConfig.RequiresMountsFor = [ home ];
     serviceConfig = {
@@ -129,9 +187,70 @@ in
         "registry" = proxy 5000;
         # Private Syncthing GUI, reachable only through Tailscale.
         "sync.or-gm.com" = {
-          listen = [ { addr = "0.0.0.0"; port = 80; } ];
-          locations."/".proxyPass = "http://127.0.0.1:8384";
+          useACMEHost = "sync.or-gm.com";
+          forceSSL = true;
+          extraConfig = tailnetOnly;
+          # The Syncthing GUI listens on the Tailscale address only (HM drop-in).
+          locations."/".proxyPass = "http://100.100.134.21:8384";
+        };
+
+        # Public HTTPS (router forwards 80/443 here): the OCI registry and WebODM.
+        "orgmcr.or-gm.com" = {
+          useACMEHost = "orgmcr.or-gm.com";
+          forceSSL = true;
+          extraConfig = "client_max_body_size 0; proxy_request_buffering off; proxy_read_timeout 900s;";
+          locations."/".proxyPass = "http://127.0.0.1:5000";
+        };
+        "drone.or-gm.com" = {
+          useACMEHost = "drone.or-gm.com";
+          forceSSL = true;
+          extraConfig = "client_max_body_size 0; proxy_request_buffering off; proxy_read_timeout 900s;";
+          locations."/" = {
+            proxyPass = "http://127.0.0.1:8000";
+            proxyWebsockets = true;
+          };
+        };
+
+        # Origin of the tunnel route s3.dagendang.com: assets are public and read-only;
+        # uploads go straight to MinIO over the compose network (never through here).
+        "dagendang-s3-public" = {
+          listen = [ { addr = "127.0.0.1"; port = 9100; } ];
+          locations."/" = {
+            proxyPass = "http://127.0.0.1:9000";
+            extraConfig = ''
+              limit_except GET HEAD { deny all; }
+              proxy_set_header Host $proxy_host;
+            '';
+          };
+        };
+
+        # Unknown host names get nothing (the old nginx answered 444 / rejected TLS).
+        "_" = {
+          default = true;
+          rejectSSL = true;
+          locations."/".return = "444";
         };
       };
   };
+
+  # Certificates by DNS-01 through the scoped Cloudflare token (no dependency on
+  # port 80 being reachable from outside).
+  security.acme = {
+    acceptTerms = true;
+    defaults = {
+      email = "osmargm1202@gmail.com";
+      dnsProvider = "cloudflare";
+      environmentFile = config.sops.templates."orgm-server-acme.env".path;
+      group = "nginx";
+    };
+    certs = {
+      "orgmcr.or-gm.com" = { };
+      "drone.or-gm.com" = { };
+      "sync.or-gm.com" = { };
+    };
+  };
+  sops.secrets.CLOUDFLARE_DNS_API_TOKEN.sopsFile = ../../../secrets/shared/cloudflare.yaml;
+  sops.templates."orgm-server-acme.env".content = ''
+    CLOUDFLARE_DNS_API_TOKEN=${config.sops.placeholder.CLOUDFLARE_DNS_API_TOKEN}
+  '';
 }

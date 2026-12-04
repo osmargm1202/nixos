@@ -6,11 +6,13 @@
 {
   imports = [
     inputs.disko.nixosModules.disko
+    inputs.sops-nix.nixosModules.sops
     ./disk.nix
     ./services.nix
     ./stacks.nix
     ../../tmux
     ../../apps/sops.nix
+    ../../apps/cloudflared-token.nix
   ];
 
   options.orgm.server.bootstrap = lib.mkOption {
@@ -30,6 +32,42 @@
       "shell" "git" "tmux" "development" "personal-development" "syncthing"
       "orgm" "ai" "sops" "tailscale" "neovim" "bitwarden-cli"
     ];
+    # System sops decrypts during activation, before /home (separate disk) is mounted,
+    # so the shared age identity lives on the SSD (installed with nixos-anywhere
+    # --extra-files). The user profile keeps its own copy in ~/.config/sops/age.
+    sops.age.keyFile = "/var/lib/sops-nix/key.txt";
+
+    # Pi-hole owns port 53 on every address: switch the resolved stub (127.0.0.53:53)
+    # off and let the host resolve straight against public DNS (independent of Pi-hole).
+    services.resolved.settings.Resolve = {
+      DNSStubListener = "no";
+      DNS = [ "1.1.1.1" "8.8.8.8" ];
+    };
+
+    # Existing ext4 data disk (sdb1, never formatted by disko). `nofail` keeps SSH
+    # reachable if the disk is missing; services that need it declare RequiresMountsFor.
+    fileSystems."/home" = {
+      device = "/dev/disk/by-uuid/f163729b-15c2-4199-9749-6bdfe503afc8";
+      fsType = "ext4";
+      options = [ "nofail" "x-systemd.device-timeout=30s" ];
+    };
+    zramSwap.enable = true;
+
+    # Cloudflare Tunnel `orgm-server` (remote-managed: ingress rules live in Cloudflare and
+    # point at 127.0.0.1 ports; the connector only needs the token).
+    sops.secrets."cloudflared-orgm-server-token" = {
+      sopsFile = ../../../secrets/shared/cloudflared-orgm-server.yaml;
+      key = "token";
+    };
+    orgm.cloudflared = {
+      enable = true;
+      tokenFile = config.sops.secrets."cloudflared-orgm-server-token".path;
+    };
+
+    # First boot after a nixos-anywhere install (or a restore): set to true so nothing that
+    # keeps state on /home starts until images are loaded and data is verified.
+    orgm.server.bootstrap = false;
+
     system.nixos.label = "orgm-server";
     systemd.defaultUnit = "multi-user.target";
 
@@ -59,7 +97,15 @@
         data-root = "/var/lib/docker";
       };
     };
-    users.users.${userName}.extraGroups = [ "docker" ];
+    # Docker access, plus this PC's SSH key: ~/.ssh/authorized_keys on /home keeps every
+    # existing key working (sshd reads it by default), but if /home failed to mount this
+    # is the way back in.
+    users.users.${userName} = {
+      extraGroups = [ "docker" ];
+      openssh.authorizedKeys.keys = [
+        "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQD3E7OGvfciRdntcDX3SpWlnu5pBw+RycYPIQO4a7h6Zz5WeUc8gB2YbUXZPdQFTVbvjZnAjMqQGhi89GG3K+xlbAZyXl69fL8+75dbicbzygPK3UJi/57zEIANp1u1EF3+w5WBXBXkIKBUbu5IsNAClYr3jX/yQEl1MOZ+o1q1MwAGFS9eJNnyNEroN9cnoFKXmXIS1INKSoPjDL4CE0dWaenQySkNGJY7gRe3w+/YMR4B6vx5G4JfuRBoegF/O0+x7aEPN2RL1MCNzZ6LAM9KwIC72BVyIW1lDsUv6+UzN/S0LGrAV11KcxaEDFtnenX7L5o2i04jd8BAxZLlDvuz4802qIfiHqC8Q/ez9LNIdXLFTPMe04u6HOSxgJVP3Mfh31ZjVmRKUn93oUQwQYmyAq4TvtyNmGQVDOMLboQsU48lMx4k8HObGm4SuUbLNkIOVqnnnax+XhOuylPou9lV77Wtonxj2lgbKufvbnULIdp5+TXPGGPl/+/mLvKCvKoETGFEkQx7hTJg3rwbt/wcpVLyp3lfzKZQt84cD42qQW1bK4/3C4DDZLZ8XVmSVucM8PEFKPE5uSubF6j1tN/J8CFnhvGGgjRihX8GVhL8UbiVeutTowf/eooQsx2/tymWMF6F3nHXOi4qODR6JI26eMLDBfK0wThHMsFYxJnYaQ== osmarg@orgm"
+      ];
+    };
 
     environment.systemPackages = with pkgs; [
       docker-compose
@@ -86,7 +132,7 @@
       trustedInterfaces = [ "tailscale0" ];
       # LAN-only services.
       interfaces.eno1 = {
-        allowedTCPPorts = [ 53 80 2283 8096 5000 445 139 ];
+        allowedTCPPorts = [ 53 80 443 2283 8096 5000 445 139 ];
         allowedUDPPorts = [ 53 7359 137 138 ];
       };
     };

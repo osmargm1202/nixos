@@ -21,6 +21,7 @@ in {
     ../../apps/sops.nix
     ../../apps/nextcloud-server.nix
     ../../apps/vaultwarden.nix
+    ./orgm-admin.nix
     ../../apps/orgm-agents.nix
     ../../apps/orgm-automation.nix
   ];

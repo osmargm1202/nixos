@@ -62,8 +62,8 @@ in
           Type = "oneshot";
           RemainAfterExit = true;
           WorkingDirectory = s.workDir;
-          ExecStart = "${pkgs.docker-compose}/bin/docker-compose -p ${name} -f ${s.file} up -d --remove-orphans";
-          ExecStop = "${pkgs.docker-compose}/bin/docker-compose -p ${name} -f ${s.file} stop";
+          ExecStart = "${pkgs.docker-compose}/bin/docker-compose -p ${name} --project-directory ${s.workDir} -f ${s.file} up -d --remove-orphans";
+          ExecStop = "${pkgs.docker-compose}/bin/docker-compose -p ${name} --project-directory ${s.workDir} -f ${s.file} stop";
           TimeoutStartSec = 900;
           TimeoutStopSec = 300;
         };
