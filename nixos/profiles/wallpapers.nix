@@ -43,7 +43,11 @@ in {
       Install.WantedBy = [ "default.target" ];
     };
     home.activation.orgmWallpaperSeed = lib.hm.dag.entryAfter [ "reloadSystemd" ] ''
-      $DRY_RUN_CMD ${pkgs.systemd}/bin/systemctl --user start --no-block orgm-wallpaper-seed.service
+      runtime="/run/user/$(id -u)"
+      if [[ -S "$runtime/bus" ]]; then
+        $DRY_RUN_CMD env XDG_RUNTIME_DIR="$runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" \
+          ${pkgs.systemd}/bin/systemctl --user start --no-block orgm-wallpaper-seed.service
+      fi
     '';
   });
 }

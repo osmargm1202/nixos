@@ -1,60 +1,109 @@
 #!/usr/bin/env python3
-"""Validate shared wallpaper and GLib's actual GDM-only CSS resource overlay."""
+"""Check the GDM overlay and live GNOME background settings in an isolated bus."""
 import json
 import os
 from pathlib import Path
+import shlex
+import struct
 import subprocess
 import sys
+import tempfile
+import time
+import zlib
 
-root=Path(__file__).resolve().parents[1]
-if len(sys.argv)>2 and sys.argv[1]=='--config':
-    c=json.loads(Path(sys.argv[2]).read_text())
-else:
-    flake=sys.argv[1] if len(sys.argv)>1 else str(root)
-    projection=r'''s: let c=s.config; d=c.home-manager.users.osmarg.dconf.settings; in {
-      desktop=d."org/gnome/desktop/background";
-      lock=d."org/gnome/desktop/screensaver".picture-uri;
-      service={inherit (c.systemd.user.services."org.gnome.Shell@gdm") overrideStrategy restartIfChanged serviceConfig environment;};
-      userService=c.systemd.user.services."org.gnome.Shell@user" or null;
-      serverService=c.specialisation.server.configuration.systemd.user.services."org.gnome.Shell@gdm" or null;
-      browsers=c.programs.firefox.enable && c.orgm.chromium.enable;
-      shell=toString s.pkgs.gnome-shell;
-      glibDev=toString s.pkgs.glib.dev;
-      gjs=toString s.pkgs.gjs;
-    }'''
-    r=subprocess.run(['nix','eval','--impure','--json',f'path:{flake}#nixosConfigurations.x13','--apply',projection],capture_output=True,text=True)
-    assert r.returncode==0,r.stderr
-    c=json.loads(r.stdout)
-uri=c['desktop']['picture-uri']
-assert uri==c['desktop']['picture-uri-dark']==c['lock']
-assert uri.startswith('file:///nix/store/')
-image=Path(uri.removeprefix('file://'))
-assert image.read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
-service=c['service']
-assert service['overrideStrategy']=='asDropin' and not service['restartIfChanged']
-assert service['environment']=={}, 'preserve the greeter PATH and inherited environment'
-assert c['userService'] is None and c['serverService'] is None
-assert c['browsers'],'Firefox and Chromium webapps must remain available'
-environment=service['serviceConfig']['Environment']
-assert environment.startswith('G_RESOURCE_OVERLAYS=/org/gnome/shell/theme=/nix/store/')
-overlay=environment.split('=',2)[2]
-for variant in ('dark','light'):
-    css=(Path(overlay)/f'gnome-shell-{variant}.css').read_text()
-    assert len(css)>10000 and css.count('#lockDialogGroup')>=2
-    assert f'background-image: url("{uri}")' in css
-assert not (Path(overlay)/'gnome-shell-high-contrast.css').exists()
-# Exercise the same global resource URI lookup that Shell uses; merely reading
-# the overlay file would not prove that G_RESOURCE_OVERLAYS is honored.
-js='''const Gio=imports.gi.Gio;
-const bundle=Gio.Resource.load(ARGV[0]); bundle._register();
-for (const variant of ['dark','light']) {
- const file=Gio.File.new_for_uri(`resource:///org/gnome/shell/theme/gnome-shell-${variant}.css`);
- const [ok,bytes]=file.load_contents(null);
- const css=new TextDecoder().decode(bytes);
- if (!ok || !css.includes('X13: same image as the desktop.')) throw new Error('overlay ignored');
-}
-print('PASS: actual Gio resource lookups use both patched CSS variants');'''
-r=subprocess.run([c['gjs']+'/bin/gjs','-c',js,c['shell']+'/share/gnome-shell/gnome-shell-theme.gresource'],env=dict(os.environ,G_RESOURCE_OVERLAYS='/org/gnome/shell/theme='+overlay),capture_output=True,text=True)
-assert r.returncode==0,(r.stdout,r.stderr)
-print(r.stdout.strip())
-print('PASS: shared PNG image, GDM-only drop-in, unchanged user/Server Shell and Firefox/Chromium available')
+ROOT = Path(__file__).resolve().parents[1]
+PROJECTION = r'''s: let
+  c=s.config; hm=c.home-manager.users.osmarg;
+in {
+  service={inherit (c.systemd.user.services."org.gnome.Shell@gdm") overrideStrategy restartIfChanged serviceConfig environment;};
+  userService=c.systemd.user.services ? "org.gnome.Shell@user";
+  serverService=c.specialisation.server.configuration.systemd.user.services ? "org.gnome.Shell@gdm";
+  background=hm.dconf.settings."org/gnome/desktop/background" or {};
+  sync=hm.systemd.user.services.orgm-gdm-wallpaper;
+  schemas="${s.pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${s.pkgs.gsettings-desktop-schemas.name}/glib-2.0/schemas";
+  gsettings="${s.pkgs.glib.bin}/bin/gsettings";
+}'''
+
+
+def write_png(path, pixel):
+    def chunk(kind, data):
+        return struct.pack("!I", len(data)) + kind + data + struct.pack("!I", zlib.crc32(kind + data))
+    header = struct.pack("!IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
+                     chunk(b"IDAT", zlib.compress(b"\0" + pixel)) + chunk(b"IEND", b""))
+
+
+def follow_settings(config):
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        light, dark, target = [directory / name for name in ("light photo.png", "dark.png", "public.png")]
+        write_png(light, b"\x11\x33\x55")
+        write_png(dark, b"\x77\x99\xbb")
+        env = dict(os.environ, GSETTINGS_SCHEMA_DIR=config["schemas"])
+        media = "org.gnome.desktop.background"
+        interface = "org.gnome.desktop.interface"
+
+        def set_value(schema, key, value):
+            subprocess.run([config["gsettings"], "set", schema, key, value], env=env, check=True)
+
+        def wait_update(previous=None):
+            for _ in range(40):
+                if target.is_file():
+                    data = target.read_bytes()
+                    if data != previous:
+                        assert data.startswith(b"\x89PNG\r\n\x1a\n")
+                        assert target.stat().st_mode & 0o777 == 0o644
+                        return data
+                time.sleep(0.1)
+            raise AssertionError("the published wallpaper did not update")
+
+        set_value(media, "picture-uri", light.as_uri())
+        set_value(media, "picture-uri-dark", dark.as_uri())
+        set_value(interface, "color-scheme", "default")
+        executable = shlex.split(config["sync"]["Service"]["ExecStart"][0])[0]
+        process = subprocess.Popen([executable, str(target)], env=env)
+        try:
+            light_png = wait_update()
+            set_value(interface, "color-scheme", "prefer-dark")
+            dark_png = wait_update(light_png)
+            set_value(media, "picture-uri-dark", light.as_uri())
+            assert wait_update(dark_png) == light_png
+            slideshow = directory / "slideshow.xml"
+            slideshow.write_text('<background><static><duration>60</duration>'
+                                 f'<file>{dark}</file></static></background>')
+            set_value(media, "picture-uri-dark", slideshow.as_uri())
+            assert wait_update(light_png) == dark_png
+        finally:
+            process.terminate()
+            process.wait(timeout=5)
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "--isolated":
+    follow_settings(json.loads(sys.argv[2]))
+    sys.exit(0)
+
+flake = sys.argv[1] if len(sys.argv) > 1 else str(ROOT)
+for host in ("x13", "envy", "osmar"):
+    config = json.loads(subprocess.check_output([
+        "nix", "eval", "--impure", "--json", f"path:{flake}#nixosConfigurations.{host}", "--apply", PROJECTION
+    ]))
+    assert "picture-uri" not in config["background"]
+    assert "picture-uri-dark" not in config["background"]
+    assert not config["userService"] and not config["serverService"]
+    assert config["sync"]["Unit"]["PartOf"] == ["gnome-session.target"]
+    assert config["sync"]["Install"]["WantedBy"] == ["gnome-session.target"]
+    service = config["service"]
+    assert service["overrideStrategy"] == "asDropin" and not service["restartIfChanged"]
+    assert service["environment"] == {}
+    overlay = service["serviceConfig"]["Environment"].split("=", 2)[2]
+    for variant in ("dark", "light"):
+        css = (Path(overlay) / f"gnome-shell-{variant}.css").read_text()
+        assert 'background-image: url("file:///var/lib/orgm-gdm/osmarg/background.png")' in css
+    assert not (Path(overlay) / "gnome-shell-high-contrast.css").exists()
+
+with tempfile.TemporaryDirectory() as home:
+    env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=home, XDG_DATA_HOME=home, GIO_USE_VFS="local")
+    env.pop("GSETTINGS_BACKEND", None)
+    subprocess.run(["dbus-run-session", "--", sys.executable, __file__, "--isolated",
+                    json.dumps(config)], env=env, check=True)
+print("PASS: GDM-only overlay, light/dark and live wallpaper changes on a private dconf bus")

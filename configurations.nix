@@ -72,6 +72,7 @@ in
         ./nixos/profiles/multi-desktop.nix
         ./nixos/profiles/gnome.nix
         ./nixos/profiles/gnome/shortcuts.nix
+        ./nixos/profiles/gnome/login-background.nix
       ];
     };
     orgm-ryoku = historical.configurations.orgm-ryoku // { hostName = "osmar"; };
