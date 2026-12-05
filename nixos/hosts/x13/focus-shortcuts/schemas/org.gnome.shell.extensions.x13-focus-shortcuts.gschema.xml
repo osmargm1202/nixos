@@ -4,5 +4,6 @@
     <key name="console" type="as"><default>['&lt;Super&gt;Return']</default><summary>Focus or open Console</summary></key>
     <key name="firefox" type="as"><default>['&lt;Super&gt;w']</default><summary>Focus or open Firefox</summary></key>
     <key name="files" type="as"><default>['&lt;Super&gt;e']</default><summary>Focus or open Files</summary></key>
+    <key name="focus-games-on-attention" type="b"><default>false</default><summary>Focus games that request attention</summary></key>
   </schema>
 </schemalist>

@@ -28,6 +28,10 @@ in {
   };
   config.home-manager.users.${userName} = lib.mkIf config.services.desktopManager.gnome.enable {
     dconf.settings."org/gnome/desktop/wm/keybindings".close = [ "<Super>q" ];
+    dconf.settings."org/gnome/desktop/wm/preferences".mouse-button-modifier =
+      lib.mkIf (config.orgm.multiDesktop.enable or false) "<Super>";
+    dconf.settings."org/gnome/shell/extensions/x13-focus-shortcuts".focus-games-on-attention =
+      lib.mkIf (config.orgm.multiDesktop.enable or false) true;
     xdg.dataFile."gnome-shell/extensions/${uuid}".source = extension;
     # Shell discovers the installed extension at the next login. Do not restart
     # it, use Eval, or replace the user's manually selected extension list.

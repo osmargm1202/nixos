@@ -5,7 +5,9 @@ const vm = require('node:vm');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../nixos/hosts/x13/focus-shortcuts/extension.js'), 'utf8');
 const bindings = new Map();
+const signals = new Map();
 const focused = [];
+let focusGames = false;
 let launches = 0;
 let windows = [];
 let state = 0;
@@ -15,7 +17,11 @@ let exported = false;
 let opened = 0;
 const context = {
     Gio: {DBus: {session: {}}, DBusExportedObject: {wrapJSObject: () => ({export() {exported = true;}, unexport() {exported = false;}})}},
-    Extension: class {getSettings() {return {}; }},
+    Extension: class {getSettings() {return {get_boolean: () => focusGames}; }},
+    global: {display: {
+        connect: (signal, callback) => (signals.set(signal, callback), signal),
+        disconnect: signal => signals.delete(signal),
+    }},
     Shell: {AppState: {STARTING: 1}, AppSystem: {get_default: () => ({lookup_app: id => {ids.push(id); return app;}})}, ActionMode: {NORMAL: 1}},
     Meta: {KeyBindingFlags: {NONE: 0}},
     Main: {sessionMode: {isLocked: false, isGreeter: false}, panel: {statusArea: {}}, activateWindow: w => focused.push(w), wm: {
@@ -53,10 +59,37 @@ assert.equal(extension.ShowClipboard(), false, 'absent clipboard extension fails
 context.Main.panel.statusArea.clipboardIndicator = {menu: {open() {opened++;}}};
 assert.equal(extension.ShowClipboard(), true);
 assert.equal(opened, 1);
+const game = (wmClass, hasFocus = false, skipTaskbar = false) => ({
+    get_wm_class: () => wmClass,
+    has_focus: () => hasFocus,
+    is_skip_taskbar: () => skipTaskbar,
+});
+const demand = window => signals.get('window-demands-attention')(null, window);
+const urgent = window => signals.get('window-marked-urgent')(null, window);
+focused.length = 0;
+demand(game('dota2'));
+assert.deepEqual(focused, [], 'hosts without game focus keep GNOME defaults');
+focusGames = true;
+demand(game('dota2'));
+const dota = focused[0];
+assert.equal(dota.get_wm_class(), 'dota2');
+const proton = game('Steam_App_570');
+urgent(proton);
+assert.equal(focused[1], proton);
+for (const ignored of [null, game(null), game('steam'), game('steam_app_570_helper'),
+    game('dota2', true), game('dota2', false, true)])
+    demand(ignored);
+assert.deepEqual(focused, [dota, proton], 'ignore Steam, other windows and windows already focused');
+context.Main.sessionMode.isGreeter = true;
+urgent(game('gamescope'));
+context.Main.sessionMode.isGreeter = false;
 context.Main.sessionMode.isLocked = true;
+demand(game('EtG.x86_64'));
+assert.equal(focused.length, 2, 'never activate a window on the lock screen or greeter');
 assert.equal(extension.ShowClipboard(), false, 'never show clipboard on lock screen');
 assert.equal(opened, 1);
 extension.disable();
 assert.equal(exported, false, 'disable unexports the clipboard interface');
 assert.equal(bindings.size, 0, 'disable unregisters every binding');
+assert.equal(signals.size, 0, 'disable disconnects game attention signals');
 console.log('PASS: shipped X13 extension focus/open, STARTING guard and disable lifecycle');

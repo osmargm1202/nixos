@@ -18,6 +18,8 @@ in {
   syncthing = hm.systemd.user.services.syncthing.Service.ExecStart or "";
   tailscale = c.services.tailscale.enable;
   close = hm.dconf.settings."org/gnome/desktop/wm/keybindings".close or [];
+  focusGames = hm.dconf.settings."org/gnome/shell/extensions/x13-focus-shortcuts".focus-games-on-attention or false;
+  pointerModifier = hm.dconf.settings."org/gnome/desktop/wm/preferences".mouse-button-modifier;
   extensions = map (p: p.extensionUuid) (builtins.filter (p: p ? extensionUuid) hm.home.packages);
   login = hm.systemd.user.services.x13-focus-shortcuts or {};
   extensionFiles = builtins.attrNames hm.xdg.dataFile;
@@ -29,12 +31,15 @@ assert all('Hidden=true' in text for text in c['masks']), c['masks']
 assert 'syncthingtray' not in c['packages']
 assert c['syncthing'] and c['tailscale'], 'trays are not background services'
 assert c['close'] == "@as ['<Super>q']"
+assert c['focusGames'] is True
+assert '<Super>' in c['pointerModifier']
 assert 'gnome-ui-tune@itstime.tech' not in c['extensions']
 assert any('x13-focus-shortcuts' in f for f in c['extensionFiles'])
 extension = root / 'nixos/hosts/x13/focus-shortcuts'
 schema = ET.parse(extension / 'schemas/org.gnome.shell.extensions.x13-focus-shortcuts.gschema.xml')
 assert {key.attrib['name']: key.findtext('default') for key in schema.findall('.//key')} == {
-    'console': "['<Super>Return']", 'firefox': "['<Super>w']", 'files': "['<Super>e']"}
+    'console': "['<Super>Return']", 'firefox': "['<Super>w']", 'files': "['<Super>e']",
+    'focus-games-on-attention': 'false'}
 assert json.loads((extension / 'metadata.json').read_text())['shell-version'] == ['50']
 assert c['login']['Install']['WantedBy'] == ['gnome-session.target']
 assert c['login']['Unit']['PartOf'] == ['graphical-session.target']
@@ -77,6 +82,8 @@ in { inherit name; value = {
     clipboard = hm.dconf.settings."org/gnome/shell/extensions/clipboard-indicator".toggle-menu;
     ai = hm.dconf.settings."org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/x13-orgmai".binding;
     focus = hm.systemd.user.services.x13-focus-shortcuts.Service.ExecStart;
+    focusGames = hm.dconf.settings."org/gnome/shell/extensions/x13-focus-shortcuts".focus-games-on-attention;
+    pointerModifier = hm.dconf.settings."org/gnome/desktop/wm/preferences".mouse-button-modifier;
     serverHasFocus = c.specialisation.server.configuration.home-manager.users.osmarg.systemd.user.services ? x13-focus-shortcuts;
   } else null;
 }; }) [ "orgm" "envy" "orgm-ryoku" ])'''
@@ -91,6 +98,8 @@ for name, host in json.loads(r.stdout).items():
         assert '<Super>space' in shortcuts['input'] and '<Super>a' in shortcuts['ai']
         assert 'clipboard-indicator@tudmotu.com' in shortcuts['focus'][0]
         assert '--keep-legacy-ui-extension' in shortcuts['focus'][0]
+        assert shortcuts['focusGames'] is True
+        assert '<Super>' in shortcuts['pointerModifier']
         assert not shortcuts['serverHasFocus'], name
 print('PASS: existing ORGM, Envy and Ryoku tray/service policies preserved')
 print('PASS: Envy and Osmar share the GNOME shortcuts; Server modes omit them')

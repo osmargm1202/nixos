@@ -10,6 +10,9 @@ const apps = {
     files: 'org.gnome.Nautilus.desktop',
 };
 
+// Match the same game windows as Hyprland and i3, including Proton's Steam ID.
+const games = /^(?:steam_app_[0-9]+|dota2|gamescope|EtG\.x86_64)$/i;
+
 export default class FocusShortcuts extends Extension {
     enable() {
         this._clipboard = Gio.DBusExportedObject.wrapJSObject(
@@ -18,6 +21,11 @@ export default class FocusShortcuts extends Extension {
             '</interface></node>', this);
         this._clipboard.export(Gio.DBus.session, '/org/orgm/DesktopMenus');
         const settings = this.getSettings();
+        this._attentionSignals = ['window-demands-attention', 'window-marked-urgent'].map(signal =>
+            global.display.connect(signal, (_display, window) => {
+                if (settings.get_boolean('focus-games-on-attention'))
+                    this._activateGame(window);
+            }));
         for (const [name, desktopId] of Object.entries(apps)) {
             Main.wm.addKeybinding(name, settings, Meta.KeyBindingFlags.NONE,
                 Shell.ActionMode.NORMAL, () => {
@@ -34,6 +42,15 @@ export default class FocusShortcuts extends Extension {
         }
     }
 
+    _activateGame(window) {
+        if (!window || Main.sessionMode.isLocked || Main.sessionMode.isGreeter ||
+            window.has_focus() || window.is_skip_taskbar() ||
+            !games.test(window.get_wm_class() ?? ''))
+            return;
+
+        Main.activateWindow(window);
+    }
+
     ShowClipboard() {
         if (Main.sessionMode.isLocked || Main.sessionMode.isGreeter)
             return false;
@@ -45,6 +62,9 @@ export default class FocusShortcuts extends Extension {
     }
 
     disable() {
+        for (const id of this._attentionSignals)
+            global.display.disconnect(id);
+        this._attentionSignals = [];
         this._clipboard?.unexport();
         this._clipboard = null;
         for (const name of Object.keys(apps))
