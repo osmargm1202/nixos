@@ -1,0 +1,38 @@
+--- a/nautilus_open_any_terminal/nautilus_open_any_terminal.py
++++ b/nautilus_open_any_terminal/nautilus_open_any_terminal.py
+@@ -9,4 +9,5 @@
+ from functools import cache
+ from gettext import gettext, translation
++from os import environ
+ from os.path import expanduser
+ from subprocess import Popen
+@@ -250,4 +251,9 @@
+ 
+ 
++def use_gnome_console():
++    desktop = environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":")
++    return terminal == "kitty" and "GNOME" in desktop
++
++
+ def open_local_terminal_in_uri(uri: str):
+     """open the new terminal with correct path"""
+@@ -256,4 +262,11 @@
+     if result.scheme == "admin":
+         run_command_in_terminal(["sudo", "-s"], cwd=filename)
++        return
++
++    if use_gnome_console():
++        args = ["kgx", "--working-directory", filename]
++        if new_tab:
++            args.append("--tab")
++        Popen(args, cwd=filename)  # pylint: disable=consider-using-with
+         return
+ 
+@@ -321,4 +334,7 @@
+     if terminal == "wezterm" and flatpak == "off":
+         return items
++
++    if use_gnome_console() and file.get_uri_scheme() != "admin" and terminal_name == terminal_data.name:
++        terminal_name = TERMINALS["kgx"].name
+ 
+     if foreground:
