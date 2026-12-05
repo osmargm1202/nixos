@@ -1,24 +1,44 @@
 { config, lib, pkgs, userName, ... }:
+let
+  kittyLauncher = pkgs.writeShellScript "orgm-kitty-launcher" ''
+    case ":''${XDG_CURRENT_DESKTOP,,}:" in
+      *:gnome:*)
+        exec ${lib.getExe pkgs.kitty} \
+          --override hide_window_decorations=no \
+          --override background_opacity=0.90 "$@"
+        ;;
+    esac
+    exec ${lib.getExe pkgs.kitty} "$@"
+  '';
+  kittyDesktop = pkgs.runCommand "kitty.desktop" { } ''
+    substitute ${pkgs.kitty}/share/applications/kitty.desktop "$out" \
+      --replace-fail 'Exec=kitty' 'Exec=${kittyLauncher}'
+  '';
+in
 {
   imports = [ ../../hosts/x13/focus-shortcuts.nix ../../hosts/x13/ai-shortcut.nix ];
 
   config = lib.mkIf config.services.desktopManager.gnome.enable {
     orgm.gnome.focusShortcutExtensions = [ pkgs.gnomeExtensions.clipboard-indicator.extensionUuid ];
     orgm.gnome.keepLegacyUiExtension = config.networking.hostName != "x13";
+    orgm.gnome.terminalDesktop = "kitty.desktop";
 
-    home-manager.users.${userName}.dconf.settings = {
-      "org/gnome/desktop/wm/keybindings".switch-input-source = [
-        "<Control><Super>space"
-        "<Super>space"
-        "XF86Keyboard"
-      ];
-      "org/gnome/desktop/lockdown".disable-lock-screen = false;
-      "org/gnome/desktop/screensaver".lock-enabled = true;
-      "org/gnome/settings-daemon/plugins/media-keys".screensaver = [ "<Super>l" ];
-      "org/gnome/shell/keybindings".toggle-message-tray = [ "<Super>m" ];
-      "org/gnome/shell/extensions/clipboard-indicator" = {
-        enable-keybindings = true;
-        toggle-menu = [ "<Super>v" ];
+    home-manager.users.${userName} = {
+      xdg.dataFile."applications/kitty.desktop".source = kittyDesktop;
+      dconf.settings = {
+        "org/gnome/desktop/wm/keybindings".switch-input-source = [
+          "<Control><Super>space"
+          "<Super>space"
+          "XF86Keyboard"
+        ];
+        "org/gnome/desktop/lockdown".disable-lock-screen = false;
+        "org/gnome/desktop/screensaver".lock-enabled = true;
+        "org/gnome/settings-daemon/plugins/media-keys".screensaver = [ "<Super>l" ];
+        "org/gnome/shell/keybindings".toggle-message-tray = [ "<Super>m" ];
+        "org/gnome/shell/extensions/clipboard-indicator" = {
+          enable-keybindings = true;
+          toggle-menu = [ "<Super>v" ];
+        };
       };
     };
   };
