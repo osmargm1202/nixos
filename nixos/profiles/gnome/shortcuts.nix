@@ -26,7 +26,13 @@ in
     nixpkgs.overlays = [
       (_: prev: {
         nautilus-open-any-terminal = prev.nautilus-open-any-terminal.overrideAttrs (old: {
-          patches = (old.patches or [ ]) ++ [ ./nautilus-console-here.patch ];
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace nautilus_open_any_terminal/nautilus_open_any_terminal.py \
+              --replace-fail '    Popen(cmd, cwd=filename)  # pylint: disable=consider-using-with' \
+              '    if terminal == "kitty" and cmd[:1] == ["kitty"]:
+                    cmd[0] = "${kittyLauncher}"
+                Popen(cmd, cwd=filename)  # pylint: disable=consider-using-with'
+          '';
         });
       })
     ];
