@@ -25,7 +25,8 @@ stdenvNoCC.mkDerivation {
 
     mkdir extracted
     cd extracted
-    bsdtar -xOf "$src" Microsoft_Excel.pkg/Payload \
+    # Use 7-Zip for the outer XAR, then extract the compressed payload with bsdtar.
+    7zz x -so -bso0 -bsp0 "$src" Microsoft_Excel.pkg/Payload \
       | bsdtar -xf - --include '*Century*Gothic*.ttf'
     bsdtar -xf "$arialNarrowSrc" gfonts-x-none.msp
     7zz e -y -bso0 -bsp0 gfonts-x-none.msp PATCH_CAB
@@ -34,7 +35,7 @@ stdenvNoCC.mkDerivation {
     mkdir -p "$fontDir" "$out/share/doc/microsoft-office-fonts"
     find . -type f -iname '*.ttf' -exec install -m444 -t "$fontDir" {} +
     test "$(find "$fontDir" -type f | wc -l)" -eq 8
-    bsdtar -xOf "$src" Distribution > "$out/share/doc/microsoft-office-fonts/Distribution.xml"
+    7zz x -so -bso0 -bsp0 "$src" Distribution > "$out/share/doc/microsoft-office-fonts/Distribution.xml"
 
     runHook postInstall
   '';
