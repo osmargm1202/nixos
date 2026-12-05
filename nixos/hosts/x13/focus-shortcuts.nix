@@ -5,6 +5,8 @@ let
     mkdir -p $out
     cp -r ${./focus-shortcuts}/* $out/
     chmod -R u+w $out
+    substituteInPlace $out/extension.js \
+      --replace-fail "'org.gnome.Console.desktop'" "'${config.orgm.gnome.terminalDesktop}'"
     ${lib.optionalString config.orgm.browser.enable ''
       substituteInPlace $out/extension.js --replace-fail "'firefox.desktop'" "'brave-origin.desktop'"
     ''}
@@ -25,6 +27,11 @@ in {
     type = lib.types.bool;
     default = false;
     description = "Keep any existing GNOME UI Improvements selection when enabling the shortcuts.";
+  };
+  options.orgm.gnome.terminalDesktop = lib.mkOption {
+    type = lib.types.str;
+    default = "org.gnome.Console.desktop";
+    description = "Desktop entry focused or launched by the GNOME terminal shortcut.";
   };
   config.home-manager.users.${userName} = lib.mkIf config.services.desktopManager.gnome.enable {
     dconf.settings."org/gnome/desktop/wm/keybindings".close = [ "<Super>q" ];
