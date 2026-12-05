@@ -84,6 +84,10 @@
     boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
     boot.loader.grub.efiInstallAsRemovable = false;
 
+    # Docker restores existing containers before the Compose units run.
+    # Wait for /home so their bind mounts use the data disk.
+    systemd.services.docker.unitConfig.RequiresMountsFor = [ "/home" ];
+
     # Docker (not Podman): the stacks being moved are Compose projects.
     virtualisation.docker = {
       enable = true;
