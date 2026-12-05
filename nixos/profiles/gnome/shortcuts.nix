@@ -23,6 +23,14 @@ in
     orgm.gnome.keepLegacyUiExtension = config.networking.hostName != "x13";
     orgm.gnome.terminalDesktop = "kitty.desktop";
 
+    nixpkgs.overlays = [
+      (_: prev: {
+        nautilus-open-any-terminal = prev.nautilus-open-any-terminal.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ./nautilus-console-here.patch ];
+        });
+      })
+    ];
+
     home-manager.users.${userName} = {
       xdg.dataFile."applications/kitty.desktop".source = kittyDesktop;
       dconf.settings = {
