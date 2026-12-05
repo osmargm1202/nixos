@@ -28,6 +28,8 @@ in
       };
       # Keep the portal scoped to the selected desktop.
       xdg.portal.config = {
+        gnome.default = [ "gnome" "gtk" ];
+        gnome."org.freedesktop.impl.portal.Secret" = "gnome-keyring";
         sway.default = [ "gtk" ];
         sway."org.freedesktop.impl.portal.ScreenCast" = "wlr";
         sway."org.freedesktop.impl.portal.Screenshot" = "wlr";

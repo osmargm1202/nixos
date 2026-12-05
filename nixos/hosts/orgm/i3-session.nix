@@ -196,6 +196,10 @@ let
       exec ${config.services.sunshine.package}/bin/sunshine capture=x11 "''${outputArgs[@]}" \
         global_prep_cmd=${lib.escapeShellArg sunshinePrep} ${sunshineSettingArgs} "$@"
     fi
+    # GNOME's screen-sharing prompt can block Sunshine before it opens its ports.
+    case ":''${XDG_CURRENT_DESKTOP,,}:" in
+      *:gnome:*) exec /run/wrappers/bin/sunshine capture=kms ${sunshineSettingArgs} "$@" ;;
+    esac
     exec /run/wrappers/bin/sunshine ${sunshineSettingArgs} "$@"
   '';
   # Sorts after a hand-made override.conf so its ExecStart wins.
