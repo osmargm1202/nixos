@@ -16,7 +16,7 @@ let
     hyprland = hyprlandPackage;
     inherit (hyprlandPkgs.hyprlandPlugins) mkHyprlandPlugin;
   };
-  dockPackage = import ./nwg-dock.nix { inherit pkgs; };
+  dockPackage = import ./nwg-dock.nix { inherit pkgs inputs; };
   waybarPackage = import ./waybar.nix { inherit pkgs; };
   multiDesktop = config.orgm.multiDesktop.enable or false;
 in

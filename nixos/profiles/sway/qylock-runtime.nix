@@ -1,5 +1,5 @@
 { lib, stdenvNoCC, callPackage, python3, ffmpeg, makeWrapper, quickshell,
-  qt6, kdePackages, pam, fprintd, systemd, defaultTheme ? "winter", fingerprintEnabled ? false, manageSddm ? true }:
+  qt6, lockQt6 ? qt6, kdePackages, pam, fprintd, systemd, defaultTheme ? "winter", fingerprintEnabled ? false, manageSddm ? true }:
 let
   # Destroy removed native lock windows before Qt migrates them to the primary
   # screen. Otherwise mixed-size hotplug fatally breaks ext-session-lock-v1.
@@ -15,17 +15,17 @@ let
     ];
   });
   source = (callPackage ../../sddm/sddm-qylock.nix { theme = "forest"; }).src;
-  qmlPath = lib.makeSearchPath "lib/qt-6/qml" [ qt6.qtdeclarative qt6.qt5compat qt6.qtmultimedia qt6.qtsvg ];
-  pluginPath = lib.makeSearchPath "lib/qt-6/plugins" [ qt6.qtbase qt6.qtwayland qt6.qt5compat qt6.qtmultimedia qt6.qtsvg qt6.qtimageformats ];
+  qmlPath = qt: lib.makeSearchPath "lib/qt-6/qml" [ qt.qtdeclarative qt.qt5compat qt.qtmultimedia qt.qtsvg ];
+  pluginPath = qt: lib.makeSearchPath "lib/qt-6/plugins" [ qt.qtbase qt.qtwayland qt.qt5compat qt.qtmultimedia qt.qtsvg qt.qtimageformats ];
   greeterEnvironment = {
     # Different pinned themes share the mutable current/ URL and Nix store
     # timestamps. A cached QML document can survive a theme switch at that URL.
     QML_DISABLE_DISK_CACHE = "1";
     QML_XHR_ALLOW_FILE_READ = "1";
     # SDDM itself adds its compiled-in component/resource import paths.
-    QML_IMPORT_PATH = qmlPath;
-    QML2_IMPORT_PATH = qmlPath;
-    QT_PLUGIN_PATH = pluginPath;
+    QML_IMPORT_PATH = qmlPath qt6;
+    QML2_IMPORT_PATH = qmlPath qt6;
+    QT_PLUGIN_PATH = pluginPath qt6;
     QT_MEDIA_BACKEND = "ffmpeg";
   };
 in
@@ -72,9 +72,9 @@ stdenvNoCC.mkDerivation {
     chmod 755 "$out/bin/orgm-qylock-apply"
     patchShebangs "$out/bin/orgm-qylock-apply"
     makeWrapper ${lockQuickshell}/bin/qs "$out/bin/orgm-qylock-qs" \
-      --prefix QML2_IMPORT_PATH : "$base/imports:${qmlPath}" \
-      --prefix QML_IMPORT_PATH : "$base/imports:${qmlPath}" \
-      --prefix QT_PLUGIN_PATH : '${pluginPath}' \
+      --prefix QML2_IMPORT_PATH : "$base/imports:${qmlPath lockQt6}" \
+      --prefix QML_IMPORT_PATH : "$base/imports:${qmlPath lockQt6}" \
+      --prefix QT_PLUGIN_PATH : '${pluginPath lockQt6}' \
       --prefix PATH : '${lib.makeBinPath [ systemd ]}' \
       --set QML_XHR_ALLOW_FILE_READ 1 --set QT_MEDIA_BACKEND ffmpeg
     OUT="$out" ${python3}/bin/python3 - <<'PY'
