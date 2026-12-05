@@ -26,7 +26,6 @@
     ];
   };
   boot.initrd.kernelModules = [ "i915" ];
-  boot.initrd.verbose = false;
   boot.consoleLogLevel = 0;
   fileSystems."/".options = [ "noatime" ];
   hardware.graphics.extraPackages = [ pkgs.intel-vaapi-driver ];

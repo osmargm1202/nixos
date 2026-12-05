@@ -2,7 +2,9 @@
   description = "Modular NixOS flake for orgm";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    # Keep the existing Hyprland plugin ABI while the desktop config uses Hyprlang.
+    nixpkgs-2605.url = "github:NixOS/nixpkgs/26f4107e47e3ad0ffd0db220469ba83b6f6d96e8";
     # Native Origin package, isolated from the system package/kernel pin.
     nixpkgs-browser.url = "github:NixOS/nixpkgs/ac588ef1c914865dad517b337ea0eb9694a4021c";
     # Track current Tailscale releases without moving the system off stable.
@@ -16,7 +18,7 @@
     # driver build. Only linuxPackages_zen is pulled from this input.
     nixpkgs-zen70.url = "github:NixOS/nixpkgs/25f538306313eae3927264466c70d7001dcea1df";
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Keep Ryoku's compositor, plugins and Quickshell on its own locked package set.

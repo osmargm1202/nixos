@@ -68,7 +68,6 @@ in
     enable = true;
     theme = "bgrt";
   };
-  boot.initrd.systemd.enable = true;
   boot.kernelParams = [
     "quiet"
     "splash"
@@ -110,7 +109,6 @@ in
     enable = true;
     enableBashIntegration = true;
   };
-  environment.etc."atuin/config.toml".text = "";
   programs.mtr.enable = true;
 
   programs.git.enable = hasProgram "git";

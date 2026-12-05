@@ -1,18 +1,20 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   userName ? "osmarg",
   ...
 }:
 let
-  # Use NixOS's released package set and its binary cache, without source overrides.
-  hyprlandPackage = pkgs.hyprland;
-  hyprlandPortalPackage = pkgs.xdg-desktop-portal-hyprland;
+  # Hyprland 0.57 requires a Lua config and a different plugin ABI.
+  hyprlandPkgs = inputs.nixpkgs-2605.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+  hyprlandPackage = hyprlandPkgs.hyprland;
+  hyprlandPortalPackage = hyprlandPkgs.xdg-desktop-portal-hyprland;
   hyprKdeconnectFix = pkgs.callPackage ./hypr-kdeconnect-fix.nix { };
-  scrollOverviewPackage = pkgs.callPackage ./hyprland-scroll-overview.nix {
+  scrollOverviewPackage = hyprlandPkgs.callPackage ./hyprland-scroll-overview.nix {
     hyprland = hyprlandPackage;
-    inherit (pkgs.hyprlandPlugins) mkHyprlandPlugin;
+    inherit (hyprlandPkgs.hyprlandPlugins) mkHyprlandPlugin;
   };
   dockPackage = import ./nwg-dock.nix { inherit pkgs; };
   waybarPackage = import ./waybar.nix { inherit pkgs; };
