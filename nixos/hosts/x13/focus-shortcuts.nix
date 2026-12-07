@@ -34,7 +34,7 @@ in {
     description = "Desktop entry focused or launched by the GNOME terminal shortcut.";
   };
   config.home-manager.users.${userName} = lib.mkIf config.services.desktopManager.gnome.enable {
-    dconf.settings."org/gnome/desktop/wm/keybindings".close = [ "<Super>q" ];
+    dconf.settings."org/gnome/desktop/wm/keybindings".close = lib.mkDefault [ "<Super>q" ];
     dconf.settings."org/gnome/desktop/wm/preferences".mouse-button-modifier =
       lib.mkIf (config.orgm.multiDesktop.enable or false) "<Super>";
     dconf.settings."org/gnome/shell/extensions/x13-focus-shortcuts".focus-games-on-attention =

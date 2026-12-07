@@ -40,11 +40,17 @@ in
     home-manager.users.${userName} = {
       xdg.dataFile."applications/kitty.desktop".source = kittyDesktop;
       dconf.settings = {
-        "org/gnome/desktop/wm/keybindings".switch-input-source = [
-          "<Control><Super>space"
-          "<Super>space"
-          "XF86Keyboard"
-        ];
+        "org/gnome/desktop/wm/keybindings" = {
+          close = [ "<Super>q" "<Alt>F4" ];
+          toggle-maximized = [ "<Super>f" "<Alt>F10" ];
+          toggle-fullscreen = [ "<Shift><Super>f" ];
+          panel-run-dialog = [ "<Super>d" "<Alt>F2" ];
+          switch-input-source = [
+            "<Control><Super>space"
+            "<Super>space"
+            "XF86Keyboard"
+          ];
+        };
         "org/gnome/desktop/lockdown".disable-lock-screen = false;
         "org/gnome/desktop/screensaver".lock-enabled = true;
         "org/gnome/settings-daemon/plugins/media-keys".screensaver = [ "<Super>l" ];

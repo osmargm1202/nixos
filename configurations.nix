@@ -39,10 +39,11 @@ in
       profile = ./nixos/hosts/x13/gnome.nix;
       userName = "osmarg";
       hardware = ./nixos/hosts/x13/hardware-configuration.nix;
-      extraModules = [ ./nixos/hosts/x13/default.nix ];
+      extraModules = [ ./nixos/hosts/x13/default.nix ./nixos/profiles/server-ssh-aliases.nix ];
     };
     envy = historical.configurations.envy // {
       extraModules = historical.configurations.envy.extraModules ++ [
+        ./nixos/profiles/server-ssh-aliases.nix
         ./nixos/profiles/multi-desktop.nix
         ./nixos/profiles/gnome.nix
         ./nixos/profiles/hyprland/hyprland.nix
@@ -69,6 +70,7 @@ in
     osmar = historical.configurations.orgm-hyprland // {
       hostName = "osmar";
       extraModules = historical.configurations.orgm-hyprland.extraModules ++ [
+        ./nixos/profiles/server-ssh-aliases.nix
         ./nixos/profiles/multi-desktop.nix
         ./nixos/profiles/gnome.nix
         ./nixos/profiles/gnome/shortcuts.nix

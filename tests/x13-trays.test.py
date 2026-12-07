@@ -30,7 +30,7 @@ c = json.loads(r.stdout)
 assert all('Hidden=true' in text for text in c['masks']), c['masks']
 assert 'syncthingtray' not in c['packages']
 assert c['syncthing'] and c['tailscale'], 'trays are not background services'
-assert c['close'] == "@as ['<Super>q']"
+assert c['close'] == "@as ['<Super>q','<Alt>F4']"
 assert c['focusGames'] is True
 assert '<Super>' in c['pointerModifier']
 assert 'gnome-ui-tune@itstime.tech' not in c['extensions']
@@ -76,6 +76,9 @@ in { inherit name; value = {
   vpn = c.services.tailscale.enable;
   shortcuts = if builtins.elem name [ "orgm" "envy" ] then {
     close = hm.dconf.settings."org/gnome/desktop/wm/keybindings".close;
+    maximize = hm.dconf.settings."org/gnome/desktop/wm/keybindings".toggle-maximized;
+    fullscreen = hm.dconf.settings."org/gnome/desktop/wm/keybindings".toggle-fullscreen;
+    runDialog = hm.dconf.settings."org/gnome/desktop/wm/keybindings".panel-run-dialog;
     input = hm.dconf.settings."org/gnome/desktop/wm/keybindings".switch-input-source;
     tray = hm.dconf.settings."org/gnome/shell/keybindings".toggle-message-tray;
     lock = hm.dconf.settings."org/gnome/settings-daemon/plugins/media-keys".screensaver;
@@ -93,7 +96,11 @@ for name, host in json.loads(r.stdout).items():
     assert not host['trayPackage'] and host['sync'] and host['vpn'], (name, host)
     assert all(not text or 'Hidden=true' in text for text in host['masks']), (name, host)
     if shortcuts := host['shortcuts']:
-        for key, binding in {'close': 'q', 'tray': 'm', 'lock': 'l', 'clipboard': 'v'}.items():
+        assert shortcuts['close'] == "@as ['<Super>q','<Alt>F4']"
+        assert shortcuts['maximize'] == "@as ['<Super>f','<Alt>F10']"
+        assert shortcuts['fullscreen'] == "@as ['<Shift><Super>f']"
+        assert shortcuts['runDialog'] == "@as ['<Super>d','<Alt>F2']"
+        for key, binding in {'tray': 'm', 'lock': 'l', 'clipboard': 'v'}.items():
             assert shortcuts[key] == f"@as ['<Super>{binding}']", (name, shortcuts)
         assert '<Super>space' in shortcuts['input'] and '<Super>a' in shortcuts['ai']
         assert 'clipboard-indicator@tudmotu.com' in shortcuts['focus'][0]
