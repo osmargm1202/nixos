@@ -6,6 +6,7 @@ from pathlib import Path
 import pty
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -26,11 +27,12 @@ class LauncherTest(unittest.TestCase):
             mock = Path(directory) / 'mock'
             mock.mkdir()
             binary = mock / 'tmux'
-            binary.write_text('#!/usr/bin/python3\nimport json,sys\n'
+            binary.write_text(f'#!{sys.executable}\nimport json,sys\n'
                               'print(json.dumps([sys.argv[1:],sys.stdin.read()]))\n')
             binary.chmod(0o755)
             env = dict(os.environ, HOME=str(home), LC_ALL='C',
-                       PATH=f'{launcher.parent}:{launcher.parent}:{mock}:/usr/bin:/bin')
+                       PATH=os.pathsep.join([str(launcher.parent), str(launcher.parent),
+                                             str(mock), os.defpath, os.environ['PATH']]))
             for arguments in [['attach', '-t', 'sesión con espacios'],
                               ['-u', 'attach', '-t', 'sesión con espacios']]:
                 result = subprocess.run([str(launcher), *arguments], env=env,
@@ -49,7 +51,8 @@ class LauncherTest(unittest.TestCase):
             shutil.copy2(ROOT / 'server/dotfiles/.local/bin/tmux', launcher)
             launcher.chmod(0o755)
             env = dict(os.environ, HOME=str(home), LC_ALL='C', TERM='xterm-256color',
-                       PATH=f'{launcher.parent}:/usr/bin:/bin')
+                       SHELL=shutil.which('bash'),
+                       PATH=os.pathsep.join([str(launcher.parent), os.defpath, os.environ['PATH']]))
             env.pop('TMUX', None)
             label = 'utf8-test-' + uuid.uuid4().hex
             text = 'áéíóú ñ ¿ ¡'
