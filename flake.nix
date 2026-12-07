@@ -58,9 +58,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # ORGM Admin backend as a NixOS module (private repo). Pinned by flake.lock to the
-    # production line (feat/panel-web-servidor + flake); uses the git credential helper.
+    # production revision on main; uses the git credential helper.
     orgm-admin = {
-      url = "git+https://github.com/osmargm1202/orgm-admin-backend?ref=feat/nix-flake-prod";
+      url = "git+https://github.com/osmargm1202/orgm-admin-backend?ref=main";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     app-login = {
