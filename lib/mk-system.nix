@@ -79,6 +79,13 @@ let
       };
       modules = [
         { nixpkgs.hostPlatform = system; }
+        ({ config, ... }: {
+          # Retain the boot metadata defaults for kernels pinned before 26.11.
+          hardware.deviceTree.enable = lib.mkIf (!config.boot.kernelPackages.kernel ? buildDTBs)
+            (lib.mkDefault false);
+          system.boot.loader.kernelFile = lib.mkIf (!config.boot.kernelPackages.kernel ? target)
+            "bzImage";
+        })
         ../nixos/users/default.nix
         ../nixos/functions/binary-cache.nix
         ../nixos/fonts.nix

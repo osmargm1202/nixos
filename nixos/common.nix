@@ -244,7 +244,6 @@ in
     enable = true;
     theme = "bgrt";
   };
-  boot.initrd.systemd.enable = true;
   boot.kernelParams = [
     "quiet"
     "splash"
@@ -301,7 +300,6 @@ in
     enable = true;
     enableBashIntegration = true;
   };
-  environment.etc."atuin/config.toml".text = "";
   programs.git.enable = hasProgram "git";
 
   # networking.wireless.enable = true;  # Enables wireless support via wpa_supplicant.

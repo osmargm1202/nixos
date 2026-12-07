@@ -1,14 +1,18 @@
 # Compose stacks that keep running as containers (no usable native module).
 # Compose files live in server/stacks/; data, env files and secrets live on the host.
-{ config, lib, pkgs, ... }:
+{ config, inputs, lib, pkgs, ... }:
 let
   held = config.orgm.server.bootstrap;
-  # Same MinIO as the Lenovo admin stack (nixpkgs 26.05, flagged insecure: accepted in
-  # nixos/hosts/orgm-server/services.nix with loopback bind and a read-only public front).
+  # Keep the existing object server and data format while migrating NixOS.
+  # The stack's loopback bind and read-only public proxy still apply.
+  minioPkgs = import inputs.nixpkgs-2605 {
+    system = pkgs.stdenv.hostPlatform.system;
+    inherit (config.nixpkgs) config;
+  };
   minioImage = pkgs.dockerTools.buildLayeredImage {
     name = "dagendang-minio";
     tag = "nix";
-    contents = [ pkgs.minio pkgs.minio-client pkgs.cacert pkgs.bashInteractive pkgs.coreutils ];
+    contents = [ minioPkgs.minio pkgs.curl pkgs.cacert pkgs.bashInteractive pkgs.coreutils ];
     config = {
       Entrypoint = [ "/bin/minio" ];
       Cmd = [ "server" "/data" "--console-address" ":9001" ];

@@ -75,9 +75,7 @@ in
 
   # The Rofi launcher inherits this from the graphical systemd user session,
   # so rootless Podman can lock guest RAM without a terminal-side prlimit.
-  systemd.user.extraConfig = ''
-    DefaultLimitMEMLOCK=infinity
-  '';
+  systemd.user.settings.Manager.DefaultLimitMEMLOCK = "infinity";
 
   boot.blacklistedKernelModules = [
     "nouveau"

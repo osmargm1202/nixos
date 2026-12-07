@@ -40,7 +40,7 @@ schema = ET.parse(extension / 'schemas/org.gnome.shell.extensions.x13-focus-shor
 assert {key.attrib['name']: key.findtext('default') for key in schema.findall('.//key')} == {
     'console': "['<Super>Return']", 'firefox': "['<Super>w']", 'files': "['<Super>e']",
     'focus-games-on-attention': 'false'}
-assert json.loads((extension / 'metadata.json').read_text())['shell-version'] == ['50']
+assert json.loads((extension / 'metadata.json').read_text())['shell-version'] == ['50', '51']
 assert c['login']['Install']['WantedBy'] == ['gnome-session.target']
 assert c['login']['Unit']['PartOf'] == ['graphical-session.target']
 assert c['login']['Service']['Type'] == 'oneshot'

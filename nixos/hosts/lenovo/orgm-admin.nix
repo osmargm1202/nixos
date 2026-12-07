@@ -2,19 +2,102 @@
 # Vaultwarden, published through their own Cloudflare Tunnel `lenovo` (remote ingress:
 # vw.or-gm.com, admin-api.or-gm.com, admin-s3.or-gm.com). The private admin panel
 # (adm.or-gm.com) is only reachable from Tailscale.
-{ config, inputs, lib, userName, ... }:
+{ config, inputs, lib, pkgs, userName, ... }:
 let
   secrets = ../../../secrets/shared;
   tailnet = [ "100.64.0.0/10" "fd7a:115c:a1e0::/48" "127.0.0.1" "::1" ];
   acl = lib.concatMapStrings (c: "allow ${c};\n") tailnet + "deny all;";
   adminPort = 8015;
   minioPort = 9000;
+  admin = config.services.orgm-admin;
+  minioEndpoint = "http://127.0.0.1:${toString minioPort}";
+  minioCredentials = config.sops.secrets."orgm-admin-minio-root".path;
+  minioPkgs = import inputs.nixpkgs-2605 {
+    system = pkgs.stdenv.hostPlatform.system;
+    inherit (config.nixpkgs) config;
+  };
+  minioDir = "${admin.dataDir}/minio";
+  # Reuse the 26.05 unit's permissions, credential reload and service hardening.
+  legacyMinio = import (inputs.nixpkgs-2605 + "/nixos/modules/services/web-servers/minio.nix") {
+    inherit lib pkgs;
+    config = config // {
+      services.minio = {
+        enable = true;
+        package = minioPkgs.minio;
+        listenAddress = "127.0.0.1:${toString minioPort}";
+        consoleAddress = "127.0.0.1:9001";
+        dataDir = [ "${minioDir}/data" ];
+        configDir = "${minioDir}/config";
+        certificatesDir = "${minioDir}/certs";
+        rootCredentialsFile = minioCredentials;
+        accessKey = "";
+        secretKey = "";
+        region = "us-east-1";
+        browser = true;
+      };
+    };
+  };
+  minioInit = pkgs.writeText "orgm-admin-minio-init.py" ''
+    import json
+    import os
+    import sys
+    import time
+
+    import boto3
+    from botocore.config import Config
+    from botocore.exceptions import ClientError, EndpointConnectionError
+
+    endpoint, private_bucket, public_bucket = sys.argv[1:]
+    s3 = boto3.client(
+        "s3",
+        endpoint_url=endpoint,
+        region_name="us-east-1",
+        config=Config(connect_timeout=2, read_timeout=5, retries={"total_max_attempts": 1}),
+        aws_access_key_id=os.environ["MINIO_ROOT_USER"],
+        aws_secret_access_key=os.environ["MINIO_ROOT_PASSWORD"],
+    )
+    for attempt in range(90):
+        try:
+            buckets = {bucket["Name"] for bucket in s3.list_buckets()["Buckets"]}
+            break
+        except EndpointConnectionError:
+            if attempt == 89:
+                raise
+            time.sleep(2)
+
+    for bucket in {private_bucket, public_bucket} - buckets:
+        try:
+            s3.create_bucket(Bucket=bucket)
+        except ClientError as error:
+            if error.response["Error"]["Code"] != "BucketAlreadyOwnedByYou":
+                raise
+
+    try:
+        s3.get_bucket_policy(Bucket=public_bucket)
+    except ClientError as error:
+        if error.response["Error"]["Code"] != "NoSuchBucketPolicy":
+            raise
+        s3.put_bucket_policy(
+            Bucket=public_bucket,
+            Policy=json.dumps({
+                "Version": "2012-10-17",
+                "Statement": [{
+                    "Effect": "Allow",
+                    "Principal": "*",
+                    "Action": "s3:GetObject",
+                    "Resource": f"arn:aws:s3:::{public_bucket}/*",
+                }],
+            }),
+        )
+  '';
+  minioInitPython = pkgs.python3.withPackages (python: [ python.boto3 ]);
 in
 {
   imports = [
     inputs.sops-nix.nixosModules.sops
     inputs.orgm-admin.nixosModules.default
     ../../apps/cloudflared-token.nix
+    { config = legacyMinio.config; }
   ];
 
   # MinIO 2025-10-15 is flagged insecure in nixpkgs 26.05 (abandoned upstream). Accepted
@@ -22,7 +105,11 @@ in
   # bucket leaves the host (admin-s3 vhost below), panel limited to Tailscale.
   nixpkgs.config.permittedInsecurePackages = [ "minio-2025-10-15T17-29-55Z" ];
 
-  sops.age.keyFile = lib.mkDefault "/home/${userName}/.config/sops/age/keys.txt";
+  # System sops decrypts during activation, which with the systemd initrd runs BEFORE
+  # /home (separate partition) is mounted: with the key under /home no secret was
+  # installed after a reboot and orgm-admin / MinIO / Postgres init failed (502 on
+  # adm.or-gm.com, 2026-12-07). The same age identity is kept on the root disk.
+  sops.age.keyFile = "/var/lib/sops-nix/key.txt";
   sops.secrets = {
     "orgm-admin-postgres-password" = { sopsFile = "${secrets}/orgm-admin.yaml"; key = "postgres-password"; };
     "orgm-admin-jwt-secret" = { sopsFile = "${secrets}/orgm-admin.yaml"; key = "jwt-secret"; };
@@ -41,10 +128,50 @@ in
     auth.jwtSecretFile = config.sops.secrets."orgm-admin-jwt-secret".path;
     environment.APP_ENV = "production";
     postgres.passwordFile = config.sops.secrets."orgm-admin-postgres-password".path;
-    minio.rootCredentialsFile = config.sops.secrets."orgm-admin-minio-root".path;
-    # Data comes from the old server (see docs/orgm-server-cutover.md); no seeding.
+    # The existing MinIO unit supplies local S3 independently of the backend.
+    s3.endpointUrl = minioEndpoint;
+    minio.enable = false;
+    minio.rootCredentialsFile = minioCredentials;
+    # Data comes from the old server (see docs/orgm-server-cutover.md).
     postgres.restore = { dump = "/var/lib/orgm-admin-import/postgres.sql"; format = "pg_dumpall"; };
     minio.seedAssets = null;
+  };
+
+  systemd.tmpfiles.rules = [ "d ${minioDir} 0755 root root - -" ];
+  systemd.services = {
+    orgm-admin = {
+      requires = [ "orgm-admin-minio-init.service" ];
+      after = [ "orgm-admin-minio-init.service" ];
+    };
+    orgm-admin-minio-init = {
+      description = "ORGM admin: initialize local S3 buckets";
+      requires = [ "minio.service" ];
+      after = [ "minio.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        TimeoutStartSec = "6min";
+        RemainAfterExit = true;
+        DynamicUser = true;
+        EnvironmentFile = minioCredentials;
+        ExecStart = lib.escapeShellArgs [
+          "${minioInitPython}/bin/python3"
+          minioInit
+          minioEndpoint
+          admin.s3.bucket
+          admin.s3.publicBucket
+        ];
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectHome = true;
+        ProtectSystem = "strict";
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectControlGroups = true;
+        RestrictAddressFamilies = [ "AF_INET" "AF_INET6" "AF_UNIX" ];
+        CapabilityBoundingSet = "";
+      };
+    };
   };
 
   orgm.vaultwarden.port = 8222;

@@ -33,7 +33,7 @@ services:
     # Both ports were published on every interface; assets are served via the tunnel.
     ports: [ "127.0.0.1:9000:9000", "127.0.0.1:9001:9001" ]
     healthcheck:
-      test: [ CMD, mc, ready, local ]
+      test: [ CMD, curl, --fail, --silent, "http://127.0.0.1:9000/minio/health/cluster" ]
       interval: 10s
       timeout: 5s
       retries: 5

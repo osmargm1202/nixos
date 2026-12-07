@@ -289,7 +289,6 @@ in
     boot.loader.systemd-boot.enable = true;
     boot.loader.efi.canTouchEfiVariables = true;
     boot.loader.timeout = 3;
-    boot.initrd.systemd.enable = true;
     hardware.graphics.enable = true;
     networking.networkmanager.enable = true;
     services.resolved.enable = true;

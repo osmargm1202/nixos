@@ -35,5 +35,5 @@ in {
     overrideStrategy = "asDropin";
     serviceConfig.LimitMEMLOCK = "infinity";
   };
-  systemd.user.extraConfig = lib.mkIf vfio "DefaultLimitMEMLOCK=infinity";
+  systemd.user.settings.Manager.DefaultLimitMEMLOCK = lib.mkIf vfio "infinity";
 }

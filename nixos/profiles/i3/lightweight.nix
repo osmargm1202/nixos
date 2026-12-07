@@ -38,7 +38,10 @@
   };
   boot.tmp.useTmpfs = false;
   services.fstrim.enable = true;
-  services.journald.extraConfig = "SystemMaxUse=128M\nRuntimeMaxUse=32M";
+  services.journald.settings.Journal = {
+    SystemMaxUse = "128M";
+    RuntimeMaxUse = "32M";
+  };
   programs.nh.clean.extraArgs = lib.mkForce "--keep 3 --keep-since 7d";
   boot.loader.grub.configurationLimit = 3;
   services.logind.settings.Login = {
