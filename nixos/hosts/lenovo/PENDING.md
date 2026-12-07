@@ -37,6 +37,16 @@ copias sueltas (ver incidente 2026-12-07).
   perfil de red. Puertos publicados solo en 127.0.0.1 (8006 web, 3389 RDP, 5901 SPICE):
   Docker salta el firewall de NixOS. RDP/agente se usan por el Tailscale propio de
   Windows (`lenovo-windows`, 100.82.81.79). Consola web: `ssh -L 8006:127.0.0.1:8006 lenovo`.
+- **Redes Docker en 10.251.0.0/16** (`bip`, `default-address-pools`, subred del compose
+  10.251.10.0/24; Windows recibe 10.251.10.2 por passt). Nunca 172.16/12: la LAN SCADA
+  172.18.0.0/24 (VILSERVER1) llega por rutas de Tailscale (tabla 52) y tapaba el puente
+  172.18.0.0/16 que Docker crea por defecto: el contenedor quedó sin red y Windows sin
+  Tailscale (2026-12-07).
+- Si el cliente `compose up` se pierde (reinicio de docker con `live-restore`), la unidad
+  se reengancha al contenedor en marcha; Windows no se reinicia (probado 2026-12-07).
+- Respaldo: el contenedor rootless antiguo `lenovo-windows` (Podman, parado) y el tar
+  `/var/tmp/lenovo-windows-dockur-5.16.tar` siguen ahí; **no** arrancar el de Podman
+  con el de Docker activo (mismo disco).
 - `/shared` = `/home/osmarg` vía samba de dockur con `force user = root`: lo que Windows
   escriba ahí queda con dueño root.
 - Un rebuild no reinicia ni para Windows (`restartIfChanged = false`, `live-restore`).
@@ -61,7 +71,10 @@ Causa en cadena (gen. 241 del 05-12 y 242 del 07-12, ambas con nixpkgs 26.11):
 
 La VM llevaba encendida desde 2026-10-11, así que el supervisor nuevo nunca se había
 probado al arrancar. Arreglo de emergencia: `chmod 600 .env` y arranque manual bajo
-`systemd-run --user -p LimitMEMLOCK=infinity`. Arreglo definitivo: `windows-docker.nix`.
+`systemd-run --user -p LimitMEMLOCK=infinity`. Arreglo definitivo: `windows-docker.nix`, en producción desde 13:53 (gen. con
+`lenovo-windows.service`). En la puesta en marcha aparecieron: `USB=yes` no vale en dockur
+5.16 (se copió el entorno exacto del contenedor viejo: `USB=no`, ratón en ARGUMENTS) y el
+choque de la red Docker con 172.18.0.0/24 (ver arriba).
 Los fallos 2 y 3 siguen en `windows_runtime.py` (afectan a Envy si usa Podman 6).
 
 ### 2026-12-05/07 — migración a NixOS 26.11 hecha fuera de Git
