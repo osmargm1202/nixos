@@ -1,5 +1,10 @@
 # windows-vm: un controlador para Windows, con política por host
 
+> **Lenovo server usa Docker desde 2026-12-07.** `lenovo-server` no instala este
+> controlador: su VM es la unidad de sistema `lenovo-windows.service`
+> (`nixos/hosts/lenovo/windows-docker.nix`, sección «Lenovo server: Docker» al final).
+> Lo de abajo aplica a Envy y a las configuraciones de escritorio de Lenovo.
+
 ## Interfaz pública
 
 En Envy y Lenovo se instala el mismo conjunto de comandos:
@@ -141,3 +146,22 @@ la unidad específica. No publicar `.env`, `inspect` completo ni logs con secret
 La evaluación Nix y los motores simulados validan las rutas de control, pero no
 sustituyen la prueba física de cada GPU, su reset, el host de Looking Glass en
 Windows o la captura/entrada/audio.
+
+## Lenovo server: Docker
+
+`lenovo-server` fija `orgm.lenovo.windowsRuntime = "docker"`. Eso desactiva
+`windows-autostart.nix` (supervisor rootless) y activa `windows-docker.nix`:
+
+- Docker rootful con `live-restore`; el alias `docker` de Podman se desactiva.
+- `lenovo-windows.service` ejecuta `docker compose up` adjunto (logs en el journal) con el
+  compose generado en `/etc/orgm/windows-vm-compose.yml`. El grupo IOMMU de la T500 se lee
+  de sysfs en cada arranque (`$VFIO_GROUP`), memlock ilimitado por `ulimits`.
+- Preflight: disco `data.img` presente y libre, T500 en `vfio-pci`, imagen local cargada.
+  Sin disco nunca arranca (dockur instalaría Windows de cero).
+- Imagen local `localhost/lenovo-windows-dockur:5.16`, sin pull ni build en el arranque.
+- Puertos solo en loopback; RDP y agente por el Tailscale propio de Windows.
+- Ningún rebuild reinicia la VM; `sudo systemctl restart lenovo-windows` aplica cambios.
+
+Por qué: tras el apagón del 2026-12-07 el supervisor rootless no arrancó la VM (permisos
+del `.env`, plantilla `{{json .Id}}` rota en Podman 6.2.1, dispositivos del contenedor
+antiguo no visibles y memlock de la sesión). Detalle en `nixos/hosts/lenovo/PENDING.md`.

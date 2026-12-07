@@ -21,6 +21,13 @@ in
   options.orgm.lenovo = {
     windowsVfio.enable = lib.mkEnableOption "exclusive T500 VFIO passthrough for Windows";
     nvidiaDisabled.enable = lib.mkEnableOption "Intel-only boot profile with NVIDIA disabled";
+    # podman: rootless supervisor shared with Envy (windows-autostart.nix, desktop configs).
+    # docker: rootful system unit for lenovo-server (windows-docker.nix).
+    windowsRuntime = lib.mkOption {
+      type = lib.types.enum [ "podman" "docker" ];
+      default = "podman";
+      description = "Container engine that owns the Lenovo Windows VM.";
+    };
   };
 
   config = {

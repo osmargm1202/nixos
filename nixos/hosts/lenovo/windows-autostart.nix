@@ -60,7 +60,7 @@ let
     serviceName = "lenovo-windows-autostart";
     buildContext = spiceContext;
   };
-in {
+in lib.mkIf (config.orgm.lenovo.windowsRuntime == "podman") {
   system.build = {
     lenovoWindowsRenderCompose = renderCompose;
     windowsVmController = controller;

@@ -2,7 +2,7 @@
 
 `lenovo-server` es una configuración independiente de consola, sin Ryoku ni
 sus especializaciones de escritorio. Conserva el servidor SSH, Tailscale,
-Syncthing, [Nextcloud](../../apps/nextcloud-server.md), Podman y Windows con
+Syncthing, [Nextcloud](../../apps/nextcloud-server.md), Docker y Windows con
 VFIO. El usuario y las rutas de datos existentes siguen siendo los mismos.
 La configuración `lenovo` conserva el escritorio y sus modos anteriores.
 Al instalar `lenovo-server` con `boot`, su entrada se convierte en la
@@ -20,6 +20,11 @@ El orden del menú es `server`, `windows-vfio`, normal, `gaming` y `battery`.
 Solo `server` y `windows-vfio` reservan la NVIDIA T500 mediante VFIO y usan
 Intel para el host. Normal y gaming conservan PRIME; battery conserva NVIDIA
 deshabilitada y el gobernador de ahorro. `lenovo-terminal` conserva su GPU.
+
+**Desde 2026-12-07 `lenovo-server` ejecuta Windows con Docker rootful**
+(`windows-docker.nix`, unidad `lenovo-windows.service`); estado, operación e
+historial en [PENDING.md](PENDING.md). Lo que sigue sobre `windows-vm` y
+`lenovo-windows-autostart` aplica solo a las configuraciones de escritorio.
 
 El controlador público es **`windows-vm`**, compartido con Envy pero con política
 Lenovo propia. [Interfaz, provisión y migración](../../../docs/windows-vm.md).

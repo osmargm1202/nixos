@@ -1,0 +1,113 @@
+# Lenovo (`lenovo-server`): estado y continuidad
+
+Leer antes de tocar Lenovo. Es memoria escrita por sesiones, no una inspección
+fresca: verificar el estado real (`systemctl --failed`, `docker ps`, Git) antes de
+actuar. Sin credenciales aquí.
+
+Despliegue: `sudo nixos-rebuild switch --flake path:/home/osmarg/Hobby/nixos#lenovo-server`
+(o `nh os switch -H lenovo-server`). **Siempre desde este repo en Git**, nunca desde
+copias sueltas (ver incidente 2026-12-07).
+
+## Qué hay en Lenovo (servicios en producción)
+
+| Servicio | Dónde se define | Notas |
+|---|---|---|
+| Windows 11 + T500 VFIO (zenon / agente RPA SCADA) | `windows-docker.nix` | Docker rootful, unidad `lenovo-windows.service`. Ver abajo. |
+| ORGM admin backend (`adm.or-gm.com`, solo Tailscale) | `orgm-admin.nix` + input `orgm-admin` (repo `orgm-admin-backend`, rama `feat/nix-flake-prod`) | FastAPI en 127.0.0.1:8015, Postgres local, MinIO 127.0.0.1:9000. |
+| Vaultwarden (`vw.or-gm.com`) | `../../apps/vaultwarden.nix` | puerto 8222, datos en `/var/lib/vaultwarden`. |
+| Cloudflare Tunnel `lenovo` | `orgm.cloudflared` en `orgm-admin.nix` | `cloudflared-tunnel.service`; rutas vw, admin-api, admin-s3 (8083, solo GET/HEAD del bucket público). |
+| ORGM Automation (`automation.or-gm.com`) | `../../apps/orgm-automation.nix` + input `orgm-automation` | Solo el **proxy** nginx (+ app-login) es Nix; los contenedores se lanzan a mano. |
+| Agent hub (`code.or-gm.com`) | `../../apps/orgm-agents.nix` | `services.orgm-agents`, DNS gestionado desde aquí. |
+| Nextcloud, Syncthing, Tailscale, SSH | `server.nix` | |
+
+## Windows VM (desde 2026-12-07: Docker)
+
+- Unidad de sistema `lenovo-windows.service` → `docker compose` con el compose
+  generado (`/etc/orgm/windows-vm-compose.yml`), proyecto y contenedor `lenovo-windows`.
+- Imagen **local** `localhost/lenovo-windows-dockur:5.16` (dockur 5.16 + SPICE). La unidad
+  nunca la descarga ni la construye. Si falta (p. ej. tras borrar `/var/lib/docker`):
+  `podman save localhost/local/dockurr-windows-spice:latest | sudo docker load` y
+  `sudo docker tag localhost/local/dockurr-windows-spice:latest localhost/lenovo-windows-dockur:5.16`.
+  Si ya no existe en Podman: `docker build` con `../../containers/windows/Containerfile.spice`
+  sobre `dockurr/windows:5.16`. **No** subir de versión de dockur sin probar: cambia QEMU/firmware.
+- Disco: `~/Apps/windows/windows/data.img` (raw 64G, MAC en `windows.mac`). El preflight
+  se niega a arrancar si el disco falta (dockur instalaría Windows de cero), si otro
+  proceso lo tiene abierto, si la T500 no está en `vfio-pci` o si falta la imagen.
+- Red en modo usuario (`NETWORK=passt`), igual que con Podman: Windows conserva NIC y
+  perfil de red. Puertos publicados solo en 127.0.0.1 (8006 web, 3389 RDP, 5901 SPICE):
+  Docker salta el firewall de NixOS. RDP/agente se usan por el Tailscale propio de
+  Windows (`lenovo-windows`, 100.82.81.79). Consola web: `ssh -L 8006:127.0.0.1:8006 lenovo`.
+- `/shared` = `/home/osmarg` vía samba de dockur con `force user = root`: lo que Windows
+  escriba ahí queda con dueño root.
+- Un rebuild no reinicia ni para Windows (`restartIfChanged = false`, `live-restore`).
+  Aplicar cambios del compose: `sudo systemctl restart lenovo-windows` en un momento elegido
+  (apagado limpio ≤130 s).
+- Operación: `systemctl status lenovo-windows`, `journalctl -u lenovo-windows -f`,
+  `docker ps`, `sudo systemctl stop|start lenovo-windows`.
+- El supervisor rootless (`windows-autostart.nix`, `windows-vm`, `lenovo-windows-autostart`)
+  queda solo para las configuraciones de escritorio (`orgm.lenovo.windowsRuntime = "podman"`,
+  valor por defecto) y para Envy. `lenovo-server` fija `"docker"`.
+
+## Historial
+
+### 2026-12-07 — apagón: Windows no arrancó; migración a Docker
+
+Causa en cadena (gen. 241 del 05-12 y 242 del 07-12, ambas con nixpkgs 26.11):
+1. El supervisor nuevo exigía `~/Apps/windows/.env` en 0600 (estaba 0644) → bucle cada 15 s.
+2. `podman inspect --format '{{json .Id}}'` falla en Podman 6.2.1 (`.ID` sí funciona) → exit 125.
+3. El contenedor viejo (creado por podman-compose en 2026-10) muestra `HostConfig.Devices=[]`,
+   por lo que `check_stopped_devices` lo habría rechazado igualmente.
+4. Arrancado a mano, QEMU falló en `vfio_container_dma_map … -12`: memlock 8 MiB de la sesión SSH.
+
+La VM llevaba encendida desde 2026-10-11, así que el supervisor nuevo nunca se había
+probado al arrancar. Arreglo de emergencia: `chmod 600 .env` y arranque manual bajo
+`systemd-run --user -p LimitMEMLOCK=infinity`. Arreglo definitivo: `windows-docker.nix`.
+Los fallos 2 y 3 siguen en `windows_runtime.py` (afectan a Envy si usa Podman 6).
+
+### 2026-12-05/07 — migración a NixOS 26.11 hecha fuera de Git
+
+Las generaciones 241 y 242 se construyeron desde copias sin Git (`~/nixos-26.11.5DG1QmST`,
+`~/nixos-26.11-fix`), no desde este repo; `~/Hobby/nixos` quedó 45 commits atrás con
+cambios ajenos sin commitear. Lo que llevaban esas copias quedó integrado en la rama
+`lenovo-26.11-docker-vm` (worktree `~/Hobby/nixos-lenovo`):
+
+- nixpkgs/home-manager `26.05 → 26.11`; input `nixpkgs-2605` fijado para Hyprland
+  (ABI de plugins) y MinIO (abandonado/eliminado en 26.11).
+- `lib/mk-system.nix`: `deviceTree`/`kernelFile` por defecto para kernels fijados antes de 26.11.
+- Quitado `boot.initrd.systemd.enable` explícito (por defecto en 26.11), el `/etc/atuin/config.toml`
+  vacío, `boot.initrd.verbose` de thinkpad11e; `systemd.user.extraConfig` y `journald.extraConfig`
+  pasan a `settings.*`; extensión GNOME acepta shell 51.
+- `orgm-admin.nix` (2026-12-07, tras 502 en adm.or-gm.com): la clave age de sops pasa a
+  `/var/lib/sops-nix/key.txt` (con initrd systemd la activación ocurre antes de montar `/home`);
+  MinIO se toma del módulo de 26.05 y `orgm-admin-minio-init` crea los buckets.
+- Se **conservó** `RequiresMountsFor=/home` de Docker en orgm-server (commit 0cc8c71), que la
+  copia había perdido.
+
+### 2026-12-02/04 — admin y Vaultwarden pasan a Lenovo (commits f9c8944, f03932e)
+
+orgm-server (HP EliteDesk) se instaló con nixos-anywhere; el backend ORGM admin, MinIO,
+Postgres y Vaultwarden se movieron a Lenovo con su propio túnel Cloudflare.
+Restauración inicial desde `/var/lib/orgm-admin-import/postgres.sql` (pg_dumpall).
+
+### 2026-10-30 — ORGM Automation en Lenovo (commit 1d5f175)
+
+Desarrollo y datos movidos de la PC `orgm` a `~/Code/orgm-automation` (continuidad en su
+`.local/CONTINUAR-EN-LENOVO.md`). `services.orgm-automation.enable = false`: Nix solo da el
+virtual host (Tailscale/loopback, app-login) hacia 127.0.0.1:3080. Los cinco contenedores
+(controller, claro, edeeste, tss, backup) se lanzaban a mano con
+`podman-compose -f compose.yaml -f compose.i3.yaml -f compose.podman.yaml --profile backups up -d`.
+
+## Pendiente
+
+- **ORGM Automation caída desde el apagón del 2026-12-07** (no tiene arranque automático).
+  Con Docker como motor, el alias `docker` ya no es Podman: decidir si (a) se sigue con
+  `podman-compose` a mano, o (b) se pasa a Docker (`podman save` de las imágenes →
+  `docker load`, quitar `compose.podman.yaml`/`userns_mode: keep-id` y revisar dueños de
+  `data/`), y después activar `services.orgm-automation.enable`. Respetar las reglas de su
+  AGENTS.md (no dos ejecutores, no repetir pagos).
+- `admin-api.or-gm.com` no resolvía en DNS el 2026-12-07 (vw.or-gm.com sí).
+- Corregir `.Id`→`.ID` y la comprobación de dispositivos en `../../containers/windows/windows_runtime.py`
+  si Envy sigue con Podman.
+- `~/Apps/windows/docker-compose.yml` y `windows.sh` (antiguos, fuera del repo) contienen la
+  contraseña de Windows en claro.
+- Retirar Podman de Lenovo cuando ya no hagan falta las imágenes antiguas.

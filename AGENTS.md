@@ -12,6 +12,12 @@ runtime state and Git status before resuming; preserve unrelated and unfinished 
 Do not interpret a selected package or a passing evaluation as proof of installation
 or working hardware. Do not put passwords, private keys or decrypted secrets in notes.
 
+For Lenovo (`lenovo-server`) work, read `nixos/hosts/lenovo/PENDING.md` first:
+services in production (Windows VM for the SCADA agent, ORGM admin, Vaultwarden,
+Cloudflare tunnel, ORGM Automation proxy), the Docker-based Windows unit and the
+2026-12-07 incident. Deploy Lenovo only from this Git repository, never from loose
+copies of it; a rebuild must not restart the Windows VM.
+
 # Prefer prebuilt, compatible packages
 
 The user prioritizes reliable binary substitution and short rebuilds on all hosts.

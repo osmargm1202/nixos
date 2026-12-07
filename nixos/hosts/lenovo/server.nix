@@ -17,6 +17,7 @@ let
 in {
   imports = [
     ./windows-vfio.nix
+    ./windows-docker.nix
     ../../tmux
     ../../apps/sops.nix
     ../../apps/nextcloud-server.nix
