@@ -15,8 +15,8 @@ copias sueltas (ver incidente 2026-12-07).
 | Windows 11 + T500 VFIO (zenon / agente RPA SCADA) | `windows-docker.nix` | Docker rootful, unidad `lenovo-windows.service`. Ver abajo. |
 | ORGM admin backend (`adm.or-gm.com`, solo Tailscale) | `orgm-admin.nix` + input `orgm-admin` (repo `orgm-admin-backend`, rama `feat/nix-flake-prod`) | FastAPI en 127.0.0.1:8015, Postgres local, MinIO 127.0.0.1:9000. |
 | Vaultwarden (`vw.or-gm.com`) | `../../apps/vaultwarden.nix` | puerto 8222, datos en `/var/lib/vaultwarden`. |
-| Cloudflare Tunnel `lenovo` | `orgm.cloudflared` en `orgm-admin.nix` | `cloudflared-tunnel.service`; rutas vw, admin-api, admin-s3 (8083, solo GET/HEAD del bucket público). |
-| ORGM Automation (`automation.or-gm.com`) | `../../apps/orgm-automation.nix` + input `orgm-automation` | Solo el **proxy** nginx (+ app-login) es Nix; los contenedores se lanzan a mano. |
+| Cloudflare Tunnel `lenovo` | `orgm.cloudflared` en `orgm-admin.nix` | `cloudflared-tunnel.service`; rutas vw y admin-s3 (8083, solo GET/HEAD del bucket público); admin-api existe en el túnel pero no se publica (modo privado). |
+| ORGM Automation (`automation.or-gm.com`) | `../../apps/orgm-automation.nix` + input `orgm-automation` | Solo el **proxy** nginx (+ app-login) es Nix; los contenedores (podman-compose rootless) se lanzan a mano tras cada arranque. |
 | Agent hub (`code.or-gm.com`) | `../../apps/orgm-agents.nix` | `services.orgm-agents`, DNS gestionado desde aquí. |
 | Nextcloud, Syncthing, Tailscale, SSH | `server.nix` | |
 
@@ -112,13 +112,22 @@ virtual host (Tailscale/loopback, app-login) hacia 127.0.0.1:3080. Los cinco con
 
 ## Pendiente
 
-- **ORGM Automation caída desde el apagón del 2026-12-07** (no tiene arranque automático).
-  Con Docker como motor, el alias `docker` ya no es Podman: decidir si (a) se sigue con
-  `podman-compose` a mano, o (b) se pasa a Docker (`podman save` de las imágenes →
-  `docker load`, quitar `compose.podman.yaml`/`userns_mode: keep-id` y revisar dueños de
-  `data/`), y después activar `services.orgm-automation.enable`. Respetar las reglas de su
-  AGENTS.md (no dos ejecutores, no repetir pagos).
-- `admin-api.or-gm.com` no resolvía en DNS el 2026-12-07 (vw.or-gm.com sí).
+- **ORGM Automation** se volvió a levantar el 2026-12-07 16:17 con `podman-compose` (rootless,
+  igual que antes; la base tenía escrituras hasta el apagón, 06-12 21:32). **Sigue sin arranque
+  automático**: tras cada reinicio de Lenovo hay que lanzarla a mano desde `~/Code/orgm-automation`
+  (comando en el historial 2026-10-30). Pendiente decidir si (a) unidad systemd para
+  `podman-compose`, o (b) pasar a Docker (`podman save` → `docker load`, quitar
+  `compose.podman.yaml`/`userns_mode: keep-id`, revisar dueños de `data/`) y activar
+  `services.orgm-automation.enable`. Respetar su AGENTS.md (no dos ejecutores, no repetir pagos).
+- Backups de ORGM Automation fallaban desde 2026-11-12 (`rsync` código 23): un archivo de
+  métricas de Chromium (`data/workers/tss/profile/BrowserMetrics/*.pma`) con dueño del subuid
+  100000. Borrado con `podman unshare rm`; backup manual local+remoto OK el 2026-12-07. Si
+  reaparece, excluir `BrowserMetrics/` en `src/backup.ts` del proyecto.
+- `admin-api.or-gm.com` **no** se publica a propósito: orgm-admin corre en modo privado
+  (`auth_enabled = false`) y responde 400 «Host no permitido» a todo host que no sea
+  `adm.or-gm.com` (lo exige `tests/test_acceso_privado.py`). La ruta del túnel `lenovo` en
+  Cloudflare sigue existiendo sin DNS; se puede quitar del panel. `admin-s3.or-gm.com`
+  (solo GET/HEAD del bucket público) recibió su CNAME al túnel el 2026-12-07.
 - Corregir `.Id`→`.ID` y la comprobación de dispositivos en `../../containers/windows/windows_runtime.py`
   si Envy sigue con Podman.
 - `~/Apps/windows/docker-compose.yml` y `windows.sh` (antiguos, fuera del repo) contienen la
