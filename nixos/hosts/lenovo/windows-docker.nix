@@ -112,6 +112,11 @@ let
         echo "missing Windows disk $disk; refusing to start (no automatic install)" >&2
         exit 1
       fi
+      # Our own guest survived a docker restart (live-restore) or a lost compose
+      # client: let `compose up` re-attach to it instead of failing on the busy disk.
+      if [[ "$(${docker} inspect -f '{{.State.Running}}' lenovo-windows 2>/dev/null)" == true ]]; then
+        exit 0
+      fi
       if fuser -s "$disk" 2>/dev/null; then
         echo "$disk is open by another process (rootless Podman guest still running?)" >&2
         exit 1
