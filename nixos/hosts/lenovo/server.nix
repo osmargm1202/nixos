@@ -33,11 +33,12 @@ in {
   ];
   system.nixos.label = "lenovo-server";
 
-  # ORGM agent hub (code.or-gm.com). Only the active hub manages the DNS record;
-  # when legion-server takes over, move these two lines there.
+  # This server's own agent hub: administration, billing and quotes (~/Code/amux/PLAN.md §7).
   services.orgm-agents = {
     enable = true;
     dns.manage = true;
+    domain = "orgm.or-gm.com";
+    settings.CODEMAN_NEW_SESSION_AGENTS = "codex";
   };
   # Vaultwarden pasa de orgm a Lenovo; los datos se copian a /var/lib/vaultwarden.
   orgm.vaultwarden.enable = true;

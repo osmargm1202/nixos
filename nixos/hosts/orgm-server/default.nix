@@ -14,6 +14,7 @@
     ../../tmux
     ../../apps/sops.nix
     ../../apps/cloudflared-token.nix
+    ../../apps/orgm-agents.nix
   ];
 
   options.orgm.server.bootstrap = lib.mkOption {
@@ -68,6 +69,15 @@
     # First boot after a nixos-anywhere install (or a restore): set to true so nothing that
     # keeps state on /home starts until images are loaded and data is verified.
     orgm.server.bootstrap = false;
+
+    # This server's own agent hub: the website and the backups (~/Code/amux/PLAN.md §7).
+    # Reachable only over Tailscale, though 443 is also open here for public sites.
+    services.orgm-agents = {
+      enable = true;
+      dns.manage = true;
+      domain = "orgm-server.or-gm.com";
+      settings.CODEMAN_NEW_SESSION_AGENTS = "codex";
+    };
 
     system.nixos.label = "orgm-server";
     systemd.defaultUnit = "multi-user.target";

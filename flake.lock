@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1793781697,
-        "narHash": "sha256-opicN1BNL5UmaCAk426/aZUjF3n7Y14wpINGCv8JDAM=",
+        "lastModified": 1795065608,
+        "narHash": "sha256-cdcVhCKKlJiv2/awroR4ceaYW+02NirHnqKPwLQVFiQ=",
         "ref": "refs/heads/main",
-        "rev": "53a1903191cb6538b5dbadbf860e28291de78b2f",
-        "revCount": 19,
+        "rev": "b96e686e0c736fe74fca70c75ec213f29e8eed56",
+        "revCount": 22,
         "type": "git",
         "url": "https://github.com/osmargm1202/app-login"
       },
@@ -454,7 +454,7 @@
       },
       "locked": {
         "lastModified": 1796250562,
-        "narHash": "sha256-/X7dSBbTtquFUMqG3EPxLzmZAFsbweUKIWvNoiyRCB4=",
+        "narHash": "sha256-2pbcGwq1YLBWyrZXif1HPttDASuhSQztSQIh6r6dNhY=",
         "ref": "feat/nix-flake-prod",
         "rev": "60cb2db755eb68036875f1d12b47d948b18f74eb",
         "revCount": 252,
@@ -475,11 +475,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795038966,
-        "narHash": "sha256-Dff399R2st6NYNMccLHvogF6Z/2oHZtF2bvnm2pe2uQ=",
+        "lastModified": 1796665439,
+        "narHash": "sha256-WTacrg0koKNs8KqrwVp+tpixat2aRq4K4gHs6unR0bI=",
         "ref": "refs/heads/main",
-        "rev": "b1dee8decbee9e725de88ba62675d0fd55b872f4",
-        "revCount": 26,
+        "rev": "5314e82fa1f234fbc165e4b38557715c414aee5e",
+        "revCount": 35,
         "type": "git",
         "url": "https://github.com/osmargm1202/orgm-amux"
       },

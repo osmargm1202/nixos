@@ -28,7 +28,8 @@
     { id = "slc-vill-docs"; name = "SLC Vill Docs"; url = "https://vill-docs.slci.stream"; icon = "applications-internet"; }
     { id = "orgm-adm"; name = "ORGM Administration"; url = "https://adm.or-gm.com"; icon = ./webapp-icons/orgm-adm.svg; }
     { id = "orgm-automation"; name = "ORGM Automation"; url = "https://automation.or-gm.com"; icon = ./webapp-icons/orgm-automation.svg; }
-    { id = "orgm-code"; name = "ORGM Code"; url = "https://code.or-gm.com"; icon = ./webapp-icons/orgm-code.svg; }
+    { id = "orgm-code"; name = "ORGM Code"; url = "https://orgm.or-gm.com"; icon = ./webapp-icons/orgm-code.svg; }
+    { id = "orgm-server-code"; name = "ORGM Server Code"; url = "https://orgm-server.or-gm.com"; icon = ./webapp-icons/orgm-code.svg; }
     { id = "github"; name = "Github"; url = "https://github.com/osmargm1202"; icon = "github-webapp"; }
     { id = "google-cloud"; name = "Google Cloud Console"; url = "https://console.cloud.google.com"; icon = "google-cloud-console"; }
     { id = "neon"; name = "Neon"; url = "https://console.neon.tech/"; icon = "neon-db"; }
