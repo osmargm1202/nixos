@@ -8,6 +8,16 @@ available; these repository files are the continuity record.
 
 ## Start here
 
+### 2026-12-07: GNOME shortcuts prepared for the next X13 deployment
+
+The shared GNOME profile on X13, Osmar and Envy defines Win+Q to close the
+active window, Win+F to toggle maximization, Win+Shift+F to toggle fullscreen
+and Win+D to open GNOME's command dialog. NixOS also defines the SSH aliases
+`lenovo-server`, `orgm-server` and `slci-server` for the three hosts.
+X13 was powered off. Wait for the user's power-on notice before applying
+and verifying the shortcuts in the physical GNOME session.
+
+
 ### 2026-11-14: optional lightweight i3 prepared, NOT deployed
 
 User requests i3 as an additional fast session on X13 and Envy and explicitly
