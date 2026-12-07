@@ -39,8 +39,11 @@ in {
     enable = true;
     dns.manage = true;
     domain = "orgm.or-gm.com";
+    description = "ORGM: administración, facturación y cotizaciones";
     settings.CODEMAN_NEW_SESSION_AGENTS = "codex";
   };
+  # The emailed-code login stays for automation.or-gm.com only (not for Codeman).
+  services.app-login.enable = true;
   # Vaultwarden pasa de orgm a Lenovo; los datos se copian a /var/lib/vaultwarden.
   orgm.vaultwarden.enable = true;
   systemd.defaultUnit = "multi-user.target";

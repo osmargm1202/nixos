@@ -6,12 +6,17 @@
   ...
 }:
 # ORGM agent hub (Codeman) — shared parameters. Every server is its own hub, with its
-# own domain, login page, cases, conversations and routines (~/Code/amux/PLAN.md §7):
-#   services.orgm-agents = { enable = true; dns.manage = true; domain = "orgm.or-gm.com"; };
-# The login page is login.<domain>; trusted machines skip it (app-login.nix).
+# own domain, cases, conversations and routines, and only its own sessions
+# (~/Code/amux/PLAN.md §7):
+#   services.orgm-agents = { enable = true; dns.manage = true; domain = "orgm.or-gm.com";
+#     description = "Para qué es este servidor"; };
+# No login in front of Codeman: the hub answers only over Tailscale (tailnetOnly), so who
+# gets in is decided by who reaches the tailnet or ssh. A host that turns on app-login for
+# its other apps (lenovo: automation) gets its login page at login.<domain>.
 let
   cfg = config.services.orgm-agents;
-  # Each hub has its own login page: a DNS name points at one Tailscale IP only.
+  login = config.services.app-login;
+  # A DNS name points at one Tailscale IP only, so each host has its own login page.
   loginHost = "login.${cfg.domain}";
 in
 {
@@ -24,19 +29,13 @@ in
   services.orgm-agents = {
     user = lib.mkDefault userName;
     settings.CODEMAN_USERNAME = lib.mkDefault userName;
-    # The domain asks for an emailed code (app-login); Codeman itself has no password, so
-    # this machine and ssh tunnels to 127.0.0.1:3000 get in without logging in.
+    # Tailnet only, no password and no login.
     passwordless = true;
-    # The Admin button in Codeman manages who may enter (emails). It asks
-    # its own user and password: the same ones as the app-login panel (PANEL_PASSWORD).
-    environmentFiles = lib.optional (
-      config.sops.secrets ? PANEL_PASSWORD
-    ) config.sops.templates."orgm-agents-admin.env".path;
     # New sessions: one agent per server (each host sets its own); its CLI is kept
     # current on the server (through bun or npm, whichever installed it).
     settings.CODEMAN_NEW_SESSION_AGENTS = lib.mkDefault "claude";
     settings.CODEMAN_CLI_AUTO_UPDATE = "1";
-    extraDomains = [ loginHost ];
+    extraDomains = lib.optional login.enable loginHost;
     acme = {
       email = lib.mkDefault "osmargm1202@gmail.com";
       environmentFile = config.sops.templates."orgm-agents-acme.env".path;
@@ -46,16 +45,8 @@ in
     backup.ageRecipient = lib.mkDefault "age1hmnr736sfpqqs02j8zgaydm9r8c8cw9f5eek644rwvlygkgknaxqe64kx7";
   };
 
-  services.app-login = lib.mkIf cfg.enable {
-    enable = true;
-    inherit loginHost;
-    apps.${cfg.domain} = {
-      name = "ORGM Code · ${cfg.serverAccess.localServer}";
-      # Whoever gets past the login uses the whole hub (no per-email server limits).
-      sessionTtlHours = 168;
-    };
-  };
-  services.nginx.virtualHosts = lib.mkIf cfg.enable {
+  services.app-login.loginHost = lib.mkIf cfg.enable (lib.mkDefault loginHost);
+  services.nginx.virtualHosts = lib.mkIf (cfg.enable && login.enable) {
     ${loginHost} = {
       useACMEHost = cfg.domain;
       extraConfig = lib.optionalString cfg.tailnetOnly cfg.tailnetAllow;
@@ -69,13 +60,5 @@ in
     templates."orgm-agents-acme.env".content = ''
       CLOUDFLARE_DNS_API_TOKEN=${config.sops.placeholder.CLOUDFLARE_DNS_API_TOKEN}
     '';
-    # Read by the user unit codeman.service, so owned by the user.
-    templates."orgm-agents-admin.env" = lib.mkIf (config.sops.secrets ? PANEL_PASSWORD) {
-      owner = userName;
-      content = ''
-        CODEMAN_ADMIN_USER=${config.services.app-login.panel.user}
-        CODEMAN_ADMIN_PASSWORD=${config.sops.placeholder.PANEL_PASSWORD}
-      '';
-    };
   };
 }

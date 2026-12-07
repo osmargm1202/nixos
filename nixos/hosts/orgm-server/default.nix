@@ -76,6 +76,7 @@
       enable = true;
       dns.manage = true;
       domain = "orgm-server.or-gm.com";
+      description = "La página web y los backups";
       settings.CODEMAN_NEW_SESSION_AGENTS = "codex";
     };
 
