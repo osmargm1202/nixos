@@ -18,13 +18,15 @@ let
   };
 in {
   orgm = describe flake.nixosConfigurations.orgm;
-  swayUnchanged = !(flake.nixosConfigurations.envy.config.systemd.user.services ? orgm-hyprland-waybar);
+  x13 = describe flake.nixosConfigurations.x13;
+  i3Unchanged = !(flake.nixosConfigurations.thinkpad11e.config.systemd.user.services ? orgm-hyprland-waybar);
 }
 '''.replace('__ROOT__', str(ROOT))
 result = subprocess.run(['nix', 'eval', '--impure', '--json', '--expr', expression],
                         check=True, capture_output=True, text=True, timeout=120)
 config = json.loads(result.stdout)
-assert config['orgm']['installed'], 'patched Waybar missing from system packages'
-assert config['orgm']['bar'] == config['orgm']['expected'], 'bar bypasses patched Waybar'
-assert config['swayUnchanged'], 'Hyprland service leaked into Sway'
-print('PASS: Hyprland installs and runs the same Lua-compatible Waybar; Sway unchanged')
+for host in ('orgm', 'x13'):
+    assert config[host]['installed'], f'{host}: compatible Waybar missing from system packages'
+    assert config[host]['bar'] == config[host]['expected'], f'{host}: bar bypasses compatible Waybar'
+assert config['i3Unchanged'], 'Hyprland service leaked into i3'
+print('PASS: Hyprland installs and runs the same Lua-compatible Waybar on Osmar and X13')

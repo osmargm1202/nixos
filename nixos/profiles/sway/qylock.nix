@@ -1,4 +1,4 @@
-{ config, lib, pkgs, ... }:
+{ config, inputs, lib, pkgs, ... }:
 let
   aliases = {
     clockwork = "clockwork/orbital";
@@ -7,7 +7,11 @@ let
     ninja-gaiden = "ninja_gaiden";
   };
   selected = config.orgm.sddm.qylockTheme;
+  # The native lock-window hotplug patch targets Quickshell 0.3.0.
+  lockPkgs = inputs.nixpkgs-2605.legacyPackages.${pkgs.stdenv.hostPlatform.system};
   runtime = pkgs.callPackage ./qylock-runtime.nix {
+    quickshell = lockPkgs.quickshell;
+    lockQt6 = lockPkgs.qt6;
     defaultTheme = aliases.${selected} or selected;
     fprintd = config.services.fprintd.package;
     fingerprintEnabled = config.orgm.sway.fingerprint.enable;
