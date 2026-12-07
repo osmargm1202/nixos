@@ -52,8 +52,9 @@ let
         # Same user-mode network the guest had under Podman (passt). Windows keeps
         # its NIC/MAC (stored in /storage/windows.mac) and its network profile.
         NETWORK = "passt";
-        USB = "yes";
-        MOUSE = "virtio-mouse-pci";
+        # Exactly what the guest ran with since 2026-10 (dockur 5.16): USB takes a
+        # device model there, so "yes" breaks QEMU; mouse/keyboard go in ARGUMENTS.
+        USB = "no";
         ARGUMENTS = lib.concatStringsSep " " [
           "-machine q35,kernel_irqchip=split"
           "-device intel-iommu,intremap=on,caching-mode=on,aw-bits=39"
@@ -64,6 +65,7 @@ let
           "-audiodev spice,id=spice-audio"
           "-device ich9-intel-hda"
           "-device hda-duplex,audiodev=spice-audio"
+          "-device virtio-mouse-pci"
           "-device virtio-keyboard-pci"
         ];
       };
