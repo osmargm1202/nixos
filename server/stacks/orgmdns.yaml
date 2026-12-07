@@ -3,7 +3,7 @@
 name: orgmdns
 services:
   orgmdns:
-    image: orgmdns:correo-9ace318
+    image: orgmdns:resend-3110d17
     pull_policy: never
     container_name: orgmdns
     restart: always
