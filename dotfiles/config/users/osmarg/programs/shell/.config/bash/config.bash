@@ -148,7 +148,7 @@ alias za='zellij attach'
 tmux() { command tmux -u "$@"; }
 
 # tmux shortcuts: ta attaches to an existing session; tn creates a named one.
-alias ta='tmux attach'
+ta() { if command -v codeman-ta >/dev/null 2>&1; then codeman-ta "$@"; else tmux attach "$@"; fi; }  # on a hub: Codeman sessions with your keys
 
 alias tn='tmux new -s'
 
