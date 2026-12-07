@@ -36,6 +36,10 @@ let
   # JSON is valid Compose YAML. `$VFIO_GROUP` is resolved at start from sysfs.
   composeFile = pkgs.writeText "lenovo-windows-compose.yml" (builtins.toJSON {
     name = "lenovo-windows";
+    # passt hands this address to Windows. Never 172.16/12: the SCADA LAN
+    # 172.18.0.0/24 (VILSERVER1) arrives through Tailscale routes, and Docker's
+    # default 172.18.0.0/16 bridge was shadowed by it (2026-12-07: no network).
+    networks.default.ipam.config = [ { subnet = "10.251.10.0/24"; } ];
     services.windows = {
       inherit image;
       pull_policy = "never";
@@ -158,6 +162,9 @@ in
     daemon.settings = {
       # A daemon restart (rebuild) must not stop Windows.
       live-restore = true;
+      # Keep every Docker network away from 172.16.0.0/12 (SCADA LAN via Tailscale).
+      bip = "10.251.0.1/24";
+      default-address-pools = [ { base = "10.251.0.0/16"; size = 24; } ];
       log-driver = "json-file";
       log-opts = {
         max-size = "20m";
