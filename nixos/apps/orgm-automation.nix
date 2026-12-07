@@ -25,7 +25,7 @@
   services.app-login.apps = lib.mkIf config.services.app-login.enable {
     ${config.services.orgm-automation.domain} = {
       name = "ORGM Automation";
-      sessionTtlHours = 720;
+      sessionTtlHours = 168;
     };
   };
 }

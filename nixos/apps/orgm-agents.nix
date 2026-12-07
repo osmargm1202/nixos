@@ -8,7 +8,7 @@
 # ORGM agent hub (Codeman) — shared parameters. Every server is its own hub, with its
 # own domain, login page, cases, conversations and routines (~/Code/amux/PLAN.md §7):
 #   services.orgm-agents = { enable = true; dns.manage = true; domain = "orgm.or-gm.com"; };
-# The login page is login.<domain> and app-login knows only this server.
+# The login page is login.<domain>; trusted machines skip it (app-login.nix).
 let
   cfg = config.services.orgm-agents;
   # Each hub has its own login page: a DNS name points at one Tailscale IP only.
@@ -27,9 +27,7 @@ in
     # The domain asks for an emailed code (app-login); Codeman itself has no password, so
     # this machine and ssh tunnels to 127.0.0.1:3000 get in without logging in.
     passwordless = true;
-    # Who may use which server comes from app-login, managed from Codeman's Admin button.
-    serverAccess.enable = true;
-    # The Admin button in Codeman manages who may enter and on which servers. It asks
+    # The Admin button in Codeman manages who may enter (emails). It asks
     # its own user and password: the same ones as the app-login panel (PANEL_PASSWORD).
     environmentFiles = lib.optional (
       config.sops.secrets ? PANEL_PASSWORD
@@ -53,9 +51,8 @@ in
     inherit loginHost;
     apps.${cfg.domain} = {
       name = "ORGM Code · ${cfg.serverAccess.localServer}";
-      sessionTtlHours = 720;
-      # Sessions run on this machine only; who may use it is assigned per email in the panel.
-      servers = [ cfg.serverAccess.localServer ];
+      # Whoever gets past the login uses the whole hub (no per-email server limits).
+      sessionTtlHours = 168;
     };
   };
   services.nginx.virtualHosts = lib.mkIf cfg.enable {
