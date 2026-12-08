@@ -18,6 +18,7 @@ let
     ];
     postPatch = (old.postPatch or "") + ''
       cp ${./multimedia/moonlight.webp} orgm_home/static/cards/moonlight.webp
+      cp ${./multimedia/androidtv.webp} orgm_home/static/cards/androidtv.webp
       ${pkgs.python3.interpreter} - <<'PY'
       import hashlib
       import json
@@ -26,9 +27,9 @@ let
       static = Path("orgm_home/static")
       manifest = static / "manifest.json"
       data = json.loads(manifest.read_text())
-      card = "cards/moonlight.webp"
       files = data["files"]
-      files[card] = hashlib.sha256((static / card).read_bytes()).hexdigest()[:12]
+      for card in ("cards/moonlight.webp", "cards/androidtv.webp"):
+          files[card] = hashlib.sha256((static / card).read_bytes()).hexdigest()[:12]
       data["version"] = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:12]
       manifest.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
       PY
@@ -89,7 +90,15 @@ let
   wtypeForChrome = inputs.nixpkgs-2605.legacyPackages.${pkgs.stdenv.hostPlatform.system}.wtype.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [ ./multimedia/wtype-chromium.patch ];
   });
-  apps = import ./multimedia/apps.nix { inherit pkgs; } ++ lib.optional config.services.home-assistant.enable {
+  apps = import ./multimedia/apps.nix { inherit pkgs; } ++ lib.optional config.virtualisation.waydroid.enable {
+    id = "androidtv";
+    type = "native";
+    name = "Android TV";
+    workspace = "26";
+    # Wrapper from hosts/jarq/waydroid.nix: starts the session and shows the UI.
+    executable = "/run/current-system/sw/bin/orgm-androidtv";
+    match = "(?i)^waydroid$";
+  } ++ lib.optional config.services.home-assistant.enable {
     id = "home-assistant";
     type = "chrome";
     name = "Home Assistant";
@@ -503,6 +512,7 @@ in
         workspace 23 output eDP-1
         workspace 24 output eDP-1
         workspace 13 output eDP-1
+        workspace 26 output eDP-1
         workspace 99 output HDMI-A-1
         no_focus [app_id="at.yrlf.wl_mirror"]
         for_window [app_id="at.yrlf.wl_mirror"] move container to workspace number 99, fullscreen enable
@@ -511,6 +521,7 @@ in
         for_window [app_id="rocks.shy.VacuumTube"] fullscreen enable
         for_window [app_id="(?i)^spotify$"] fullscreen enable
         for_window [app_id="(?i)retroarch"] fullscreen enable
+        for_window [app_id="(?i)^waydroid$"] move container to workspace number 26, fullscreen enable
         for_window [app_id="(?i)uxplay"] move container to workspace number 14, fullscreen enable
         for_window [app_id="^mpv$"] fullscreen enable
         workspace 1

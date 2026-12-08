@@ -15,7 +15,7 @@ let
   # Broadwell laptop) or a16-tv (LineageOS 23, newer security patches).
   setup = pkgs.writeShellApplication {
     name = "orgm-androidtv-setup";
-    runtimeInputs = with pkgs; [ coreutils gnugrep systemd ];
+    runtimeInputs = with pkgs; [ coreutils gnugrep gnused findutils util-linux systemd ];
     text = ''
     channel="''${1:-a13-tv}"
     case "$channel" in a13-tv | a16-tv) ;; *) echo "usage: sudo orgm-androidtv-setup [a13-tv|a16-tv]" >&2; exit 2 ;; esac
@@ -38,16 +38,15 @@ let
   # Session + full-screen window, for the media user inside Sway.
   launcher = pkgs.writeShellApplication {
     name = "orgm-androidtv";
-    runtimeInputs = with pkgs; [ coreutils gnugrep ];
+    runtimeInputs = with pkgs; [ coreutils gnugrep gnused ];
     text = ''
-    waydroid=${config.virtualisation.waydroid.package}/bin/waydroid
-    $waydroid session start >/dev/null 2>&1 &
-    # The session needs a moment before the UI can attach.
-    for _ in $(seq 1 60); do
-      $waydroid status 2>/dev/null | grep -q "Session:.*RUNNING" && break
-      sleep 1
-    done
-    exec $waydroid show-full-ui
+      waydroid=${config.virtualisation.waydroid.package}/bin/waydroid
+      # The session must stay in this process group: when the unit ends it is stopped.
+      $waydroid session start >/dev/null 2>&1 &
+      session=$!
+      # show-full-ui fails until Android has booted (about 15 s, longer the first time).
+      until $waydroid show-full-ui >/dev/null 2>&1; do sleep 2; done
+      wait "$session"
     '';
   };
 in
