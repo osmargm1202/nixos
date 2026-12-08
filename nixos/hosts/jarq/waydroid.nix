@@ -13,8 +13,10 @@
 let
   # WayDroid-ATV OTA channels: a13-tv (LineageOS 20, steadier on this 2015
   # Broadwell laptop) or a16-tv (LineageOS 23, newer security patches).
-  setup = pkgs.writeShellScriptBin "orgm-androidtv-setup" ''
-    set -euo pipefail
+  setup = pkgs.writeShellApplication {
+    name = "orgm-androidtv-setup";
+    runtimeInputs = with pkgs; [ coreutils gnugrep systemd ];
+    text = ''
     channel="''${1:-a13-tv}"
     case "$channel" in a13-tv | a16-tv) ;; *) echo "usage: sudo orgm-androidtv-setup [a13-tv|a16-tv]" >&2; exit 2 ;; esac
     if [ "$(id -u)" != 0 ]; then echo "run with sudo" >&2; exit 1; fi
@@ -31,10 +33,13 @@ let
     grep -q atv.setup.bt_remote_pairing /var/lib/waydroid/waydroid_base.prop 2>/dev/null \
       || echo atv.setup.bt_remote_pairing=false >> /var/lib/waydroid/waydroid_base.prop
     echo "Android TV ($channel) ready. Start it as the media user with: orgm-androidtv"
-  '';
+    '';
+  };
   # Session + full-screen window, for the media user inside Sway.
-  launcher = pkgs.writeShellScriptBin "orgm-androidtv" ''
-    set -eu
+  launcher = pkgs.writeShellApplication {
+    name = "orgm-androidtv";
+    runtimeInputs = with pkgs; [ coreutils gnugrep ];
+    text = ''
     waydroid=${config.virtualisation.waydroid.package}/bin/waydroid
     $waydroid session start >/dev/null 2>&1 &
     # The session needs a moment before the UI can attach.
@@ -43,7 +48,8 @@ let
       sleep 1
     done
     exec $waydroid show-full-ui
-  '';
+    '';
+  };
 in
 {
   virtualisation.waydroid.enable = true;
