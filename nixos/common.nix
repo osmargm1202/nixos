@@ -121,16 +121,13 @@ let
   desktopUserPackages =
     lib.optionals (hasProgram "nextcloud") [ pkgs.nextcloud-client ]
     ++ lib.optionals (hasProgram "syncthing") [ pkgs.syncthing ]
-    ++ lib.optionals (hasProgram "syncthing" && profileName != "ryoku"
-      && !builtins.elem config.networking.hostName [ "envy" "x13" ]
-      && !(builtins.elem config.networking.hostName [ "orgm" "osmar" ] && profileName == "hyprland")) [ pkgs.syncthingtray ]
     ++ lib.optionals (hasProgram "development" || hasProgram "development-cli") developmentCliPackages
     ++ lib.optionals (hasProgram "development") [ pkgs.vscode ]
     ++ lib.optionals (hasProgram "personal-development" || hasProgram "personal-cli") personalCliPackages
     ++ lib.optionals (hasProgram "personal-development") personalDesktopPackages
     ++ lib.optionals (hasProgram "steam") [ pkgs.steam-run ]
     ++ lib.optionals (hasProgram "containers") [ pkgs.podman-compose ]
-    ++ lib.optionals (config.networking.hostName != "x13"
+    ++ lib.optionals (!config.orgm.personalDesktop.enable
       && !builtins.elem profileName [ "hyprland" "i3" "ryoku" "sway" ]) [ pkgs.thunar ];
 in
 {

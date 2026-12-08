@@ -41,6 +41,16 @@ in
       hardware = ./nixos/hosts/x13/hardware-configuration.nix;
       extraModules = [ ./nixos/hosts/x13/default.nix ./nixos/profiles/server-ssh-aliases.nix ];
     };
+    # MacBookPro14,1 test desktop (osmarg profile), later an unattended server.
+    macbook13 = {
+      role = "desktop";
+      hostName = "macbook13";
+      profileName = "gnome";
+      profile = ./nixos/hosts/macbook13/gnome.nix;
+      userName = "osmarg";
+      hardware = ./nixos/hosts/macbook13/hardware-configuration.nix;
+      extraModules = [ ./nixos/hosts/macbook13/default.nix ];
+    };
     envy = historical.configurations.envy // {
       extraModules = historical.configurations.envy.extraModules ++ [
         ./nixos/profiles/server-ssh-aliases.nix
@@ -75,9 +85,13 @@ in
         ./nixos/profiles/gnome.nix
         ./nixos/profiles/gnome/shortcuts.nix
         ./nixos/profiles/gnome/login-background.nix
+        { orgm.personalDesktop.enable = true; }
       ];
     };
-    orgm-ryoku = historical.configurations.orgm-ryoku // { hostName = "osmar"; };
+    orgm-ryoku = historical.configurations.orgm-ryoku // {
+      hostName = "osmar";
+      extraModules = historical.configurations.orgm-ryoku.extraModules ++ [ { orgm.personalDesktop.enable = true; } ];
+    };
     ero = historical.configurations.ero-i3;
     jarq = jarqMultimedia;
     jarq-multimedia = jarqMultimedia;

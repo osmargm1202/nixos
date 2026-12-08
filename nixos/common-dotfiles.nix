@@ -11,7 +11,8 @@ let
   programs = config.orgm.user.programs or [ ];
   programEnabled = name: builtins.elem name programs;
   ryokuEnabled = profileName == "ryoku" && (config.programs.ryoku.enable or false);
-  retireTrays = hostName == "x13" || (builtins.elem hostName [ "orgm" "osmar" ] && profileName == "hyprland");
+  # Policy for every desktop: background services run without tray icons.
+  retireTrays = true;
   backgroundSyncthing = programEnabled "syncthing" && (
     profileName == "ryoku" || builtins.elem hostName [ "envy" "lenovo" ] || retireTrays
   );
@@ -61,6 +62,9 @@ let
 
 
 in {
+  options.orgm.personalDesktop.enable = lib.mkEnableOption ''
+    the shared personal desktop behaviour (session-specific native-Wayland
+    webapps, GNOME-native file manager). One flag per host, no host-name lists'';
   options.orgm.dotfiles.repository = lib.mkOption {
     type = lib.types.str;
     default = "/home/${userName}/Hobby/nixos";

@@ -4,6 +4,8 @@ let
   isExtension = package: package ? extensionUuid;
 in
 base // {
+  # Shell 50 hosts: the legacy UI Improvements extension is not compatible.
+  orgm.gnome.keepLegacyUiExtension = false;
   imports = base.imports
     ++ [ ../../profiles/gnome/shortcuts.nix ./native-desktop.nix ../../profiles/gnome/login-background.nix ./fingerprint.nix ./bitwarden.nix ];
   # Preserve shared settings; only relocate compatible extension packages.

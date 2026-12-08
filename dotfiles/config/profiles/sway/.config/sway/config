@@ -175,6 +175,12 @@ bindsym $mod+Mod1+Down resize grow height 40 px
 bindsym $mod+Page_Down workspace prev
 bindsym $mod+Ctrl+Page_Down $exec orgm-sway move-workspace prev
 bindsym $mod+Page_Up workspace next
+# Touchpad: same mapping as Hyprland. Vertical 3-finger swipes change workspace,
+# horizontal ones move focus inside it (natural-scroll orientation).
+bindgesture swipe:3:up workspace next
+bindgesture swipe:3:down workspace prev
+bindgesture swipe:3:left focus right
+bindgesture swipe:3:right focus left
 bindsym $mod+Ctrl+Page_Up $exec orgm-sway move-workspace next
 bindsym $mod+u workspace prev
 bindsym $mod+Ctrl+u $exec orgm-sway move-workspace prev

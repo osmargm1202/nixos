@@ -20,6 +20,7 @@ in
   ];
 
   orgm.i3LightSession.enable = true;
+  orgm.personalDesktop.enable = true;
 
   specialisation.server.configuration.orgm.user.programs =
     lib.mkForce (builtins.filter (p: p != "nextcloud") original.orgm.user.programs);

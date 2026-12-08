@@ -20,7 +20,7 @@ in
 
   config = lib.mkIf config.services.desktopManager.gnome.enable {
     orgm.gnome.focusShortcutExtensions = [ pkgs.gnomeExtensions.clipboard-indicator.extensionUuid ];
-    orgm.gnome.keepLegacyUiExtension = config.networking.hostName != "x13";
+    orgm.gnome.keepLegacyUiExtension = lib.mkDefault true;
     orgm.gnome.terminalDesktop = "kitty.desktop";
 
     nixpkgs.overlays = [
