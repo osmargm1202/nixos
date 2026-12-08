@@ -31,9 +31,10 @@ in
     settings.CODEMAN_USERNAME = lib.mkDefault userName;
     # Tailnet only, no password and no login.
     passwordless = true;
-    # New sessions: one agent per server (each host sets its own); its CLI is kept
-    # current on the server (through bun or npm, whichever installed it).
-    settings.CODEMAN_NEW_SESSION_AGENTS = lib.mkDefault "claude";
+    # New sessions: each host's main agent plus claude and pi; the pickers only show the
+    # ones installed on that server. Their CLIs are kept current there (through bun or
+    # npm, whichever installed it).
+    settings.CODEMAN_NEW_SESSION_AGENTS = lib.mkDefault "claude,pi";
     settings.CODEMAN_CLI_AUTO_UPDATE = "1";
     extraDomains = lib.optional login.enable loginHost;
     acme = {

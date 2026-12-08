@@ -40,7 +40,7 @@ in {
     dns.manage = true;
     domain = "orgm.or-gm.com";
     description = "ORGM: administración, facturación y cotizaciones";
-    settings.CODEMAN_NEW_SESSION_AGENTS = "codex";
+    settings.CODEMAN_NEW_SESSION_AGENTS = "codex,claude,pi";
   };
   # The emailed-code login stays for automation.or-gm.com only (not for Codeman).
   services.app-login.enable = true;
