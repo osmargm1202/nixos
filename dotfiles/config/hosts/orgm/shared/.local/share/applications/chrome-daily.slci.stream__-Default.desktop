@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Villarpando · Reports
+Exec=chromium --profile-directory=Default --app=https://daily.slci.stream/
+Icon=chrome-dmihaklmcomcbnegfckbjgaecieeegja-Default
+Terminal=false
+Categories=Office;

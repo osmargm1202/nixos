@@ -1,0 +1,805 @@
+diff --git a/orgm_home/agent.py b/orgm_home/agent.py
+index 5ecd8fe..69d75fb 100644
+--- a/orgm_home/agent.py
++++ b/orgm_home/agent.py
+@@ -735,7 +735,7 @@ class Controller:
+             "session": True,
+             "app": app.id if app else None,
+             "title": str((focused or {}).get("name", ""))[:256],
+-            "volume": round(float(match[1]) * 100) if match else None,
++            "volume": min(100, round(float(match[1]) * 100)) if match else None,
+             "muted": "MUTED" in volume_raw,
+             "brightness": brightness,
+             "touch_always_on": read_touch_always_on(self.state_dir),
+diff --git a/orgm_home/display.py b/orgm_home/display.py
+index c0c94e4..8b5c06f 100644
+--- a/orgm_home/display.py
++++ b/orgm_home/display.py
+@@ -95,46 +95,11 @@ class DisplayManager:
+                 # output focused when the mirror maps or is restarted.
+                 await command("swaymsg", f"focus output {self.source}")
+             self.connected = True
+-            await select_hdmi_audio(reconnect=changed)
+         else:
+             await self.stop_mirror()
+         self.connected = bool(target)
+ 
+ 
+-async def select_hdmi_audio(reconnect=False):
+-    cards = json.loads(await command("pactl", "-f", "json", "list", "cards"))
+-    for card in cards:
+-        candidates = [
+-            name
+-            for name, profile in card.get("profiles", {}).items()
+-            if "output:hdmi-stereo" in name
+-            and profile.get("available") in (True, "yes")
+-        ]
+-        if candidates and card.get("active_profile") not in candidates:
+-            await command(
+-                "pactl",
+-                "set-card-profile",
+-                str(card["index"]),
+-                sorted(candidates, key=lambda name: ("extra" in name, len(name)))[0],
+-            )
+-    graph = json.loads(await command("pw-dump"))
+-    for node in graph:
+-        props = node.get("info", {}).get("props", {})
+-        if (
+-            props.get("media.class") == "Audio/Sink"
+-            and "hdmi" in props.get("node.name", "").lower()
+-        ):
+-            await command("wpctl", "set-default", str(int(node["id"])))
+-            if reconnect:
+-                # A stream opened before the cable may retain the laptop sink.
+-                # Reset mute only on connection, preserving the user's later choice.
+-                await command("wpctl", "set-mute", str(int(node["id"])), "0")
+-                streams = json.loads(await command("pactl", "-f", "json", "list", "sink-inputs"))
+-                for stream in streams:
+-                    await command("pactl", "move-sink-input", str(int(stream["index"])), props["node.name"])
+-            break
+-
+-
+ async def run():
+     manager = DisplayManager()
+     try:
+@@ -142,7 +107,7 @@ async def run():
+             try:
+                 await manager.update()
+             except Exception:
+-                LOG.exception("Display/audio hotplug update failed; retrying")
++                LOG.exception("Display hotplug update failed; retrying")
+             await asyncio.sleep(2)
+     finally:
+         await manager.stop_mirror()
+diff --git a/orgm_home/static/home.css b/orgm_home/static/home.css
+index 5e1bc2f..987d80a 100644
+--- a/orgm_home/static/home.css
++++ b/orgm_home/static/home.css
+@@ -79,10 +79,12 @@ a{color:inherit;text-decoration:none}
+ .transport{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ .transport button{display:flex;flex-direction:column;gap:9px;align-items:center;justify-content:center;padding:14px 2px;background:transparent;border-radius:12px;font-size:.75rem}
+ .transport svg{width:21px;height:21px}
+-.volume{display:flex;align-items:center;justify-content:space-between;margin-top:21px;background:var(--night);border-radius:14px;padding:4px}
+-.volume button{background:transparent;display:flex;align-items:center;justify-content:center;gap:10px;min-width:54px}
+-.volume #mute{flex:1;font-size:.8rem;font-variant-numeric:tabular-nums}
++.volume{display:flex;align-items:center;gap:10px;margin-top:21px;background:var(--night);border-radius:14px;padding:4px 12px 4px 4px}
++.volume #mute{background:transparent;display:grid;place-items:center;flex:none;width:48px;min-height:48px;padding:0}
+ .volume #mute[aria-pressed=true]{color:var(--error)}
++.volume input[type=range]{flex:1;min-width:0;height:44px;margin:0;accent-color:#8ec9ff;cursor:pointer;touch-action:pan-y}
++.volume input[type=range]:disabled{opacity:.5;cursor:default}
++.volume output{flex:none;width:4ch;text-align:right;font-size:.8rem;color:var(--ink);font-variant-numeric:tabular-nums}
+ .volume svg{width:20px}
+ .control-note{font-size:.8rem;color:var(--secondary);text-align:center;margin-top:17px;line-height:1.6}
+ .typing{grid-column:1/-1;max-width:650px;width:100%}
+diff --git a/orgm_home/static/home.js b/orgm_home/static/home.js
+index bb2dc69..b1692e0 100644
+--- a/orgm_home/static/home.js
++++ b/orgm_home/static/home.js
+@@ -43,6 +43,10 @@ let localSession=false;
+ let deviceSignature=null;
+ let revokingDevice=null;
+ let resourceNotice=null;
++const volumeSlider=$('#volume-slider');
++let volumePointer=null;
++let volumePending=null;
++let volumeSending=false;
+ let linkedYoutubePending=document.body.dataset.youtubeAuto==='yes';
+ const linkedYoutube=document.body.dataset.youtubeLink || '';
+ $('#youtube-url').value=linkedYoutube;
+@@ -149,7 +153,10 @@ function render() {
+   const backgroundMusic=state.audio_app==='spotify' && state.app!=='spotify';
+   $('#current-label').textContent=online ? (backgroundMusic ? 'Spotify sigue sonando' : active) : 'La sala no está disponible';
+   $('#current-detail').textContent=online ? (backgroundMusic ? 'La música continúa hasta que otra aplicación reproduzca audio.' : state.app==='home' ? 'Elige una aplicación para empezar.' : state.title || 'Lista para empezar') : (state.warning || 'Comprueba que el equipo esté encendido');
+-  $('#volume-value').textContent=state.volume===null || state.volume===undefined ? '—' : `${state.volume}%`;
++  const hasVolume=Number.isFinite(state.volume);
++  volumeSlider.disabled=!online || !hasVolume;
++  if(volumePointer===null) volumeSlider.value=volumePending ?? state.volume ?? 0;
++  $('#volume-value').value=hasVolume ? `${volumeSlider.value}%` : '—';
+   $('#mute').setAttribute('aria-pressed',String(Boolean(state.muted)));
+   $('#mute').setAttribute('aria-label',state.muted ? 'Activar audio' : 'Silenciar audio');
+   const song=state.spotify || {};
+@@ -190,8 +197,8 @@ function render() {
+     const art=button.querySelector('.app-art');
+     if(art){const id=button.dataset.app;const url=(state.open || []).includes(id) && state.previews?.[id] ? `/api/previews/${encodeURIComponent(id)}?v=${state.previews[id]}` : assetUrl(`cards/${id}.webp`);if(art.getAttribute('src')!==url)art.src=url;}
+   });
+-  $$('[data-key]').forEach(button=>{const key=button.dataset.key; const capability=key==='mute' ? state.volume!==null : key==='search' ? state.capabilities?.search : key==='play' ? state.capabilities?.play : state.capabilities?.keys && !(state.app==='home' && ['backspace','enter'].includes(key));button.disabled=!online || busy || !capability;});
+-  $$('[data-home],[data-volume],[data-switcher],#load-videos').forEach(button=>button.disabled=!online || busy);
++  $$('[data-key]').forEach(button=>{const key=button.dataset.key; const capability=key==='mute' ? hasVolume : key==='search' ? state.capabilities?.search : key==='play' ? state.capabilities?.play : state.capabilities?.keys && !(state.app==='home' && ['backspace','enter'].includes(key));button.disabled=!online || busy || !capability;});
++  $$('[data-home],[data-switcher],#load-videos').forEach(button=>button.disabled=!online || busy);
+   $$('[data-previous-app]').forEach(button=>{button.disabled=!online || busy || !state.previous_app;button.title=state.previous_app ? `Volver a ${labels[state.previous_app] || state.previous_app}` : 'No hay otra aplicación abierta';});
+   $('#open-screen').disabled=!online || busy || !state.capabilities?.pointer;
+   renderKeyboard();
+@@ -341,7 +348,32 @@ $$('[data-key]').forEach(button=>button.addEventListener('click',async()=>{
+ $('#phone-keyboard').addEventListener('click',()=>focusPhoneInput());
+ $$('[data-previous-app]').forEach(button=>button.addEventListener('click',()=>act('remote/previous-app')));
+ $$('[data-home]').forEach(button=>button.addEventListener('click',async()=>{await act('remote/home');category='all';showPanel(defaultPanel);if(kiosk)focusHome(true);else $('.app-grid').scrollLeft=0;}));
+-$$('[data-volume]').forEach(button=>button.addEventListener('click',()=>act('audio/volume',{delta:Number(button.dataset.volume)})));
++volumeSlider.addEventListener('pointerdown',event=>{volumePointer=event.pointerId;});
++for(const event of ['pointerup','pointercancel']) {
++  window.addEventListener(event, e=>{
++    if(e.pointerId===volumePointer) volumePointer=null;
++  });
++}
++volumeSlider.addEventListener('input',()=>{$('#volume-value').value=`${volumeSlider.value}%`;});
++volumeSlider.addEventListener('change',async()=>{
++  volumePending=volumeSlider.valueAsNumber;
++  if(volumeSending) return;
++  volumeSending=true;
++  try {
++    // Keep the newest value when several keyboard actions arrive in flight.
++    while(volumePending!==null) {
++      const value=volumePending;
++      await api('audio/volume',{value});
++      if(volumePending===value) volumePending=null;
++    }
++  } catch(error) {
++    volumePending=null;
++    feedback(error.message,true);
++  } finally {
++    volumeSending=false;
++    await refresh();
++  }
++});
+ $('#close-app').addEventListener('click',()=>act('remote/close',{},'Página cerrada'));
+ $$('[data-wifi]').forEach(button=>button.addEventListener('click',()=>act('wifi/open',{},'Wi-Fi abierto en la pantalla de Jarq')));
+ $$('[data-spotify]').forEach(button=>button.addEventListener('click',()=>act('spotify/'+button.dataset.spotify)));
+@@ -561,7 +593,7 @@ if(kiosk){
+   });
+   document.addEventListener('keydown',event=>{
+     if(!csrf || busy || event.ctrlKey || event.metaKey || event.altKey)return;
+-    if(event.key==='Home'){event.preventDefault();event.stopImmediatePropagation();focusHome(true);return;}
++    if(event.key==='Home' && event.target!==volumeSlider){event.preventDefault();event.stopImmediatePropagation();focusHome(true);return;}
+     if(event.target.matches('input,textarea,select,[contenteditable=true]'))return;
+     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)){
+       event.preventDefault();event.stopImmediatePropagation();moveHomeSelection(event.key);
+diff --git a/orgm_home/static/manifest.json b/orgm_home/static/manifest.json
+index ac8c77f..9319a70 100644
+--- a/orgm_home/static/manifest.json
++++ b/orgm_home/static/manifest.json
+@@ -1,5 +1,5 @@
+ {
+-  "version": "6b45b121e4cc",
++  "version": "21efa1c3f80e",
+   "files": {
+     "cards/airplay.webp": "9e4933be1b9f",
+     "cards/browser.webp": "678561b87b99",
+@@ -32,8 +32,8 @@
+     "home-dunas.webp": "64e785c5d8d3",
+     "home-night.webp": "8751eee24aed",
+     "home-orbita.webp": "21a77cfb076a",
+-    "home.css": "01c58588dd83",
+-    "home.js": "b17ef691ef12",
++    "home.css": "dc2167033e57",
++    "home.js": "281c708d47b2",
+     "icon.svg": "5d2b279b8aa2",
+     "icons/airplay.svg": "3e68cdd31cb3",
+     "icons/apps.svg": "922335ac9949",
+@@ -71,6 +71,6 @@
+     "live.js": "2b8fe63497bc",
+     "pump.css": "2b20b57ee868",
+     "pump.js": "477d5ad88222",
+-    "remote.css": "9143f62cbe01"
++    "remote.css": "5dbd8cbf4de7"
+   }
+ }
+diff --git a/orgm_home/static/remote.css b/orgm_home/static/remote.css
+index fc91efe..9ee4a5c 100644
+--- a/orgm_home/static/remote.css
++++ b/orgm_home/static/remote.css
+@@ -124,9 +124,8 @@
+  .is-controller .dpad button:focus-visible{outline-offset:-5px}
+  .is-controller .transport{grid-template-columns:1fr 1fr}
+  .is-controller .remote-actions{grid-template-columns:1fr 1fr}
+- .is-controller .volume{margin:2px 0 5px;padding:0;background:transparent;border-radius:0;gap:8px}
++ .is-controller .volume{margin:2px 0 5px;padding:0 4px 0 0;background:transparent;border-radius:0;gap:10px}
+  .is-controller .volume button{min-width:48px;border-radius:12px}
+- .is-controller .volume #mute{font-size:.75rem;gap:7px}
+  .is-controller .service-shortcuts{margin:2px 0 0;gap:9px;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .is-controller .service-shortcuts button{min-height:44px;padding:8px 4px;border-radius:10px;background:#e9ebef;border:1px solid #cbd1d8;box-shadow:inset 0 1px 1px #fff,0 3px 2px #080a0d}
+  .is-controller .service-shortcuts img{width:43px;height:23px;filter:none}
+diff --git a/orgm_home/templates/index.html b/orgm_home/templates/index.html
+index 6934320..d6e0cf1 100644
+--- a/orgm_home/templates/index.html
++++ b/orgm_home/templates/index.html
+@@ -99,7 +99,11 @@
+       </div>
+       <div class="remote-actions remote-only"><button data-key="search" aria-label="Buscar" title="Buscar" disabled><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg><span>Buscar</span></button><button data-key="play" disabled aria-label="Reproducir o pausar"><svg viewBox="0 0 24 24"><path d="m3 4 10 8-10 8Z M17 4v16M21 4v16"/></svg><span>Play / Pausa</span></button></div>
+       <div class="transport"><button data-key="back" aria-label="Atrás" title="Atrás" disabled><svg><use href="#i-back"/></svg><span>Atrás</span></button><button id="phone-keyboard" aria-label="Teclado del teléfono" title="Teclado del teléfono"><svg><use href="#i-keyboard"/></svg><span>Teclado</span></button></div>
+-      <div class="volume" role="group" aria-label="Volumen"><button data-volume="-5" aria-label="Bajar volumen" disabled><svg><use href="#i-minus"/></svg></button><button id="mute" data-key="mute" aria-label="Silenciar audio" disabled><svg><use href="#i-volume"/></svg><span id="volume-value">—</span></button><button data-volume="5" aria-label="Subir volumen" disabled><svg><use href="#i-plus"/></svg></button></div>
++      <div class="volume" role="group" aria-label="Audio">
++        <button id="mute" data-key="mute" aria-label="Silenciar audio" disabled><svg><use href="#i-volume"/></svg></button>
++        <input id="volume-slider" type="range" min="0" max="100" step="1" value="0" aria-label="Volumen de Jarq" disabled>
++        <output id="volume-value" for="volume-slider">—</output>
++      </div>
+       <div class="service-shortcuts remote-only" role="group" aria-label="Abrir servicio">
+         {% for id, label in [('youtube','YouTube'),('netflix','Netflix'),('disney-plus','Disney+'),('max','HBO Max'),('crunchyroll','Crunchyroll'),('spotify','Spotify')] %}
+         <button data-app="{{ id }}" aria-label="{{ label }}" title="{{ label }}" disabled><img src="{{ asset('icons/' ~ id ~ '.svg') }}" alt=""></button>
+diff --git a/orgm_home/touch.py b/orgm_home/touch.py
+index 48c5a08..14a1ee8 100644
+--- a/orgm_home/touch.py
++++ b/orgm_home/touch.py
+@@ -69,6 +69,13 @@ def _control(action):
+         "volume-up": ("volume", {"delta": 5}),
+         "volume-down": ("volume", {"delta": -5}),
+     }
++    if action == "volume-set":
++        if len(sys.argv) != 3 or not sys.argv[2].isascii() or not sys.argv[2].isdecimal():
++            raise SystemExit("Expected volume-set with a value from 0 to 100")
++        value = int(sys.argv[2])
++        if not 0 <= value <= 100:
++            raise SystemExit("Expected volume-set with a value from 0 to 100")
++        actions[action] = ("volume", {"value": value})
+     if action == "touch-always-on":
+         if len(sys.argv) != 3 or sys.argv[2] not in {"on", "off"}:
+             raise SystemExit("Expected touch-always-on on or off")
+diff --git a/orgm_home/touch/shell.qml b/orgm_home/touch/shell.qml
+index b6c5566..324724f 100644
+--- a/orgm_home/touch/shell.qml
++++ b/orgm_home/touch/shell.qml
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ import QtQuick
++import QtQuick.Controls as Controls
+ import Quickshell
+ import Quickshell.Io
+ import Quickshell.Wayland
+@@ -29,7 +30,8 @@ Scope {
+     property string previousApp: ""
+     readonly property var openApps: apps.filter(app => app.id !== "home" && openedApps.includes(app.id))
+     property string background: "costa"
+-    property int volume: 0
++    signal volumeRead(int level)
++    property int volume: -1
+     property bool muted: false
+     property bool touchAlwaysOn: false
+     readonly property var backgrounds: [
+@@ -118,6 +120,7 @@ Scope {
+     }
+     Process {
+         id: control
++        onExited: status.poll()
+         stdout: SplitParser { onRead: data => { try { var message=JSON.parse(data); if (!message.ok) root.error=message.error; else { root.error=""; if(message.data && typeof message.data.touch_always_on === "boolean") root.touchAlwaysOn=message.data.touch_always_on; } } catch(e) {} } }
+     }
+     PollingProcess {
+@@ -132,7 +135,10 @@ Scope {
+                     root.capabilities=result.data.capabilities || {};
+                     root.activeName=result.data.title || "ORGM Home";
+                     root.background=result.data.background || "costa";
+-                    root.volume=result.data.volume || 0;
++                    if (!control.running) {
++                        root.volume=typeof result.data.volume === "number" ? result.data.volume : -1;
++                        root.volumeRead(root.volume);
++                    }
+                     root.muted=!!result.data.muted;
+                     root.touchAlwaysOn=!!result.data.touch_always_on;
+                     root.openedApps=result.data.open || [];
+@@ -230,7 +236,7 @@ Scope {
+                 Rectangle {
+                     id:controlsBackground
+                     anchors.horizontalCenter:parent.horizontalCenter
+-                    width:Math.min(parent.width-24,root.error?1120:860); height:parent.height; radius:16; color:"#f520293b"
++                    width:Math.min(parent.width-24,root.error?1120:900); height:parent.height; radius:16; color:"#f520293b"
+                     Row {
+                         x:12; anchors.verticalCenter:parent.verticalCenter; spacing:4
+                         IconButton { icon:"home";label:"Inicio";available:root.online;onClicked:root.act("home") }
+@@ -239,11 +245,74 @@ Scope {
+                         IconButton { id:switchApps;icon:"apps";label:"Cambiar de aplicación";available:root.online;onClicked:root.toggleApps() }
+                         IconButton { icon:"back";label:"Atrás";available:root.online && !!root.capabilities.keys;onClicked:root.act("back") }
+                         IconButton { id:closePage;icon:"close";label:"Cerrar página";available:root.online && !!root.capabilities.close;onClicked:root.act("close") }
+-                        Text { visible:!!root.error;width:Math.max(90,controlsBackground.width-861); anchors.verticalCenter:parent.verticalCenter; text:root.error; elide:Text.ElideRight; color:"#ffc0b6"; font.pixelSize:14 }
+-                        IconButton { icon:"volume-down";label:"Bajar volumen";available:root.online;onClicked:root.act("volume-down") }
+-                        IconButton { icon:root.muted?"mute":"volume";label:root.muted?"Activar audio":"Silenciar";available:root.online;onClicked:root.act("mute") }
+-                        Text { width:44; anchors.verticalCenter:parent.verticalCenter; text:root.volume+"%"; color:"#f2f5fc"; font.pixelSize:14; horizontalAlignment:Text.AlignHCenter }
+-                        IconButton { icon:"volume-up";label:"Subir volumen";available:root.online;onClicked:root.act("volume-up") }
++                        Text { visible:!!root.error;width:Math.max(90,controlsBackground.width-870); anchors.verticalCenter:parent.verticalCenter; text:root.error; elide:Text.ElideRight; color:"#ffc0b6"; font.pixelSize:14 }
++                        IconButton {
++                            icon:root.muted?"mute":"volume"
++                            label:root.muted?"Activar audio":"Silenciar"
++                            available:root.online && root.volume >= 0 && !control.running
++                            onClicked:root.act("mute")
++                        }
++                        Controls.Slider {
++                            id: volumeSlider
++                            anchors.verticalCenter: parent.verticalCenter
++                            width: 144
++                            height: 56
++                            from: 0
++                            to: 100
++                            stepSize: 1
++                            enabled: root.online && root.volume >= 0 && !control.running
++                            Component.onCompleted: value = Math.max(0, root.volume)
++                            Connections {
++                                target: root
++                                function onVolumeRead(level) {
++                                    if (!volumeSlider.pressed && !control.running)
++                                        volumeSlider.value = Math.max(0, level);
++                                }
++                            }
++                            Accessible.name: "Volumen de Jarq"
++                            padding: 12
++                            onMoved: hideControls.restart()
++                            onPressedChanged: {
++                                const level = Math.round(value);
++                                if (!pressed && enabled && level !== root.volume) {
++                                    root.act("volume-set", String(level));
++                                    // Restore the system value if the command fails.
++                                    if (!control.running) value = Math.max(0, root.volume);
++                                }
++                            }
++                            background: Rectangle {
++                                x: volumeSlider.leftPadding
++                                y: (volumeSlider.height - height) / 2
++                                width: volumeSlider.availableWidth
++                                height: 6
++                                radius: 3
++                                color: "#536582"
++                                opacity: volumeSlider.enabled ? 1 : 0.45
++                                Rectangle {
++                                    width: parent.width * volumeSlider.visualPosition
++                                    height: parent.height
++                                    radius: parent.radius
++                                    color: "#8ec9ff"
++                                }
++                            }
++                            handle: Rectangle {
++                                x: volumeSlider.leftPadding + volumeSlider.visualPosition * volumeSlider.availableWidth - width / 2
++                                y: (volumeSlider.height - height) / 2
++                                width: 22
++                                height: 22
++                                radius: 11
++                                color: volumeSlider.pressed ? "#8ec9ff" : "#f2f5fc"
++                                opacity: volumeSlider.enabled ? 1 : 0.45
++                            }
++                        }
++                        Text {
++                            width:44
++                            anchors.verticalCenter:parent.verticalCenter
++                            text:root.volume < 0 ? "—" : Math.round(volumeSlider.value)+"%"
++                            color:"#f2f5fc"
++                            font.pixelSize:14
++                            horizontalAlignment:Text.AlignHCenter
++                        }
+                         IconButton { icon:"keyboard";label:"Teclado";onClicked:root.toggle() }
+                         IconButton { id:touchMode;icon:"display";label:"Pantalla táctil siempre encendida";checkable:true;checked:root.touchAlwaysOn;available:root.online && !control.running;onClicked:root.act("touch-always-on",root.touchAlwaysOn?"off":"on") }
+                         IconButton { id:powerButton;icon:"power";label:"Apagar o reiniciar";available:root.online;onClicked:root.togglePower() }
+diff --git a/pyproject.toml b/pyproject.toml
+index d2c2d87..fe5dbe4 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -18,6 +18,7 @@ orgm-send-youtube = "orgm_home.send:main"
+ orgm-send-media = "orgm_home.send:main"
+ orgm-home-agent = "orgm_home.agent:main"
+ orgm-home-kiosk = "orgm_home.kiosk:main"
++orgm-home-audio = "orgm_home.audio:main"
+ orgm-home-display = "orgm_home.display:main"
+ orgm-home-touch = "orgm_home.touch:main"
+ orgm-home-control = "orgm_home.touch:control"
+diff --git a/tests/test_display.py b/tests/test_display.py
+index f0f8a69..b164d07 100644
+--- a/tests/test_display.py
++++ b/tests/test_display.py
+@@ -2,7 +2,7 @@ import asyncio
+ import json
+ from unittest.mock import AsyncMock, Mock
+ 
+-from orgm_home.display import DisplayManager, select_hdmi_audio
++from orgm_home.display import DisplayManager
+ 
+ 
+ def test_hdmi_mirrors_fixed_touch_screen_without_disabling_it(monkeypatch):
+@@ -22,7 +22,6 @@ def test_hdmi_mirrors_fixed_touch_screen_without_disabling_it(monkeypatch):
+     spawn = AsyncMock(return_value=process)
+     monkeypatch.setattr("orgm_home.display.command", command)
+     monkeypatch.setattr("orgm_home.display.asyncio.create_subprocess_exec", spawn)
+-    monkeypatch.setattr("orgm_home.display.select_hdmi_audio", AsyncMock())
+     manager = DisplayManager()
+     asyncio.run(manager.update())
+     command.assert_any_await(
+@@ -42,43 +41,6 @@ def test_hdmi_mirrors_fixed_touch_screen_without_disabling_it(monkeypatch):
+     assert manager.mirror is None
+ 
+ 
+-def test_hdmi_audio_selects_available_boolean_profile(monkeypatch):
+-    cards = [
+-        {
+-            "index": 1,
+-            "active_profile": "output:analog-stereo",
+-            "profiles": {
+-                "output:hdmi-stereo": {"available": True},
+-                "output:hdmi-stereo-extra1": {"available": False},
+-            },
+-        }
+-    ]
+-    graph = [
+-        {
+-            "id": 23,
+-            "info": {
+-                "props": {
+-                    "media.class": "Audio/Sink",
+-                    "node.name": "alsa_output.pci.hdmi-stereo",
+-                }
+-            },
+-        }
+-    ]
+-
+-    async def fake(*args, **kwargs):
+-        if args[0] == "pactl":
+-            return json.dumps(cards)
+-        if args[0] == "pw-dump":
+-            return json.dumps(graph)
+-        return ""
+-
+-    command = AsyncMock(side_effect=fake)
+-    monkeypatch.setattr("orgm_home.display.command", command)
+-    asyncio.run(select_hdmi_audio())
+-    command.assert_any_await("pactl", "set-card-profile", "1", "output:hdmi-stereo")
+-    command.assert_any_await("wpctl", "set-default", "23")
+-
+-
+ def test_no_hdmi_keeps_internal_panel_and_does_not_launch_mirror(monkeypatch):
+     command = AsyncMock(
+         return_value=json.dumps([{"name": "eDP-1", "active": False, "modes": [{}]}])
+@@ -102,25 +64,6 @@ def test_unrelated_outputs_are_not_reconfigured(monkeypatch):
+     command.assert_awaited_once_with("swaymsg", "-r", "-t", "get_outputs")
+ 
+ 
+-def test_hdmi_reconnect_moves_existing_audio_and_unmutes_only_once(monkeypatch):
+-    async def fake(*args, **kwargs):
+-        if args[-1] == 'cards':
+-            return '[]'
+-        if args[-1] == 'sink-inputs':
+-            return '[{"index": 7}]'
+-        if args[0] == 'pw-dump':
+-            return json.dumps([{'id': 23, 'info': {'props': {'media.class': 'Audio/Sink', 'node.name': 'alsa_output.pci.hdmi-stereo'}}}])
+-        return ''
+-    command = AsyncMock(side_effect=fake)
+-    monkeypatch.setattr('orgm_home.display.command', command)
+-    asyncio.run(select_hdmi_audio(reconnect=True))
+-    command.assert_any_await('wpctl', 'set-mute', '23', '0')
+-    command.assert_any_await('pactl', 'move-sink-input', '7', 'alsa_output.pci.hdmi-stereo')
+-    command.reset_mock()
+-    asyncio.run(select_hdmi_audio(reconnect=False))
+-    assert not any('set-mute' in call.args or 'move-sink-input' in call.args for call in command.call_args_list)
+-
+-
+ def test_explicit_off_is_respected_until_reconnect(monkeypatch, tmp_path):
+     from orgm_home.display_power import set_enabled, off_marker
+     monkeypatch.setenv('XDG_RUNTIME_DIR', str(tmp_path))
+@@ -134,7 +77,6 @@ def test_explicit_off_is_respected_until_reconnect(monkeypatch, tmp_path):
+     spawn=AsyncMock(return_value=Mock(returncode=None))
+     monkeypatch.setattr('orgm_home.display.command',command)
+     monkeypatch.setattr('orgm_home.display.asyncio.create_subprocess_exec',spawn)
+-    monkeypatch.setattr('orgm_home.display.select_hdmi_audio',AsyncMock())
+     set_enabled(False)
+     manager=DisplayManager()
+     asyncio.run(manager.update())
+diff --git a/orgm_home/audio.py b/orgm_home/audio.py
+new file mode 100644
+index 0000000..295520b
+--- /dev/null
++++ b/orgm_home/audio.py
+@@ -0,0 +1,155 @@
++"""Select Jarq's playback route and keep PulseAudio-compatible gain at unity."""
++
++import asyncio
++from dataclasses import dataclass
++import json
++import os
++import re
++
++from .agent import command
++
++UNITY = 65536  # PulseAudio's PA_VOLUME_NORM (100%).
++AUDIO_EVENT = re.compile(rb"Event '(?:new|change|remove)' on (?:card|sink|sink-input|server)(?: |$)")
++
++
++@dataclass
++class Route:
++    priority: int
++    port: str | None
++    profile: str | None
++    card: str | None
++    sink: dict | None
++    port_priority: int = 0
++
++
++def select_route(cards, sinks, default):
++    routes = []
++    for sink in sinks:
++        props = sink.get("properties", {})
++        if props.get("device.bus") in {"usb", "bluetooth"} or props.get("device.api") == "bluez5":
++            ports = sink.get("ports", [])
++            if not ports or any(p.get("availability") != "not available" for p in ports):
++                routes.append(Route(3, None, None, None, sink))
++
++    for card in cards:
++        for name, port in card.get("ports", {}).items():
++            kind = port.get("type", "").lower()
++            available = port.get("availability")
++            if available == "available" and (
++                kind in {"headphones", "line", "headset"} and not name.startswith("analog-input")
++            ):
++                priority = 3
++            elif available == "available" and kind == "hdmi":
++                priority = 2
++            elif available != "not available" and kind == "speaker":
++                priority = 1
++            else:
++                continue
++            profiles = card.get("profiles", {})
++            supported = [
++                profile for profile in port.get("profiles", [])
++                if profiles.get(profile, {}).get("sinks", 0)
++                and profiles[profile].get("available") is not False
++            ]
++            if not supported:
++                continue
++            active = card.get("active_profile")
++            profile = active if active in supported else max(
++                supported, key=lambda p: profiles[p].get("priority", 0)
++            )
++            sink = next(
++                (item for item in sinks
++                 if item.get("properties", {}).get("device.name") == card["name"]
++                 and any(p["name"] == name for p in item.get("ports", []))),
++                None,
++            )
++            routes.append(Route(priority, name, profile if profile != active else None,
++                                card["name"], sink, port.get("priority", 0)))
++
++    return max(
++        routes,
++        key=lambda route: (
++            route.priority,
++            bool(route.sink and route.sink["name"] == default
++                 and (route.port is None or route.sink.get("active_port") == route.port)),
++            route.port_priority,
++        ),
++        default=None,
++    )
++
++
++async def pulse_list(kind):
++    return json.loads(await command("pactl", "-f", "json", "list", kind))
++
++
++async def cap_volume(kind, target, volume):
++    values = [channel["value"] for channel in volume.values()]
++    if any(value > UNITY for value in values):
++        await command(
++            "pactl", f"set-{kind}-volume", str(target),
++            *(str(min(value, UNITY)) for value in values), check=False,
++        )
++
++
++async def reconcile(previous_route=None):
++    cards, sinks, default = await asyncio.gather(
++        pulse_list("cards"), pulse_list("sinks"), command("pactl", "get-default-sink", check=False),
++    )
++    default = default.strip()
++    route = select_route(cards, sinks, default)
++    for sink in sinks:
++        await cap_volume("sink", sink["name"], sink.get("volume", {}))
++    streams = await pulse_list("sink-inputs")
++    for stream in streams:
++        await cap_volume("sink-input", stream["index"], stream.get("volume", {}))
++    if route is None:
++        return None
++    if route.profile:
++        await command("pactl", "set-card-profile", route.card, route.profile)
++        # The card/sink events will select the new sink when it exists.
++        return previous_route
++    if not route.sink:
++        return previous_route
++    sink = route.sink
++    if route.port and sink.get("active_port") != route.port:
++        await command("pactl", "set-sink-port", sink["name"], route.port)
++    changed = sink["name"] != default
++    if changed:
++        await command("pactl", "set-default-sink", sink["name"])
++    selected = (sink["index"], route.port)
++    if changed or selected != previous_route:
++        for stream in streams:
++            if stream.get("sink") != sink["index"]:
++                await command("pactl", "move-sink-input", str(stream["index"]), sink["name"], check=False)
++    return selected
++
++
++async def watch():
++    process = await asyncio.create_subprocess_exec(
++        "pactl", "subscribe", stdout=asyncio.subprocess.PIPE,
++        env={**os.environ, "LC_ALL": "C"},
++    )
++    try:
++        selected = await reconcile()
++        while line := await process.stdout.readline():
++            if not AUDIO_EVENT.match(line):
++                continue
++            # Group card, sink and stream notifications from a single hotplug.
++            deadline = asyncio.get_running_loop().time() + 0.15
++            try:
++                async with asyncio.timeout_at(deadline):
++                    while await process.stdout.readline():
++                        pass
++            except TimeoutError:
++                pass
++            selected = await reconcile(selected)
++        raise RuntimeError("Se cerró la suscripción a PipeWire")
++    finally:
++        if process.returncode is None:
++            process.terminate()
++        await process.wait()
++
++
++def main():
++    os.environ["LC_ALL"] = "C"
++    asyncio.run(watch())
+diff --git a/tests/test_audio.py b/tests/test_audio.py
+new file mode 100644
+index 0000000..a426b18
+--- /dev/null
++++ b/tests/test_audio.py
+@@ -0,0 +1,86 @@
++import asyncio
++import json
++from unittest.mock import AsyncMock
++
++from orgm_home.audio import reconcile, select_route
++
++
++def port(name, kind, availability, profile, priority=0):
++    return name, {
++        "type": kind, "availability": availability, "profiles": [profile], "priority": priority,
++    }
++
++
++def card(name, active, *ports):
++    return {
++        "name": name, "active_profile": active, "ports": dict(ports),
++        "profiles": {item[1]["profiles"][0]: {"available": True, "sinks": 1} for item in ports},
++    }
++
++
++def sink(index, name, card_name=None, active_port=None, **properties):
++    return {
++        "name": name, "index": index, "active_port": active_port,
++        "properties": {"device.name": card_name, **properties},
++        "ports": [{"name": active_port}] if active_port else [],
++    }
++
++
++def devices(jack="not available", hdmi="available"):
++    analog = card(
++        "internal", "analog",
++        port("analog-output-headphones", "Headphones", jack, "analog", 9000),
++        port("analog-output-speaker", "Speaker", "availability unknown", "analog", 8000),
++    )
++    digital = card("video", "hdmi", port("hdmi-output-0", "HDMI", hdmi, "hdmi", 5000))
++    internal = sink(20, "laptop", "internal", "analog-output-speaker")
++    internal["ports"].append({"name": "analog-output-headphones"})
++    return [analog, digital], [internal, sink(30, "monitor", "video", "hdmi-output-0")]
++
++
++def test_preference_and_unplug_fallbacks():
++    cards, sinks = devices(jack="available")
++    route = select_route(cards, sinks, "monitor")
++    assert (route.sink["name"], route.port) == ("laptop", "analog-output-headphones")
++    cards, sinks = devices()
++    assert select_route(cards, sinks, "laptop").sink["name"] == "monitor"
++    cards, sinks = devices(hdmi="not available")
++    route = select_route(cards, sinks, "monitor")
++    assert (route.sink["name"], route.port) == ("laptop", "analog-output-speaker")
++    # Validation of a three-tier ranking even when the OS has remembered HDMI.
++    sinks.append(sink(40, "external-usb", **{"device.bus": "usb"}))
++    assert select_route(cards, sinks, "monitor").sink["name"] == "external-usb"
++    sinks.append(sink(50, "external-bluetooth", **{"device.api": "bluez5"}))
++    assert select_route(cards, sinks, "external-bluetooth").sink["name"] == "external-bluetooth"
++
++
++def test_hdmi_profile_can_be_activated_before_its_sink_exists():
++    cards, sinks = devices()
++    cards[1]["active_profile"] = "off"
++    route = select_route(cards, sinks[:1], "laptop")
++    assert (route.card, route.profile, route.sink) == ("video", "hdmi", None)
++
++
++def test_switch_moves_existing_stream_and_caps_gain_without_unmuting(monkeypatch):
++    cards, sinks = devices(jack="available")
++    sinks[0]["volume"] = {"left": {"value": 70000}, "right": {"value": 34000}}
++    streams = [{"index": 5, "sink": 30, "mute": True, "volume": {"mono": {"value": 80000}}}]
++    responses = {"cards": cards, "sinks": sinks, "sink-inputs": streams}
++
++    async def fake(*args, **kwargs):
++        if args[-1] in responses:
++            return json.dumps(responses[args[-1]])
++        if args[-1] == "get-default-sink":
++            return "monitor\n"
++        return ""
++
++    mock = AsyncMock(side_effect=fake)
++    monkeypatch.setattr("orgm_home.audio.command", mock)
++    route = asyncio.run(reconcile())
++    assert route == (20, "analog-output-headphones")
++    mock.assert_any_await("pactl", "set-sink-port", "laptop", "analog-output-headphones")
++    mock.assert_any_await("pactl", "set-default-sink", "laptop")
++    mock.assert_any_await("pactl", "set-sink-volume", "laptop", "65536", "34000", check=False)
++    mock.assert_any_await("pactl", "set-sink-input-volume", "5", "65536", check=False)
++    mock.assert_any_await("pactl", "move-sink-input", "5", "laptop", check=False)
++    assert not any("mute" in call.args[1] for call in mock.call_args_list)
+diff --git a/tests/browser_smoke.py b/tests/browser_smoke.py
+index 897868b..fa56c25 100644
+--- a/tests/browser_smoke.py
++++ b/tests/browser_smoke.py
+@@ -19,6 +19,7 @@ class PreviewAgent:
+         self.history = []
+         self.calls = []
+         self.brightness = 35
++        self.volume = 45
+         self.background = "costa"
+         self.playing = False
+         self.opened = {"home"}
+@@ -65,6 +66,9 @@ class PreviewAgent:
+         if action in {"open-max", "open-youtube"}:
+             self.active = "max" if action=="open-max" else "youtube"
+             self.opened.add(self.active)
++        if action == "volume":
++            self.volume = data["value"]
++            return {"updated": True}
+         if action == "brightness":
+             self.brightness = data["value"]
+         if action == "background":
+@@ -80,7 +84,7 @@ class PreviewAgent:
+                 "title": "ORGM Home"
+                 if self.active == "home"
+                 else "Reproducción de prueba",
+-                "volume": 45,
++                "volume": self.volume,
+                 "brightness": self.brightness,
+                 "background": self.background,
+                 "muted": False,
+@@ -262,6 +266,25 @@ with sync_playwright() as p:
+     # Native Quickshell owns the centered approval. Exercise the same local-only API here.
+     kiosk.evaluate("""async()=>{const session=await (await fetch('/api/session')).json();const pending=await (await fetch('/api/admin/pairing')).json();await fetch('/api/admin/pairing/'+pending.requests[0].id,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf},body:JSON.stringify({approve:true})});}""")
+     expect(phone.locator('#remote')).to_be_visible()
++    if os.getenv("ORGM_TEST_VOLUME_ONLY") == "1":
++        slider = phone.get_by_role("slider", name="Volumen de Jarq")
++        expect(slider).to_have_value("45")
++        assert slider.bounding_box()["height"] >= 44
++        slider.press("ArrowRight")
++        expect(phone.locator("#volume-value")).to_have_text("46%")
++        expect(page.get_by_role("slider", name="Volumen de Jarq")).to_have_value("46")
++        assert ("volume", {"value": 46.0, "delta": None}) in agent.calls
++        desk_remote = phone_context.new_page()
++        desk_remote.set_viewport_size({"width": 1366, "height": 768})
++        desk_remote.goto(f"http://127.0.0.1:{port}/")
++        expect(desk_remote.get_by_role("slider", name="Volumen de Jarq")).to_have_value("46")
++        agent.volume = 25  # Simulate a change at the system mixer.
++        expect(slider).to_have_value("25")
++        expect(desk_remote.locator("#volume-value")).to_have_text("25%")
++        phone.screenshot(path=str(root/'volume-mobile.png'),full_page=True)
++        desk_remote.screenshot(path=str(root/'volume-desktop.png'),full_page=True)
++        print(json.dumps({"result": "PASS", "volume": "phone, desktop and kiosk", "screenshots": str(root)}))
++        sys.exit(0)
+     expect(phone.locator('#touch-always-on')).to_have_attribute('aria-pressed','false')
+     phone.locator('#touch-always-on').click()
+     expect(phone.locator('#touch-always-on')).to_have_attribute('aria-pressed','true')

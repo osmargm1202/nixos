@@ -1,3 +1,4 @@
+{ pkgs }:
 [
   {
     id = "home";
@@ -103,6 +104,14 @@
     appId = "org.libretro.RetroArch";
     match = "(?i)retroarch";
     control = "native";
+  }
+  {
+    id = "moonlight";
+    type = "native";
+    name = "Moonlight";
+    workspace = "25";
+    executable = "${pkgs.moonlight-qt}/bin/moonlight";
+    match = ''(^| )(com\.moonlight_stream\.)?moonlight(-qt)?( |$)'';
   }
   {
     id = "airplay";

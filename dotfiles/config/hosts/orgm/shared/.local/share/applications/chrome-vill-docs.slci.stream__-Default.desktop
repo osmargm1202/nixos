@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Paperless-ngx
+Exec=chromium --profile-directory=Default --app=http://vill-docs.slci.stream/
+Icon=chrome-pajfllcaejojjpcjlnljcmcbhldgheif-Default
+Terminal=false
+Categories=Office;

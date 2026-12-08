@@ -1,0 +1,31 @@
+diff --git a/orgm_home/agent.py b/orgm_home/agent.py
+index 5ecd8fe..c280caf 100644
+--- a/orgm_home/agent.py
++++ b/orgm_home/agent.py
+@@ -574,2 +574,4 @@ class Controller:
+                 self.processes[app.id] = proc
++            elif app.type == "native":
++                self.processes[app.id] = await self.spawn([app.executable])
+             elif app.type in {"chrome", "airplay"}:
+diff --git a/orgm_home/config.py b/orgm_home/config.py
+index 848412d..57d67bc 100644
+--- a/orgm_home/config.py
++++ b/orgm_home/config.py
+@@ -22,2 +22,3 @@ class App:
+     player: str = ""
++    executable: str = ""
+ 
+@@ -26,3 +27,3 @@ class App:
+             raise ValueError("Invalid catalog ID")
+-        if self.type not in {"internal", "chrome", "flatpak", "mpv", "airplay", "terminal"}:
++        if self.type not in {"internal", "chrome", "flatpak", "mpv", "airplay", "terminal", "native"}:
+             raise ValueError("Invalid catalog type")
+@@ -32,5 +33,7 @@ class App:
+             raise ValueError("Invalid Flatpak ID")
++        if self.type == "native" and not Path(self.executable).is_absolute():
++            raise ValueError("Native application needs an absolute executable path")
+ 
+     def public(self):
+-        category = {"spotify":"music", "poki":"games", "retroarch":"games", "immich":"photos", "kitty":"tools", "wifi":"connect", "claude":"tools", "chatgpt":"tools", "ubereats":"connect", "browser":"connect", "airplay":"connect", "home-assistant":"connect"}.get(self.id, "video")
++        category = {"spotify":"music", "poki":"games", "retroarch":"games", "moonlight":"games", "immich":"photos", "kitty":"tools", "wifi":"connect", "claude":"tools", "chatgpt":"tools", "ubereats":"connect", "browser":"connect", "airplay":"connect", "home-assistant":"connect"}.get(self.id, "video")
+         return {"id": self.id, "name": self.name, "control": self.control, "category": category}

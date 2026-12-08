@@ -9,9 +9,28 @@
 }:
 let
   cfg = config.orgm.multimedia;
-  app = pkgs.callPackage "${inputs.orgm-multimedia}/package.nix" { };
-  touchApp = app.overridePythonAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./multimedia/touch-polling.patch ];
+  app = (pkgs.callPackage "${inputs.orgm-multimedia}/package.nix" { }).overridePythonAttrs (old: {
+    patches = (old.patches or [ ]) ++ [
+      ./multimedia/audio-controls.patch
+      ./multimedia/native-apps.patch
+    ];
+    postPatch = (old.postPatch or "") + ''
+      cp ${./multimedia/moonlight.webp} orgm_home/static/cards/moonlight.webp
+      ${pkgs.python3.interpreter} - <<'PY'
+      import hashlib
+      import json
+      from pathlib import Path
+
+      static = Path("orgm_home/static")
+      manifest = static / "manifest.json"
+      data = json.loads(manifest.read_text())
+      card = "cards/moonlight.webp"
+      files = data["files"]
+      files[card] = hashlib.sha256((static / card).read_bytes()).hexdigest()[:12]
+      data["version"] = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:12]
+      manifest.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
+      PY
+    '';
   });
   receiver = pkgs.uxplay.overrideAttrs (_: {
     version = "1.73.7";
@@ -66,7 +85,7 @@ let
   wtypeForChrome = pkgs.wtype.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [ ./multimedia/wtype-chromium.patch ];
   });
-  apps = import ./multimedia/apps.nix ++ lib.optional config.services.home-assistant.enable {
+  apps = import ./multimedia/apps.nix { inherit pkgs; } ++ lib.optional config.services.home-assistant.enable {
     id = "home-assistant";
     type = "chrome";
     name = "Home Assistant";
@@ -128,7 +147,7 @@ let
     trap cleanup EXIT
     ${config.programs.sway.package}/bin/sway --config /etc/orgm-home/sway.conf
   '';
-  sessionService = { command, sessionApp ? app }: {
+  sessionService = command: {
     wantedBy = [ "orgm-home-session.target" ];
     partOf = [ "orgm-home-session.target" ];
     after = [ "orgm-home-session.target" ];
@@ -147,7 +166,7 @@ let
       QT_QPA_PLATFORM = "wayland";
     };
     path = with pkgs; [
-      sessionApp
+      app
       quickshell
       mirror
       sway
@@ -167,7 +186,7 @@ let
       kitty
     ];
     serviceConfig = {
-      ExecStart = if command == "orgm-home-idle-screen" then idleScreen else "${sessionApp}/bin/${command}";
+      ExecStart = if command == "orgm-home-idle-screen" then idleScreen else "${app}/bin/${command}";
       Restart = "always";
       RestartSec = 3;
       TimeoutStopSec = 10;
@@ -231,6 +250,11 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ ];
       description = "Trusted IPv4 LAN subnets allowed to reach the AirPlay receiver.";
+    };
+    sunshinePeers = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.strMatching "([0-9]{1,3}\\.){3}[0-9]{1,3}");
+      default = { };
+      description = "Sunshine IPv4 destinations keyed by outgoing interface.";
     };
   };
 
@@ -391,14 +415,15 @@ in
       alsa.enable = true;
       pulse.enable = true;
     };
-    services.pipewire.wireplumber.extraConfig."51-orgm-home-hdmi" = {
+    services.pipewire.wireplumber.extraConfig."51-orgm-home-analog-idle" = {
       "monitor.alsa.rules" = [
         {
-          matches = [ { "node.name" = "~alsa_output.*hdmi.*"; } ];
-          actions.update-props = {
-            "priority.session" = 2000;
-            "priority.driver" = 2000;
-          };
+          matches = [
+            { "node.name" = "~alsa_output.*analog.*"; }
+            { "node.name" = "~alsa_output.*Speaker.*"; }
+            { "node.name" = "~alsa_output.*Headphones.*"; }
+          ];
+          actions.update-props."session.suspend-timeout-seconds" = 2;
         }
       ];
     };
@@ -581,14 +606,16 @@ in
           TimeoutStopSec = 5;
         };
       };
-      orgm-home-agent = sessionService { command = "orgm-home-agent"; };
-      orgm-home-kiosk = sessionService { command = "orgm-home-kiosk"; };
-      orgm-home-display = sessionService { command = "orgm-home-display"; };
-      orgm-home-touch = sessionService {
-        command = "orgm-home-touch";
-        sessionApp = touchApp;
+      orgm-home-agent = sessionService "orgm-home-agent";
+      orgm-home-kiosk = sessionService "orgm-home-kiosk";
+      orgm-home-display = sessionService "orgm-home-display";
+      orgm-home-audio = (sessionService "orgm-home-audio") // {
+        description = "Select the playback device and cap gain at unity";
+        after = [ "orgm-home-session.target" "pipewire-pulse.socket" "wireplumber.service" ];
+        wants = [ "pipewire-pulse.socket" "wireplumber.service" ];
       };
-      orgm-home-idle = sessionService { command = "orgm-home-idle-screen"; };
+      orgm-home-touch = sessionService "orgm-home-touch";
+      orgm-home-idle = sessionService "orgm-home-idle-screen";
       orgm-home-airplay = {
         description = "ORGM AirPlay video and audio receiver";
         wantedBy = [ "orgm-home-session.target" ];
@@ -686,6 +713,10 @@ in
             ${lib.optionalString config.services.home-assistant.enable "meta skuid 1100 ip daddr 127.0.0.1 tcp dport 8123 accept"}
             meta skuid 1100 meta l4proto { tcp, udp } th dport 53 accept
             ${lib.optionalString (cfg.airplayNetworks != [ ]) "meta skuid 1100 ip daddr { ${lib.concatStringsSep ", " cfg.airplayNetworks} } udp sport 7000-7002 accept"}
+            ${lib.concatStringsSep "\n" (lib.mapAttrsToList (interface: address: ''
+              meta skuid 1100 oifname ${builtins.toJSON interface} ip daddr ${address} tcp dport { 47984, 47989, 48010 } counter accept
+              meta skuid 1100 oifname ${builtins.toJSON interface} ip daddr ${address} udp dport { 47998, 47999, 48000 } counter accept
+            '') cfg.sunshinePeers)}
             meta skuid 1100 ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 } reject
             meta skuid 1100 ip6 daddr != 2000::/3 reject
             meta skuid 1100 ip6 daddr 2001:db8::/32 reject

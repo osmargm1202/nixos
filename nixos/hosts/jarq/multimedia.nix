@@ -35,6 +35,10 @@
   orgm.multimedia.tls = true;
   orgm.multimedia.airplayName = "ORGM Jarq";
   orgm.multimedia.airplayNetworks = [ "10.0.0.0/24" ];
+  orgm.multimedia.sunshinePeers = {
+    tailscale0 = "100.94.177.77";
+    wlp2s0 = "10.0.0.8";
+  };
   hardware.graphics.extraPackages = lib.mkDefault [ pkgs.intel-media-driver ];
   hardware.graphics.extraPackages32 = lib.mkDefault [ pkgs.pkgsi686Linux.intel-media-driver ];
 }
