@@ -63,6 +63,12 @@ window#waybar {
 #battery.critical, #custom-power { color: @red; }
 #battery.charging, #idle_inhibitor.activated { color: @blue; }
 #idle_inhibitor.deactivated, #bluetooth.disabled, #mpris.paused { color: @overlay0; }
+/* CPU and RAM usage: orange from 50 %, red from 90 %. */
+@define-color usage-warning #f5a97f;
+@define-color usage-critical #ed8796;
+#cpu, #memory { padding: 0 6px; }
+#cpu.warning, #memory.warning { color: @usage-warning; }
+#cpu.critical, #memory.critical { color: @usage-critical; font-weight: bold; }
 #custom-game_mode { padding: 0 8px; }
 #custom-control { color: @blue; padding: 0 8px; }
 #custom-game_mode.activated { color: @blue; font-weight: bold; }

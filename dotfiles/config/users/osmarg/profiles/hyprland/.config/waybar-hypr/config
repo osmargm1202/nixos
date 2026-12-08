@@ -27,6 +27,8 @@
   "modules-right": [
     "hyprland/window",
     "mpris",
+    "cpu",
+    "memory",
     "network",
     "bluetooth",
     "custom/control",
@@ -34,6 +36,20 @@
     "custom/power",
     "tray"
   ],
+  "cpu": {
+    "format": "󰻠 {usage}%",
+    "interval": 2,
+    "states": { "warning": 50, "critical": 90 },
+    "tooltip-format": "CPU: {usage}%\nCarga: {load}",
+    "on-click": "kitty --class btop -e btop"
+  },
+  "memory": {
+    "format": "󰍛 {percentage}%",
+    "interval": 5,
+    "states": { "warning": 50, "critical": 90 },
+    "tooltip-format": "RAM: {used:0.1f} / {total:0.1f} GiB\nSwap: {swapUsed:0.1f} / {swapTotal:0.1f} GiB",
+    "on-click": "kitty --class btop -e btop"
+  },
   "custom/control": {
     "format": "󰒓",
     "on-click": "orgm-hyprland control",
