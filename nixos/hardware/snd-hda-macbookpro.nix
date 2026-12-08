@@ -54,7 +54,9 @@ let
       runHook preInstall
       install -D -m644 build/hda/codecs/cirrus/snd-hda-codec-cs8409.ko \
         $out/lib/modules/${kver}/updates/snd-hda-codec-cs8409.ko
-      xz -f $out/lib/modules/${kver}/updates/snd-hda-codec-cs8409.ko
+      # The kernel's built-in xz decoder only accepts CRC32 and a small dictionary
+      # (newer xz defaults fail with "decompression failed with status 6").
+      xz -f -C crc32 --lzma2=dict=1MiB $out/lib/modules/${kver}/updates/snd-hda-codec-cs8409.ko
       runHook postInstall
     '';
     meta = {
