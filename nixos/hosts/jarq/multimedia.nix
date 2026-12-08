@@ -7,13 +7,21 @@
   ...
 }:
 {
-  imports = [ ../../apps/bomba.nix ./multimedia-wifi.nix ./home-assistant.nix ];
+  imports = [ ../../apps/bomba.nix ./multimedia-wifi.nix ./home-assistant.nix ./waydroid.nix ];
   orgm.bomba = {
     enable = true;
     proxy = true;
   };
   boot.kernelPackages =
     inputs.nixpkgs-zen70.legacyPackages.${pkgs.stdenv.hostPlatform.system}.linuxPackages_zen;
+  # 26.11's module aggregator merges a modules.cer that this older pinned kernel
+  # never produced, so the module tree fails to build. Use the aggregator of the
+  # same pin as the kernel; the kernel and the wl Wi-Fi driver stay untouched.
+  nixpkgs.overlays = [
+    (final: prev: {
+      inherit (inputs.nixpkgs-zen70.legacyPackages.${prev.stdenv.hostPlatform.system}) aggregateModules;
+    })
+  ];
   # This role replaces the inherited parameters, including Plymouth's splash.
   # Keep the hardware workarounds and explicitly restore the graphical boot.
   boot.kernelParams = lib.mkForce [

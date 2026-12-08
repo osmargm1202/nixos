@@ -84,7 +84,9 @@ let
   oskEngine = import ../osk/package.nix { inherit pkgs; };
   quickshell = import ./sway/quickshell.nix { inherit pkgs; };
   mirror = pkgs.wl-mirror.override { installExampleScripts = false; };
-  wtypeForChrome = pkgs.wtype.overrideAttrs (old: {
+  # The patch is written against wtype 0.4; 26.11 ships 0.5, where two hunks no
+  # longer apply, so keep the build on the 26.05 package it was tested with.
+  wtypeForChrome = inputs.nixpkgs-2605.legacyPackages.${pkgs.stdenv.hostPlatform.system}.wtype.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [ ./multimedia/wtype-chromium.patch ];
   });
   apps = import ./multimedia/apps.nix { inherit pkgs; } ++ lib.optional config.services.home-assistant.enable {
@@ -101,8 +103,9 @@ let
   touchIdle = pkgs.swayidle.overrideAttrs (old: {
     mesonFlags = builtins.filter (flag: !(lib.hasPrefix "-Dlogind=" flag)) (old.mesonFlags or [ ]) ++ [ "-Dlogind=disabled" ];
     postPatch = (old.postPatch or "") + ''
+      # swayidle 1.9.1 already binds ext-idle-notify v2 upstream; 1.9.0 did not.
       substituteInPlace main.c \
-        --replace-fail '&ext_idle_notifier_v1_interface, 1)' '&ext_idle_notifier_v1_interface, version >= 2 ? 2 : 1)' \
+        --replace-quiet '&ext_idle_notifier_v1_interface, 1)' '&ext_idle_notifier_v1_interface, version >= 2 ? 2 : 1)' \
         --replace-fail 'register_timeout(cmd, cmd->timeout, true);' 'register_timeout(cmd, cmd->timeout, false);'
     '';
   });
