@@ -7,7 +7,9 @@ services:
     pull_policy: never
     container_name: orgmdns
     restart: always
-    env_file: [ /home/osmarg/services/orgmdns/.env ]
+    env_file:
+      - /home/osmarg/services/orgmdns/.env
+      - /home/osmarg/services/notifications/resend.env
     command: [ "--debug" ]
     environment: { NOTIFICATION_DIR: /notifications, NOTIFICATION_SETTLE_SECONDS: "90" }
     volumes:
