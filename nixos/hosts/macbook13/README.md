@@ -9,7 +9,7 @@ MacBookPro14,1 (2017 13", no Touch Bar, no T2 chip). Hardware verified 2026-12-0
 | GPU | Intel Iris Plus 640 only (Mesa `iris`, VA-API `iHD`); no discrete GPU |
 | Net | BCM4350 Wi-Fi (`brcmfmac`, works without the Apple board file), no Ethernet |
 | Bluetooth | BCM4350C0 UART: powers on and scans without the patchram; A2DP/pairing untested |
-| Internal panel | 2560x1600, **faulty (goes black)**. Not part of the desktop: isolated clock screen (see below); `video=eDP-1:d` only if `orgm.macbook13.clockScreen = false` |
+| Internal panel | 2560x1600, **faulty (goes black)** -> disabled with `video=eDP-1:d`; external monitor only |
 | Battery | `A1713` / part 020-00946 (11.4 V, 54.5 Wh). Measured `charge_full` 979 mAh vs 4790 design (~20 %), 455 cycles |
 
 ## Phases
@@ -19,9 +19,9 @@ MacBookPro14,1 (2017 13", no Touch Bar, no T2 chip). Hardware verified 2026-12-0
   cloudflared, nginx) that Lenovo runs today; Lenovo keeps the SLCI Zenon Windows VM (GPU passthrough needs its T500).
   No LUKS on purpose. Add a `specialisation.server` (see `../x13/server.nix`) or a separate server entry then.
   Applesmc exposes no charge limit: keep the new battery out of a permanent-AC server if possible.
-  **Phase B display**: with no desktop, run a `cage` kiosk (`pkgs.cage`, 0.3.0 in nixpkgs) on tty1 with
-  `kitty -e peaclock` so the damaged panel keeps showing the clock. A second compositor cannot share the
-  single Iris GPU with a desktop (one DRM master per GPU), which is why this only fits the headless server.
+  **Phase B display**: with no desktop, run a `cage` kiosk (`pkgs.cage`) on tty1 with `kitty -e peaclock` so the
+  damaged panel shows the clock. `peaclock` is already installed. Not as a second screen of the desktop: that was
+  tried (2026-12-08) and GDM took the internal panel as the main screen, leaving the session unusable.
 
 ## GPU / display policy
 Compositors render on the Iris GPU (`hardware.graphics`, `intel-media-driver`, `LIBVA_DRIVER_NAME=iHD`).
@@ -57,14 +57,3 @@ The machine is booted from the NixOS installer USB (root password set by the own
 - **Touchpad gestures:** Hyprland/Sway dotfiles define 3-finger swipes (see
   `dotfiles/config/profiles/*`). Dotfiles are seeded once per machine; existing
   machines pick up changes through `orgm-dot`.
-
-## Isolated clock screen (Phase A)
-The internal panel shows `peaclock` full screen without being part of the desktop, in Hyprland, Sway and i3
-(`orgm.macbook13.clockScreen`, default true). Everything lives in `dotfiles/config/hosts/macbook13`:
-- The panel (`eDP-1`) sits 20000 px from the external monitor, so the pointer cannot cross; Hyprland
-  (`lua/monitors/macbook13.lua`), Sway (`outputs.conf`) and i3 (`i3-monitor-profile` reads `~/.config/orgm/clock-screen`).
-- Its workspace is named `clock`: not 1-10, not the scratchpad, never focused (`no_focus`), and navigation uses
-  per-output moves (`r-1`/`r+1` in Hyprland, `*_on_output` in Sway and i3).
-- Hyprland loads `lua/host.lua` (generic optional hook in `hyprland.lua`); Sway includes `host.conf`; i3 reads `config.d/90-clock-screen.conf`.
-- Waybar/dock stay on the external monitor via `orgm-hypr/display-targets.json`.
-Dotfiles are seeded once: on an existing install run `orgm-dot --profile <p> pull <app>` or copy these files.

@@ -37,19 +37,10 @@ apply_external_fallback() {
   done
   [[ -n "$primary" ]] || primary="${outputs[0]}"
 
-  # Outputs listed in ~/.config/orgm/clock-screen are isolated screens (a clock):
-  # they sit far from the desktop, so the pointer can never reach them.
-  local isolated=''
-  isolated="$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/orgm/clock-screen" 2>/dev/null || true)"
-
   args=(--output "$primary" --auto --primary --pos 0x0)
   previous="$primary"
   for output in "${outputs[@]}"; do
     [[ "$output" == "$primary" ]] && continue
-    if grep -qxF "$output" <<<"$isolated"; then
-      args+=(--output "$output" --auto --pos 20000x0)
-      continue
-    fi
     args+=(--output "$output" --auto --right-of "$previous")
     previous="$output"
   done
