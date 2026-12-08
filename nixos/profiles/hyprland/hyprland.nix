@@ -34,6 +34,14 @@ in
   services.xserver.enable = false;
   services.displayManager.defaultSession = "hyprland";
 
+  # The pinned 26.05 compositor runs on glibc 2.42, but 26.11's Mesa (26.3) needs
+  # glibc 2.43: Hyprland then cannot dlopen libgallium and aborts at start with
+  # "Cannot open backend: no allocator available". Take the system Mesa from the
+  # same pin; the newer 26.11 applications load the older Mesa without problems.
+  hardware.graphics.package = lib.mkIf config.programs.hyprland.enable hyprlandPkgs.mesa;
+  hardware.graphics.package32 =
+    lib.mkIf config.programs.hyprland.enable hyprlandPkgs.pkgsi686Linux.mesa;
+
   programs.hyprland = {
     enable = true;
     xwayland.enable = true;
