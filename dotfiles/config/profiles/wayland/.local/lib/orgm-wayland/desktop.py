@@ -61,6 +61,7 @@ def control_commands():
         'accounts': ['gnome-online-accounts-gtk'], 'monitor': ['gnome-system-monitor'],
         'files': ['nautilus', '--new-window'],
         'displays': ['nwg-displays', '-n', '10'],
+        'screenshot': [shell, 'screenshot', 'region'],
     }
     if comp == 'hyprland':
         commands['displays'] = ['nwg-displays']
@@ -80,7 +81,7 @@ def control_controls():
         ('Espacios de trabajo', [('workspace-'+str(i),str(i),'workspace',str(i)) for i in range(1,11)]),
         ('Apariencia', [('wallpaper','Elegir fondo'), ('random-wallpaper','Fondo aleatorio','random-wallpaper',''),
          ('themes','Inicio y bloqueo'), ('widgets','Editar widgets'), ('displays','Pantallas')]),
-        ('Herramientas y sesión', [('clipboard','Portapapeles'), ('files','Archivos'), ('accounts','Cuentas en línea'), ('monitor','Monitor del sistema'), ('help','Atajos'), ('power','Bloquear / salir / apagar')]),
+        ('Herramientas y sesión', [('clipboard','Portapapeles'), ('screenshot','Captura de área'), ('files','Archivos'), ('accounts','Cuentas en línea'), ('monitor','Monitor del sistema'), ('help','Atajos'), ('power','Bloquear / salir / apagar')]),
     ]
     commands=control_commands()
     tools={'tablet':'orgm-tablet','keyboard':'orgm-osk','layout':'hyprctl' if SWAY.get('compositor')=='hyprland' else 'swaymsg',

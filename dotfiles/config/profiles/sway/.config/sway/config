@@ -141,6 +141,8 @@ bindsym --locked XF86MonBrightnessUp $exec sway-brightness-osd up
 bindsym --locked XF86MonBrightnessDown $exec sway-brightness-osd down
 bindsym Print $exec orgm-sway screenshot region
 bindsym Mod1+Print $exec orgm-sway screenshot region
+# Same shortcut on every compositor, for keyboards without a Print key.
+bindsym $mod+Mod1+s $exec orgm-sway screenshot region
 bindsym Ctrl+Print $exec orgm-sway screenshot full
 bindsym $mod+Print $exec record_screen_mp4
 bindsym $mod+Shift+Print $exec record_screen_gif

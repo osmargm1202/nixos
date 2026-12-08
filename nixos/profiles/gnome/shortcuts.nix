@@ -54,7 +54,11 @@ in
         "org/gnome/desktop/lockdown".disable-lock-screen = false;
         "org/gnome/desktop/screensaver".lock-enabled = true;
         "org/gnome/settings-daemon/plugins/media-keys".screensaver = [ "<Super>l" ];
-        "org/gnome/shell/keybindings".toggle-message-tray = [ "<Super>m" ];
+        "org/gnome/shell/keybindings" = {
+          toggle-message-tray = [ "<Super>m" ];
+          # Area screenshot UI without a Print key (same shortcut as Hyprland/Sway/i3).
+          show-screenshot-ui = [ "Print" "<Super><Alt>s" ];
+        };
         "org/gnome/shell/extensions/clipboard-indicator" = {
           enable-keybindings = true;
           toggle-menu = [ "<Super>v" ];

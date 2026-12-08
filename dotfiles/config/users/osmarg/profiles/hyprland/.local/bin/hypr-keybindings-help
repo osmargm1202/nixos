@@ -81,6 +81,7 @@ entries() {
       entry 'Win+V' 'Clipboard' 'cliphist + rofi'
       entry 'Win+Ctrl+.' 'Símbolos, emoji e iconos Nerd Font' 'rofi-symbols'
       entry 'Print' 'Screenshot área' 'grim/slurp/swappy'
+      entry 'Win+Alt+S' 'Screenshot área (sin tecla Print)' 'grim/slurp/swappy'
       entry 'Ctrl+Print' 'Screenshot pantalla' 'grim/swappy'
       entry 'Win+Print' 'Grabar pantalla MP4' 'record_screen_mp4'
       entry 'Win+Shift+Print' 'Grabar pantalla GIF' 'record_screen_gif'

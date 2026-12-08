@@ -74,6 +74,8 @@ function M.setup(programs)
   hl.bind("Print", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
   hl.bind("CTRL + Print", hl.dsp.exec_cmd("orgm-hyprland screenshot full"))
   hl.bind("ALT + Print", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
+  -- Same shortcut on every compositor, for keyboards without a Print key.
+  hl.bind(mainMod .. " + ALT + S", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
 
   hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("orgm-hyprland wallpaper-pick"))
   hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("orgm-hyprland wallpaper-random"))

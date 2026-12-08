@@ -74,6 +74,7 @@ entries() {
       entry 'Win+V' 'Clipboard' 'cliphist + rofi'
       entry 'Win+Ctrl+.' 'Símbolos, emoji e iconos Nerd Font' 'rofi-symbols'
       entry 'Print' 'Capturar y editar área' 'hyprshot/swappy'
+      entry 'Win+Alt+S' 'Capturar y editar área (sin tecla Print)' 'hyprshot/swappy'
       entry 'Ctrl+Print' 'Capturar y editar pantalla' 'hyprshot/swappy'
       ;;
     windows)
