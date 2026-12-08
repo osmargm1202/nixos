@@ -27,6 +27,17 @@
     '';
   };
 
+  options.orgm.macbook13.clockScreen = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = ''
+      Use the (partly damaged) internal panel as an isolated clock screen: it stays
+      enabled at boot but is not part of the desktop. The compositor layers
+      (dotfiles/config/hosts/macbook13) park it 20000 px away from the external
+      monitor, so the pointer cannot reach it, and run peaclock there.
+    '';
+  };
+
   config = {
     orgm.i3LightSession.enable = true;
     orgm.personalDesktop.enable = true;
@@ -57,7 +68,11 @@
         "nvme.noacpi=1"
         "nvme_core.default_ps_max_latency_us=0"
       ]
-      ++ lib.optional (!config.orgm.macbook13.internalDisplay) "video=eDP-1:d";
+      ++ lib.optional (
+        !config.orgm.macbook13.internalDisplay && !config.orgm.macbook13.clockScreen
+      ) "video=eDP-1:d";
+
+    environment.systemPackages = lib.optional config.orgm.macbook13.clockScreen pkgs.peaclock;
 
     # Wi-Fi (BCM4350 brcmfmac) and Bluetooth firmware come from linux-firmware.
     hardware.enableRedistributableFirmware = true;

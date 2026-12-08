@@ -11,3 +11,9 @@ require("lua.layout")
 require("lua.input")
 require("lua.keybindings").setup(programs)
 require("lua.windows-workspaces")
+
+-- Optional per-host module (lua/host.lua from a host layer); inert when absent.
+local ok, err = pcall(require, "lua.host")
+if not ok and not tostring(err):find("module 'lua.host' not found", 1, true) then
+  error(err)
+end

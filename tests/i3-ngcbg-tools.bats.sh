@@ -51,10 +51,10 @@ workspace_move_bindings=(
   'bindsym $mod+Shift+0 move container to workspace number $ws10; workspace number $ws10'
   'bindsym $mod+Ctrl+Home move container to workspace number $ws1; workspace number $ws1'
   'bindsym $mod+Ctrl+End move container to workspace number $ws10; workspace number $ws10'
-  'bindsym $mod+Ctrl+Page_Down move container to workspace prev; workspace prev'
-  'bindsym $mod+Ctrl+Page_Up move container to workspace next; workspace next'
-  'bindsym $mod+Ctrl+u move container to workspace prev; workspace prev'
-  'bindsym $mod+Ctrl+i move container to workspace next; workspace next'
+  'bindsym $mod+Ctrl+Page_Down move container to workspace prev_on_output; workspace prev_on_output'
+  'bindsym $mod+Ctrl+Page_Up move container to workspace next_on_output; workspace next_on_output'
+  'bindsym $mod+Ctrl+u move container to workspace prev_on_output; workspace prev_on_output'
+  'bindsym $mod+Ctrl+i move container to workspace next_on_output; workspace next_on_output'
 )
 for binding in "${workspace_move_bindings[@]}"; do
   grep -Fq "$binding" "$CONFIG" || fail "workspace move-and-follow binding missing: $binding"
