@@ -128,7 +128,9 @@ let
     ++ lib.optionals (hasProgram "steam") [ pkgs.steam-run ]
     ++ lib.optionals (hasProgram "containers") [ pkgs.podman-compose ]
     ++ lib.optionals (!config.orgm.personalDesktop.enable
-      && !builtins.elem profileName [ "hyprland" "i3" "ryoku" "sway" ]) [ pkgs.thunar ];
+      && !builtins.elem profileName [ "hyprland" "i3" "ryoku" "sway" ]) [ pkgs.thunar ]
+    # GNOME Camera (GTK4, PipeWire) runs under GNOME, Hyprland, Sway and i3 alike.
+    ++ lib.optionals config.orgm.personalDesktop.enable [ pkgs.snapshot ];
 in
 {
   # Boot menu shows "Generation N <label>, built on <date>" -- date is

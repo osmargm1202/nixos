@@ -71,6 +71,10 @@
     hardware.graphics.extraPackages = [ pkgs.intel-media-driver ];
     environment.sessionVariables.LIBVA_DRIVER_NAME = "iHD";
 
+    # FaceTime HD camera (Broadcom 14e4:1570). The driver is cached; the firmware is
+    # unfree and is extracted from Apple's OS X update at build time.
+    hardware.facetimehd.enable = true;
+
     # 2c/4t 15 W laptop: keep it cool and let the fans follow the SMC sensors.
     services.thermald.enable = true;
     services.mbpfan.enable = true;

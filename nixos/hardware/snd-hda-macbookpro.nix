@@ -37,6 +37,12 @@ let
         cp patch_cirrus/$f $hda/codecs/cirrus/
       done
       chmod -R u+w build
+      # Newer stable kernels turned codec->jacktbl from a snd_array into a linked
+      # list (jacktbl/jacktbl_last/jacktbl_used); the Apple code copies hda_jack.c
+      # helpers that touch it, so adapt them only when the kernel has the new API.
+      if grep -q jacktbl_used ${kernel.dev}/lib/modules/${kver}/source/include/sound/hda_codec.h; then
+        patch -p1 -d $hda/codecs/cirrus < ${./snd-hda-macbookpro-jacktbl-list.patch}
+      fi
       (cd $hda && patch -b -p1 < ../../patch_cs8409.c.diff && patch -b -p1 < ../../patch_cs8409.h.diff)
       make ${lib.escapeShellArgs moduleFlags} \
         -C ${kernel.dev}/lib/modules/${kver}/build M=$hda \

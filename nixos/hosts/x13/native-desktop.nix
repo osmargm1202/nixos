@@ -19,7 +19,7 @@ in {
       wantedBy = lib.mkForce [];
     };
     # Keep the imported UDisks2, GVfs, MTP/AFC and BlueZ infrastructure.
-    environment.systemPackages = [ pkgs.snapshot pkgs.gnome-sound-recorder ];
+    environment.systemPackages = [ pkgs.gnome-sound-recorder ];
     home-manager.users.${userName} = {
       options.home.packages = lib.mkOption {
         apply = packages: builtins.filter keep packages;
