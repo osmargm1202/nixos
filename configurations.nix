@@ -86,6 +86,9 @@ in
         ./nixos/profiles/gnome/shortcuts.nix
         ./nixos/profiles/gnome/login-background.nix
         { orgm.personalDesktop.enable = true; }
+        # The zen 7.0.10 pin from the NVIDIA module no longer builds its module tree
+        # on 26.11 ("modules.cer" missing): use the stable 6.18 kernel of 26.11 here.
+        ({ lib, pkgs, ... }: { boot.kernelPackages = lib.mkForce pkgs.linuxPackages; })
       ];
     };
     orgm-ryoku = historical.configurations.orgm-ryoku // {

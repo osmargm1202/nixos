@@ -10,6 +10,8 @@
 let
   cfg = config.orgm.multimedia;
   app = (pkgs.callPackage "${inputs.orgm-multimedia}/package.nix" { }).overridePythonAttrs (old: {
+    # 26.11 ships websockets 17; the app pins <17 but only uses its stable API.
+    pythonRelaxDeps = (old.pythonRelaxDeps or [ ]) ++ [ "websockets" ];
     patches = (old.patches or [ ]) ++ [
       ./multimedia/audio-controls.patch
       ./multimedia/native-apps.patch
