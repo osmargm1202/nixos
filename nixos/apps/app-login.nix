@@ -34,6 +34,12 @@ let
     tab-s6-lite = "100.125.69.28";
     jm-orgm = "100.72.189.87"; # Emilio's desktop
   };
+  # Devices that skip the login only on the hosts that opt in with
+  # `orgm.appLogin.trustedGroups = [ "<group>" ];`, so they are not trusted by every host.
+  deviceGroups = {
+    # SLCI server and its apps only (not Lenovo): the HP tablet that runs Zenon.
+    slci.hpebook = "100.95.142.65";
+  };
 in
 {
   imports = [
@@ -41,34 +47,46 @@ in
     inputs.app-login.nixosModules.default
   ];
 
-  services.app-login = {
-    instance = lib.mkDefault "orgm";
-    brand.template = lib.mkDefault "orgm";
-    mailFrom = lib.mkDefault "ORGM <acceso@orgm.com.do>";
-    owners = lib.mkDefault [ "osmargm1202@gmail.com" ];
-    settings = {
-      # "Remember this device": 7 days without a new code on this browser.
-      SSO_TTL = lib.mkDefault "168h";
-    };
-    bypassNetworks = [
-      "127.0.0.1/32"
-      "::1/128"
-    ]
-    ++ map (ip: "${ip}/32") (lib.attrValues trustedDevices);
-    # Temporary panel user; the password lives in sops (PANEL_PASSWORD).
-    panel.user = lib.mkIf hasPanel (lib.mkDefault "osmarg");
-    environmentFile = lib.mkIf (hasResend || hasPanel) config.sops.templates."app-login.env".path;
+  options.orgm.appLogin.trustedGroups = lib.mkOption {
+    type = lib.types.listOf (lib.types.enum (lib.attrNames deviceGroups));
+    default = [ ];
+    description = "Extra groups of Tailscale devices that skip the login on this host.";
   };
 
-  sops = lib.mkIf (cfg.enable && (hasResend || hasPanel)) {
-    age.keyFile = lib.mkDefault "/home/${userName}/.config/sops/age/keys.txt";
-    secrets.RESEND_API_KEY = lib.mkIf hasResend { sopsFile = resendFile; };
-    secrets.PANEL_PASSWORD = lib.mkIf hasPanel { sopsFile = panelFile; };
-    templates."app-login.env" = {
-      content =
-        lib.optionalString hasResend "RESEND_API_KEY=${config.sops.placeholder.RESEND_API_KEY}\n"
-        + lib.optionalString hasPanel "PANEL_PASSWORD=${config.sops.placeholder.PANEL_PASSWORD}\n";
-      restartUnits = [ "app-login.service" ];
+  config = {
+
+    services.app-login = {
+      instance = lib.mkDefault "orgm";
+      brand.template = lib.mkDefault "orgm";
+      mailFrom = lib.mkDefault "ORGM <acceso@orgm.com.do>";
+      owners = lib.mkDefault [ "osmargm1202@gmail.com" ];
+      settings = {
+        # "Remember this device": 7 days without a new code on this browser.
+        SSO_TTL = lib.mkDefault "168h";
+      };
+      bypassNetworks = [
+        "127.0.0.1/32"
+        "::1/128"
+      ]
+      ++ map (ip: "${ip}/32") (
+        lib.attrValues trustedDevices
+        ++ lib.concatMap (group: lib.attrValues deviceGroups.${group}) config.orgm.appLogin.trustedGroups
+      );
+      # Temporary panel user; the password lives in sops (PANEL_PASSWORD).
+      panel.user = lib.mkIf hasPanel (lib.mkDefault "osmarg");
+      environmentFile = lib.mkIf (hasResend || hasPanel) config.sops.templates."app-login.env".path;
+    };
+
+    sops = lib.mkIf (cfg.enable && (hasResend || hasPanel)) {
+      age.keyFile = lib.mkDefault "/home/${userName}/.config/sops/age/keys.txt";
+      secrets.RESEND_API_KEY = lib.mkIf hasResend { sopsFile = resendFile; };
+      secrets.PANEL_PASSWORD = lib.mkIf hasPanel { sopsFile = panelFile; };
+      templates."app-login.env" = {
+        content =
+          lib.optionalString hasResend "RESEND_API_KEY=${config.sops.placeholder.RESEND_API_KEY}\n"
+          + lib.optionalString hasPanel "PANEL_PASSWORD=${config.sops.placeholder.PANEL_PASSWORD}\n";
+        restartUnits = [ "app-login.service" ];
+      };
     };
   };
 }
