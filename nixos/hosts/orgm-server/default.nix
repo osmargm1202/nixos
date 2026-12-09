@@ -80,6 +80,9 @@
       settings.CODEMAN_NEW_SESSION_AGENTS = "codex,claude,pi";
     };
 
+    # Its tailnet name is `orgm`: login-orgm.or-gm.com (should app-login ever run here).
+    orgm.appLogin.name = "orgm";
+
     system.nixos.label = "orgm-server";
     systemd.defaultUnit = "multi-user.target";
 

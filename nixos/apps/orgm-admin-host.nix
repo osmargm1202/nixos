@@ -1,10 +1,15 @@
-# Services moved from the old orgm server: ORGM Admin (flake: services.orgm-admin) and
-# Vaultwarden, published through their own Cloudflare Tunnel `lenovo` (remote ingress:
+# ORGM Admin host (flake: services.orgm-admin + Postgres + MinIO) and the Cloudflare
+# Tunnel `lenovo` that publishes it together with Vaultwarden (remote ingress:
 # vw.or-gm.com, admin-api.or-gm.com, admin-s3.or-gm.com). The private admin panel
 # (adm.or-gm.com) is only reachable from Tailscale.
+#
+# Portable: the host that should run it sets `orgm.adminHost.enable = true`. Only ONE
+# host may run the tunnel connector and own the data (Lenovo today; macbook13 after the
+# cutover, see nixos/hosts/macbook13/README.md).
 { config, inputs, lib, pkgs, userName, ... }:
 let
-  secrets = ../../../secrets/shared;
+  cfg = config.orgm.adminHost;
+  secrets = ../../secrets/shared;
   tailnet = [ "100.64.0.0/10" "fd7a:115c:a1e0::/48" "127.0.0.1" "::1" ];
   acl = lib.concatMapStrings (c: "allow ${c};\n") tailnet + "deny all;";
   adminPort = 8015;
@@ -96,10 +101,14 @@ in
   imports = [
     inputs.sops-nix.nixosModules.sops
     inputs.orgm-admin.nixosModules.default
-    ../../apps/cloudflared-token.nix
-    { config = legacyMinio.config; }
+    ./cloudflared-token.nix
   ];
 
+  options.orgm.adminHost.enable = lib.mkEnableOption "ORGM Admin backend, Postgres, MinIO and the Cloudflare tunnel";
+
+  config = lib.mkIf cfg.enable (lib.mkMerge [
+  legacyMinio.config
+  {
   # MinIO 2025-10-15 is flagged insecure in nixpkgs 26.05 (abandoned upstream). Accepted
   # only with these mitigations: loopback bind, no console, only GET/HEAD of the public
   # bucket leaves the host (admin-s3 vhost below), panel limited to Tailscale.
@@ -223,4 +232,6 @@ in
       locations."/".return = "404";
     };
   };
+  }
+  ]);
 }

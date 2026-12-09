@@ -47,6 +47,17 @@ in
     inputs.app-login.nixosModules.default
   ];
 
+  options.orgm.appLogin.name = lib.mkOption {
+    type = lib.types.str;
+    default = config.networking.hostName;
+    defaultText = lib.literalExpression "config.networking.hostName";
+    description = ''
+      Machine name used for the login page: login-<name>.or-gm.com. It is the Tailscale
+      name of the machine (orgm-server's hostName is "orgm-server" but it is `orgm` on the
+      tailnet, and login-orgm.or-gm.com already exists for it).
+    '';
+  };
+
   options.orgm.appLogin.trustedGroups = lib.mkOption {
     type = lib.types.listOf (lib.types.enum (lib.attrNames deviceGroups));
     default = [ ];

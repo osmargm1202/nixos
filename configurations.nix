@@ -41,8 +41,17 @@ in
       hardware = ./nixos/hosts/x13/hardware-configuration.nix;
       extraModules = [ ./nixos/hosts/x13/default.nix ./nixos/profiles/server-ssh-aliases.nix ];
     };
-    # MacBookPro14,1 test desktop (osmarg profile), later an unattended server.
+    # MacBookPro14,1 as an unattended server (automations and administrative processes,
+    # hub orgm.or-gm.com); see nixos/hosts/macbook13/README.md.
     macbook13 = {
+      role = "terminal";
+      hostName = "macbook13";
+      userName = "osmarg";
+      hardware = ./nixos/hosts/macbook13/hardware-configuration.nix;
+      extraModules = [ ./nixos/hosts/macbook13/server.nix ];
+    };
+    # The phase A desktop test of the same machine (GNOME + Hyprland + i3), kept for reference.
+    macbook13-desktop = {
       role = "desktop";
       hostName = "macbook13";
       profileName = "gnome";

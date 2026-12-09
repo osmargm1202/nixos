@@ -12,12 +12,15 @@
 #     description = "Para qué es este servidor"; };
 # No login in front of Codeman: the hub answers only over Tailscale (tailnetOnly), so who
 # gets in is decided by who reaches the tailnet or ssh. A host that turns on app-login for
-# its other apps (lenovo: automation) gets its login page at login.<domain>.
+# its other apps gets its login page at login-<host>.or-gm.com (orgm.appLogin.name, the
+# machine's name: login-lenovo, login-macbook13, login-orgm...). Hub domains by host
+# (docs/hosts-roles.md): lenovo dis, macbook13 orgm, orgm (orgm-server) orgm-server,
+# slci slci.slci, hpebook zenon, nextcloud nextcloud (all under or-gm.com).
 let
   cfg = config.services.orgm-agents;
   login = config.services.app-login;
   # A DNS name points at one Tailscale IP only, so each host has its own login page.
-  loginHost = "login.${cfg.domain}";
+  loginHost = "login-${config.orgm.appLogin.name}.or-gm.com";
 in
 {
   imports = [

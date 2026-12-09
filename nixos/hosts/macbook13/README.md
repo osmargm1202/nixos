@@ -1,4 +1,4 @@
-# macbook13
+# macbook13 (server)
 
 MacBookPro14,1 (2017 13", no Touch Bar, no T2 chip). Hardware verified 2026-12-07 from the NixOS live ISO.
 
@@ -12,16 +12,47 @@ MacBookPro14,1 (2017 13", no Touch Bar, no T2 chip). Hardware verified 2026-12-0
 | Internal panel | 2560x1600, **faulty (goes black)** -> disabled with `video=eDP-1:d`; external monitor only |
 | Battery | `A1713` / part 020-00946 (11.4 V, 54.5 Wh). Measured `charge_full` 979 mAh vs 4790 design (~20 %), 455 cycles |
 
-## Phases
-- **A (now)**: desktop test with the shared osmarg profile (GNOME + Hyprland + light i3), same as x13/envy/osmar.
-  Only deviations: no fingerprint, no Steam/emulators, `../x13/webapps.nix`, `../x13/native-desktop.nix`, `../x13/bitwarden.nix` reused.
-- **B (later, user decides)**: unattended server with the light orgm services (orgm-admin, Postgres, MinIO, Vaultwarden,
-  cloudflared, nginx) that Lenovo runs today; Lenovo keeps the SLCI Zenon Windows VM (GPU passthrough needs its T500).
-  No LUKS on purpose. Add a `specialisation.server` (see `../x13/server.nix`) or a separate server entry then.
-  Applesmc exposes no charge limit: keep the new battery out of a permanent-AC server if possible.
-  **Phase B display**: with no desktop, run a `cage` kiosk (`pkgs.cage`) on tty1 with `kitty -e peaclock` so the
-  damaged panel shows the clock. `peaclock` is already installed. Not as a second screen of the desktop: that was
-  tried (2026-12-08) and GDM took the internal panel as the main screen, leaving the session unusable.
+## Role (2026-12-09): server for automations and administrative processes
+`macbook13` is now an unattended **server** (`nixosConfigurations.macbook13`, role `terminal`,
+`server.nix`); hub `orgm.or-gm.com`, login `login-macbook13.or-gm.com`. The phase A desktop is kept as
+`nixosConfigurations.macbook13-desktop` (`default.nix`, `gnome.nix`). Reparto completo de equipos:
+`docs/hosts-roles.md`. No LUKS on purpose; no GUI (internal panel off, external monitor not needed);
+Podman rootless with linger, no Docker. Applesmc exposes no charge limit: keep the weak battery
+(~20 % of design) in mind on permanent AC.
+
+Capacity: 2c/4t and 7.6 GB RAM (+ zram). Admin (FastAPI), Postgres, MinIO and Vaultwarden are light;
+the Automation containers (controller, claro, edeeste, tss with Chromium workers) are the heavy part:
+run them one by one after the cutover and watch `free -h` / `btop`.
+
+### Two stages, one flag (`orgm.macbook13.services.enable`)
+- **standby (now):** base server, Tailscale, Codeman hub, Podman, `~/Code` with the five projects
+  (code only; `orgm-automation/data` stays on Lenovo). Nothing from Lenovo's production runs here.
+  The cutover closure is pre-built and pre-copied to the Mac, so the switch is quick.
+- **cutover (needs the owner's explicit OK):** ORGM Admin + Postgres 17 + MinIO, Vaultwarden, the
+  Cloudflare tunnel `lenovo`, Automation proxy, app-login (`login-macbook13.or-gm.com`).
+
+### Cutover (Lenovo -> macbook13), in this order
+1. **Hub names first:** deploy Lenovo with the hub at `dis.or-gm.com` (already in `lenovo/server.nix`)
+   and confirm `dis.or-gm.com` answers. Only then set `orgm.macbook13.hubDns = true`
+   (otherwise both hosts fight for `orgm.or-gm.com`).
+2. Data, with the Lenovo services stopped (never two writers, never two tunnel connectors):
+   - Postgres: `pg_dumpall` on Lenovo -> `/var/lib/orgm-admin-import/postgres.sql` on the Mac
+     (the module restores it on first start; verify row counts and a SHA-256 on both sides).
+   - MinIO: copy `/var/lib/orgm-admin/minio` (data + config, both buckets) keeping owners.
+   - Vaultwarden: `/var/lib/vaultwarden` (db + `-wal`/`-shm` together, `rsa_key.pem`, `config.json`,
+     `attachments/`, `sends/`) owned by `vaultwarden`.
+   - Automation: `~/Code/orgm-automation/data` (stop the containers on Lenovo first; its AGENTS.md:
+     no two executors, no repeated payments) and rsync the working tree once more.
+3. Move the Cloudflare tunnel connector: stop `cloudflared-tunnel` on Lenovo, start it on the Mac
+   (same token, `secrets/shared/cloudflared-lenovo.yaml`). DNS (`vw`, `admin-s3` CNAME to the tunnel,
+   `adm.or-gm.com` A to the Mac's Tailscale IP) changes only at this step.
+4. Set `orgm.macbook13.services.enable = true` (and `hubDns = true`), commit, deploy with
+   `sudo nixos-rebuild switch --flake path:/home/osmarg/Hobby/nixos#macbook13`.
+5. Lenovo: remove `orgm.adminHost.enable`, `orgm.vaultwarden.enable`, `orgm-automation.nix` and the
+   tunnel from `lenovo/server.nix`; update `lenovo/PENDING.md`.
+6. `orgm-nextcloud` (Arch + i3 container with the sync client): developed and tested on Lenovo first,
+   deployed here after its own acceptance tests (`~/Code/orgm-nextcloud/readme.md`). PostgreSQL dumps
+   go to `server.or-gm.com:/home/osmarg/backups/orgm-admin/macbook13/postgresql/` (SHA-256 verified).
 
 ## GPU / display policy
 Compositors render on the Iris GPU (`hardware.graphics`, `intel-media-driver`, `LIBVA_DRIVER_NAME=iHD`).

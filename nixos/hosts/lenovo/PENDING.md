@@ -8,6 +8,24 @@ Despliegue: `sudo nixos-rebuild switch --flake path:/home/osmarg/Hobby/nixos#len
 (o `nh os switch -H lenovo-server`). **Siempre desde este repo en Git**, nunca desde
 copias sueltas (ver incidente 2026-12-07).
 
+## Reparto de equipos (2026-12-09): Lenovo pasa a diseño
+
+Ver `docs/hosts-roles.md`. Decidido por el dueño, **traspaso aún NO autorizado**: hasta que lo diga,
+Lenovo sigue sirviendo admin, Vaultwarden, túnel y ORGM Automation y la VM Windows/Zenon.
+- Hub Codeman de Lenovo: `dis.or-gm.com` (ya en `server.nix`, sin desplegar; hoy sigue en
+  `orgm.or-gm.com`). Login: `login-lenovo.or-gm.com`. `orgm.or-gm.com` pasa a macbook13: el hub de
+  Lenovo debe moverse **antes** (si no, dos hosts gestionan el mismo registro DNS).
+- A macbook13 (Podman rootless, sin Docker; 2 núcleos, 7.6 GB): `orgm-admin-backend` (+Postgres,
+  MinIO), Vaultwarden, túnel `lenovo`, `orgm-automation`, `orgm-nextcloud`, `amux`, `app-login`.
+  El código ya está copiado en `macbook13:~/Code` (sin `data/`); el procedimiento y el orden están en
+  `../macbook13/README.md` (sección Cutover). El módulo `orgm-admin` es ahora `../../apps/orgm-admin-host.nix`
+  (`orgm.adminHost.enable`; al traspasar, quitarlo de `server.nix`).
+- Desde osmar a Lenovo: copiados (snapshot) `calc`, `calc-cli`, `calc-cli-1020`, `orgm-aa`, `orgm-apant`,
+  `orgm-grd`, `orgm-lux`, `orgm-me440`, `orgm-san`, `orgm-assets`, `scan-planos` en `~/Code`.
+- Diseño en Lenovo (por hacer): sin GUI; contenedor Arch + i3 con Blender y CADCraft y la GPU asignada
+  (hoy la T500 está en `vfio-pci` para la VM Windows: sólo se libera cuando Zenon salga a hpebook);
+  acceso remoto visual; MCP cadcraft, blender y gmail; `orgm-nextcloud` sólo con las carpetas en curso.
+
 ## Qué hay en Lenovo (servicios en producción)
 
 | Servicio | Dónde se define | Notas |

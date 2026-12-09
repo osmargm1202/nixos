@@ -10,7 +10,7 @@
   services.orgm-automation = {
     # Development runs Compose manually; enable this only for formal promotion.
     enable = false;
-    proxy.enable = true;
+    proxy.enable = lib.mkDefault true;
     user = userName;
     uid = 1000;
     gid = 1000;
