@@ -70,6 +70,14 @@ in
           sopsFile = ../../secrets/shared/windows-rdp.yaml;
           mode = "0400";
         };
+        WINDOWS_RDP_USER_HPEBOOK = {
+          sopsFile = ../../secrets/shared/windows-rdp.yaml;
+          mode = "0400";
+        };
+        WINDOWS_RDP_PASSWORD_HPEBOOK = {
+          sopsFile = ../../secrets/shared/windows-rdp.yaml;
+          mode = "0400";
+        };
         WINDOWS_RDP_USER_INTEGRA_WINDOWS = {
           sopsFile = ../../secrets/shared/windows-rdp.yaml;
           mode = "0400";
@@ -90,6 +98,8 @@ in
       WINDOWS_RDP_TONY_WINDOWS_PASSWORD_FILE = config.sops.secrets.WINDOWS_RDP_PASSWORD_TONY_WINDOWS.path;
       WINDOWS_RDP_HP_WINDOWS_USER_FILE = config.sops.secrets.WINDOWS_RDP_USER_HP_WINDOWS.path;
       WINDOWS_RDP_HP_WINDOWS_PASSWORD_FILE = config.sops.secrets.WINDOWS_RDP_PASSWORD_HP_WINDOWS.path;
+      WINDOWS_RDP_HPEBOOK_USER_FILE = config.sops.secrets.WINDOWS_RDP_USER_HPEBOOK.path;
+      WINDOWS_RDP_HPEBOOK_PASSWORD_FILE = config.sops.secrets.WINDOWS_RDP_PASSWORD_HPEBOOK.path;
       WINDOWS_RDP_INTEGRA_WINDOWS_USER_FILE = config.sops.secrets.WINDOWS_RDP_USER_INTEGRA_WINDOWS.path;
       WINDOWS_RDP_INTEGRA_WINDOWS_PASSWORD_FILE = config.sops.secrets.WINDOWS_RDP_PASSWORD_INTEGRA_WINDOWS.path;
     };
