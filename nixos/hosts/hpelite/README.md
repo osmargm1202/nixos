@@ -1,5 +1,21 @@
 # hpelite
 
+**Status (2026-12-09): shelved.** The tablet keeps Windows 11 Pro (reset to a clean install by the owner) and
+will run Zenon, reachable over Tailscale by the agent that configures it. This host and the installer are kept
+for a future Linux install; nothing here is deployed. Linux was never installed: the Wi-Fi problem in the stock
+installer was not diagnosed.
+
+## How the installer ISO was built (2026-12-09)
+`nixos/hosts/hpelite/installer.nix` is the minimal 26.11 ISO plus NetworkManager, redistributable firmware,
+usbmuxd, SSH (owner's key for root and `nixos`) and diagnostic tools. It is exposed as the flake output
+`nixosConfigurations.hpelite-installer` (see `flake.nix`).
+```sh
+nix build .#nixosConfigurations.hpelite-installer.config.system.build.isoImage -o hpelite-iso
+ls hpelite-iso/iso/*.iso      # nixos-minimal-26.11.<date>-x86_64-linux.iso, about 1.5 GB
+sudo dd if=hpelite-iso/iso/*.iso of=/dev/sdX bs=4M status=progress oflag=sync
+```
+Takes a few minutes (mostly squashfs); everything else is cached. The last copy is `~/hpelite-installer.iso` on osmar.
+
 HP Elite x2 1012 G2 (detachable 12" tablet). Hardware read from the Windows `dxdiag` on 2026-12-09.
 
 | | |
