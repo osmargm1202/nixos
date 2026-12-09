@@ -24,6 +24,20 @@ Capacity: 2c/4t and 7.6 GB RAM (+ zram). Admin (FastAPI), Postgres, MinIO and Va
 the Automation containers (controller, claro, edeeste, tss with Chromium workers) are the heavy part:
 run them one by one after the cutover and watch `free -h` / `btop`.
 
+### Status 2026-12-09: CUTOVER DONE
+The services run on macbook13 (`orgm.macbook13.services.enable = true`); Lenovo no longer defines them (its
+copies of `/var/lib/orgm-admin`, `/var/lib/vaultwarden` and `~/Code/orgm-automation/data` are untouched backups: delete
+once the owner is satisfied). What was done, for the record:
+- Order used: hub `dis.or-gm.com` on Lenovo first, then Lenovo's automation containers, tunnel, admin, MinIO,
+  Postgres and Vaultwarden were stopped; `pg_dumpall` (29 tables, SHA-256 checked), `/var/lib/orgm-admin/minio` and
+  `/var/lib/vaultwarden` (2 users / 335 ciphers, identical) went over as a tar with checksums; automation `data/` was
+  copied with `podman unshare tar` (keeps the subuid owners) and the five `:latest` images with `podman save -m | podman load`
+  (IDs identical). DNS: `adm`/`automation` A records now point at 100.116.128.87; `vw`/`admin-s3` follow the tunnel.
+- Running here: controller, claro, edeeste (as on Lenovo); `tss` and `backup` were not running there and are not started.
+- The Mac's Wi-Fi gives ~2 MB/s: moving 7 GB of images took ~1 h. Keep that in mind for the next big transfer.
+- `nix copy` to this host fails (not a trusted user): build here with `nix build` after `rsync` of the repo; private GitHub
+  flake inputs must be copied first (`nix copy` of their `outPath`, content-addressed) and rooted in `~/stage/input-*`.
+
 ### Two stages, one flag (`orgm.macbook13.services.enable`)
 - **standby (now):** base server, Tailscale, Codeman hub, Podman, `~/Code` with the five projects
   (code only; `orgm-automation/data` stays on Lenovo). Nothing from Lenovo's production runs here.

@@ -48,16 +48,19 @@ y los procesos SLCI. Windows 11 Pro; sin tmux, el agente se maneja por SSH/Power
 **nextcloud — nube.** Sin cambios de rol; hoy el SSH de `osmarg` está denegado por la política de
 Tailscale (hay que permitirlo en la consola de administración de Tailscale).
 
-## Estado y pendientes del reparto
+## Estado y pendientes del reparto (2026-12-09, noche)
 
-- Cambios de configuración ya escritos (en este repo): dominios del hub y regla `login-<nombre>`,
-  `macbook13` como servidor (`nixos/hosts/macbook13/server.nix`), módulo compartido
-  `nixos/apps/orgm-admin-host.nix` (antes `lenovo/orgm-admin.nix`, con
-  `orgm.adminHost.enable`), Lenovo con hub `dis.or-gm.com`.
-- **Orden obligatorio del DNS:** Lenovo pasa a `dis.or-gm.com` **antes** de que macbook13 gestione
-  `orgm.or-gm.com` (`orgm.macbook13.hubDns = true`); si no, dos hosts se disputan el registro.
-- **El traspaso de servicios Lenovo → macbook13 NO está autorizado todavía.** Hasta entonces Lenovo
-  sigue sirviendo admin, Vaultwarden, túnel y automatización.
-- `hpebook` no tiene agente propio todavía; `nextcloud` no admite SSH de `osmarg`.
-- Accesos personales: `x13`, `osmar` y `envy` ya están en la lista de dispositivos de confianza de
-  app-login; falta repartir sus llaves SSH públicas a todos los equipos (x13 y envy estaban apagados).
+- **Hecho:** hubs `dis.or-gm.com` (Lenovo) y `orgm.or-gm.com` (macbook13) en marcha; macbook13 es servidor y ya
+  ejecuta admin, Vaultwarden, túnel Cloudflare y automation (traspaso autorizado por el dueño y completado);
+  Lenovo ya no los define. Proyectos de `~/Code` de osmar copiados a Lenovo (todos); código de amux, app-login,
+  orgm-admin-backend, orgm-automation y orgm-nextcloud en macbook13. Sesiones de agentes reubicadas con su
+  historial: osmar → Lenovo (hub dis), Lenovo → macbook13 (hub orgm). Usuario de nextcloud renombrado `osmar` → `osmarg`.
+- **Pendiente del dueño:** `/login` de Claude en Lenovo y macbook13 (los agentes Claude reanudados esperan);
+  login de GitHub en hpebook (SLC-SCADA Update); contraseña de la cuenta Nextcloud del agente (`NC_PASSWORD`).
+- **hpebook / Zenon:** el agente `slc-scada` (slci) termina la verificación en hpebook y, cuando todo esté probado,
+  para `lenovo-windows` (`sudo systemctl stop lenovo-windows`). Tras eso la GPU T500 de Lenovo queda libre para el
+  contenedor Arch+i3 de diseño.
+- **Diseño en Lenovo (por hacer):** contenedor Arch+i3 con Blender y CADCraft y la GPU, acceso remoto, MCP
+  cadcraft/blender/gmail, `orgm-nextcloud` con solo las carpetas en curso.
+- **Dudas abiertas:** `nextcloud.or-gm.com` ya es el sitio de Nextcloud (IP pública 89.117.72.77), no hay un hub
+  Codeman en ese equipo; x13 apagado: falta su llave SSH.

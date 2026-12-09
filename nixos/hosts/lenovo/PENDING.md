@@ -10,8 +10,10 @@ copias sueltas (ver incidente 2026-12-07).
 
 ## Reparto de equipos (2026-12-09): Lenovo pasa a diseño
 
-Ver `docs/hosts-roles.md`. Decidido por el dueño, **traspaso aún NO autorizado**: hasta que lo diga,
-Lenovo sigue sirviendo admin, Vaultwarden, túnel y ORGM Automation y la VM Windows/Zenon.
+Ver `docs/hosts-roles.md`. Decidido por el dueño, **traspaso HECHO el 2026-12-09**: admin, Vaultwarden, túnel y
+ORGM Automation corren en macbook13 y Lenovo ya no los define (sus datos viejos siguen en disco como respaldo:
+`/var/lib/orgm-admin`, `/var/lib/vaultwarden`, `~/Code/orgm-automation/data`). La VM Windows/Zenon sigue hasta que
+`slc-scada` verifique hpebook y pare `lenovo-windows`.
 - Hub Codeman de Lenovo: `dis.or-gm.com` (ya en `server.nix`, sin desplegar; hoy sigue en
   `orgm.or-gm.com`). Login: `login-lenovo.or-gm.com`. `orgm.or-gm.com` pasa a macbook13: el hub de
   Lenovo debe moverse **antes** (si no, dos hosts gestionan el mismo registro DNS).
