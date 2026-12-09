@@ -7,10 +7,10 @@ installer was not diagnosed.
 
 ## How the installer ISO was built (2026-12-09)
 `nixos/hosts/hpelite/installer.nix` is the minimal 26.11 ISO plus NetworkManager, redistributable firmware,
-usbmuxd, SSH (owner's key for root and `nixos`) and diagnostic tools. It is exposed as the flake output
-`nixosConfigurations.hpelite-installer` (see `flake.nix`).
+usbmuxd, SSH (owner's key for root and `nixos`) and diagnostic tools. It is exposed as the flake package
+`hpelite-installer-iso` (see `flake.nix`).
 ```sh
-nix build .#nixosConfigurations.hpelite-installer.config.system.build.isoImage -o hpelite-iso
+nix build .#hpelite-installer-iso -o hpelite-iso
 ls hpelite-iso/iso/*.iso      # nixos-minimal-26.11.<date>-x86_64-linux.iso, about 1.5 GB
 sudo dd if=hpelite-iso/iso/*.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
@@ -29,7 +29,7 @@ HP Elite x2 1012 G2 (detachable 12" tablet). Hardware read from the Windows `dxd
 
 ## Install (erases Windows 11)
 The tablet has no Ethernet, so the installer must bring its own network path.
-1. Build the USB image on the PC: `nix build .#nixosConfigurations.hpelite-installer.config.system.build.isoImage`
+1. Build the USB image on the PC: `nix build .#hpelite-installer-iso`
    and write it with `sudo dd if=result/iso/*.iso of=/dev/sdX bs=4M status=progress oflag=sync`.
    It is the minimal ISO plus NetworkManager (`nmtui`), all redistributable firmware, SSH with the owner's key,
    and `usbmuxd` (iPhone tethering).

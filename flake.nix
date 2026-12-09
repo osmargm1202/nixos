@@ -125,13 +125,7 @@
             };
           };
 
-          nixosConfigurations = builtConfigurations // configurationAliases // {
-            # Installer USB for the HP Elite x2 (no Ethernet): see nixos/hosts/hpelite/README.md.
-            hpelite-installer = nixpkgs.lib.nixosSystem {
-              system = hostSystem;
-              modules = [ ./nixos/hosts/hpelite/installer.nix ];
-            };
-          };
+          nixosConfigurations = builtConfigurations // configurationAliases;
         };
 
       perSystem =
@@ -157,6 +151,13 @@
 
           packages = orgmPackages // {
             orgm-multimedia = pkgs.callPackage "${inputs.orgm-multimedia}/package.nix" { };
+            # Installer USB for the HP Elite x2 (no Ethernet): see nixos/hosts/hpelite/README.md.
+            # Not a nixosConfiguration: it has no Home Manager user like the hosts do.
+            hpelite-installer-iso =
+              (nixpkgs.lib.nixosSystem {
+                inherit system;
+                modules = [ ./nixos/hosts/hpelite/installer.nix ];
+              }).config.system.build.isoImage;
             inherit
               engram
               braveOrigin

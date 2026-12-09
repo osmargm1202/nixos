@@ -2,7 +2,7 @@
 # Wi-Fi (Intel 8265, iwlwifi) with NetworkManager; USB Ethernet, Android and
 # iPhone tethering drivers are in the kernel; SSH is open with the owner's key so
 # nixos-anywhere can install from the PC once the tablet has any network.
-#   nix build .#nixosConfigurations.hpelite-installer.config.system.build.isoImage
+#   nix build .#hpelite-installer-iso
 { config, lib, pkgs, modulesPath, ... }:
 {
   imports = [ (modulesPath + "/installer/cd-dvd/installation-cd-minimal.nix") ];
