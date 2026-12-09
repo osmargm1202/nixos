@@ -14,7 +14,7 @@ HP Elite x2 1012 G2 (detachable 12" tablet). Hardware read from the Windows `dxd
 ## Install (erases Windows 11)
 The tablet has no Ethernet, so the installer must bring its own network path.
 1. Build the USB image on the PC: `nix build .#nixosConfigurations.hpelite-installer.config.system.build.isoImage`
-   and write it with `sudo dd if=result/iso/hpelite-installer.iso of=/dev/sdX bs=4M status=progress oflag=sync`.
+   and write it with `sudo dd if=result/iso/*.iso of=/dev/sdX bs=4M status=progress oflag=sync`.
    It is the minimal ISO plus NetworkManager (`nmtui`), all redistributable firmware, SSH with the owner's key,
    and `usbmuxd` (iPhone tethering).
 2. BIOS: press **F10** at the HP logo, disable Secure Boot (or enroll it later), boot the USB with **F9** / Esc.
