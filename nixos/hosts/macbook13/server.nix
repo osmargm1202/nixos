@@ -118,6 +118,10 @@ in
       # Rootless Podman only (no Docker): the projects ship Compose files run with
       # `podman-compose`, as on Lenovo. Images live under the user's home.
 
+      # Containers with `restart: unless-stopped` (orgm-automation) come back after a reboot:
+      # the user's podman-restart.service runs at boot thanks to linger.
+      systemd.user.services.podman-restart.wantedBy = [ "default.target" ];
+
       # This server's own agent hub (automations and administrative processes).
       services.orgm-agents = {
         enable = true;
