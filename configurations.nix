@@ -48,7 +48,11 @@ in
       hostName = "macbook13";
       userName = "osmarg";
       hardware = ./nixos/hosts/macbook13/hardware-configuration.nix;
-      extraModules = [ ./nixos/hosts/macbook13/server.nix ];
+      extraModules = [
+        ./nixos/hosts/macbook13/server.nix
+        # Lenovo's services handed over on 2026-12-09 (see nixos/hosts/macbook13/README.md).
+        { orgm.macbook13.services.enable = true; }
+      ];
     };
     # The phase A desktop test of the same machine (GNOME + Hyprland + i3), kept for reference.
     macbook13-desktop = {

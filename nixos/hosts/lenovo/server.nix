@@ -21,10 +21,7 @@ in {
     ../../tmux
     ../../apps/sops.nix
     ../../apps/nextcloud-server.nix
-    ../../apps/vaultwarden.nix
-    ../../apps/orgm-admin-host.nix
     ../../apps/orgm-agents.nix
-    ../../apps/orgm-automation.nix
   ];
 
   # Retain headless services and CLI tools without building a desktop session.
@@ -42,11 +39,11 @@ in {
     description = "Diseño: cálculo, planos y modelado";
     settings.CODEMAN_NEW_SESSION_AGENTS = "codex,claude,pi";
   };
-  # The emailed-code login stays for automation.or-gm.com only (not for Codeman).
-  services.app-login.enable = true;
-  orgm.adminHost.enable = true;
-  # Vaultwarden pasa de orgm a Lenovo; los datos se copian a /var/lib/vaultwarden.
-  orgm.vaultwarden.enable = true;
+  # System sops must read its age key from the root disk: /home is a separate partition and the
+  # systemd initrd activates secrets before it is mounted (502 incident, 2026-12-07).
+  sops.age.keyFile = "/var/lib/sops-nix/key.txt";
+  # Admin, Vaultwarden, the Cloudflare tunnel `lenovo` and ORGM Automation moved to macbook13
+  # on 2026-12-09 (nixos/hosts/macbook13/README.md); Lenovo is the design server now.
   systemd.defaultUnit = "multi-user.target";
   # Keep the existing server mode's network access for its deployed services.
   networking.firewall.allowedTCPPorts = [ 80 443 7236 24800 27015 27036 27037 53317 ];

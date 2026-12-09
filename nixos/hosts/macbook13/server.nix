@@ -30,10 +30,10 @@ in
     services.enable = lib.mkEnableOption "the services that Lenovo hands over (admin, Vaultwarden, tunnel, automation proxy)";
     hubDns = lib.mkOption {
       type = lib.types.bool;
-      default = false;
+      default = true;
       description = ''
-        Keep orgm.or-gm.com pointed at this host's Tailscale IP. Turn it on only after
-        Lenovo's hub has moved to dis.or-gm.com, or both hosts fight over the record.
+        Keep orgm.or-gm.com pointed at this host's Tailscale IP. Lenovo's hub moved to
+        dis.or-gm.com on 2026-12-09; before that move both hosts fought over the record.
       '';
     };
     internalDisplay = lib.mkOption {
