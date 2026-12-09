@@ -418,22 +418,25 @@ build_targets() {
     | map({
         host: ((.HostName // .HostInfo.HostName // "") | ascii_downcase),
         ip: (.TailscaleIPs[0] // "sin-ip"),
-        state: (if (.Online // false) then "online" else "offline" end)
+        state: (if (.Online // false) then "online" else "offline" end),
+        os: ((.OS // "") | ascii_downcase)
       })
     | map(select(.host != ""))
     | sort_by(.host)
     | .[]
-    | "\(.host)\t\(.ip)\t\(.state)"
+    | "\(.host)\t\(.ip)\t\(.state)\t\(.os)"
   ')"; then
     echo "Warning: could not parse Tailscale status; showing local Windows only." >&2
     return 0
   fi
 
-  while IFS=$'\t' read -r host ip state; do
+  # RDP targets: any Tailscale peer running Windows (whatever its name), plus
+  # orgm/lenovo, the Linux hosts that forward RDP to their Windows VM.
+  while IFS=$'\t' read -r host ip state os; do
     [[ -n "$host" && "$host" != "$LOCAL_WINDOWS_NAME" ]] || continue
     case "$host" in
       *windows* | orgm | lenovo) ;;
-      *) continue ;;
+      *) [[ "$os" == windows ]] || continue ;;
     esac
     [[ "$state" == online ]] || continue
     if [[ "$ip" == sin-ip ]]; then
@@ -445,12 +448,6 @@ build_targets() {
     else
       append_target "Tailscale | $host | RDP | clave interactiva" "rdp-tailscale-interactive" "$host" "$ip"
     fi
-  done <<<"$peers"
-
-  while IFS=$'\t' read -r host ip state; do
-    [[ "$state" == online && ( "$host" == orgm || "$host" == lenovo ) ]] || continue
-    [[ "$ip" == sin-ip ]] && continue
-    append_target "Tailscale | $host | Moonlight" "moonlight" "$host" "$ip"
   done <<<"$peers"
 }
 
@@ -507,29 +504,6 @@ choose_target() {
     fi
     echo "Selecciona un número válido." >&2
   done
-}
-
-do_moonlight_connect() {
-  local address="$1" apps app
-
-  if ! command -v flatpak &>/dev/null || ! flatpak info com.moonlight_stream.Moonlight &>/dev/null; then
-    echo "Error: Flatpak Moonlight is not installed." >&2
-    notify_user "Moonlight no disponible" "Instala com.moonlight_stream.Moonlight para conectar."
-    return 1
-  fi
-  if ! apps="$(flatpak run com.moonlight_stream.Moonlight list "$address" 2>&1)"; then
-    notify_user "Moonlight requiere configuración" "Abriendo Moonlight para emparejar o revisar '$address'."
-    flatpak run com.moonlight_stream.Moonlight
-    return
-  fi
-  while IFS= read -r app; do
-    if [[ "$app" == Desktop ]]; then
-      flatpak run com.moonlight_stream.Moonlight stream "$address" Desktop
-      return
-    fi
-  done <<<"$apps"
-  notify_user "Moonlight requiere configuración" "El host '$address' no expone Desktop; abriendo Moonlight."
-  flatpak run com.moonlight_stream.Moonlight
 }
 
 do_custom_rdp_connect() {
@@ -651,9 +625,6 @@ do_choose_connect() {
       ;;
     rdp-tailscale-interactive)
       open_interactive_rdp_terminal "$hostname" "$address"
-      ;;
-    moonlight)
-      do_moonlight_connect "$address"
       ;;
     *)
       echo "Error: unsupported remote protocol '$protocol'." >&2
@@ -822,7 +793,7 @@ do_install() {
   cat >"$APPS_DIR/$SCRIPT_NAME.desktop" <<EOF
 [Desktop Entry]
 Name=Windows VM
-Comment=Open local, RDP, Moonlight, web console, or Looking Glass options
+Comment=Open local, RDP, web console, or Looking Glass options
 Exec=$BIN_DIR/$SCRIPT_NAME connect
 Icon=$ICON_FILE
 Terminal=false
@@ -847,7 +818,7 @@ usage() {
 Usage: $SCRIPT_NAME <command>
 
 Commands:
-  connect    Choose local, online Tailscale, custom RDP, Moonlight, web console,
+  connect    Choose local, online Tailscale Windows (RDP), custom RDP, web console,
              or Looking Glass when the active profile supports it
   rdp-interactive HOST IP
              Prompt for credentials in a terminal and connect to a known host

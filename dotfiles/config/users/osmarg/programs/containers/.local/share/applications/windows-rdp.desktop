@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Windows VM
-Comment=Open local, RDP, Moonlight, web console, or Looking Glass options
+Comment=Open local, RDP, web console, or Looking Glass options
 Exec=/home/osmarg/.local/bin/windows-rdp connect
 Icon=/home/osmarg/.local/share/icons/windows.png
 Terminal=false

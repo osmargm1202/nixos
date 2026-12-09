@@ -231,7 +231,7 @@ test_remote_selector_rdp() {
     make_stub "$tmp" jq "printf \"%s\\n\" \"\$JQ_OUTPUT\""
     make_stub "$tmp" xfreerdp3 "echo xfreerdp3 \"\$@\" >>\"\$CALLS\""
     export TAILSCALE_STATUS="{}"
-    export JQ_OUTPUT=$'"'"'alpha-linux\t100.64.0.3\tonline\nbeta-windows\t100.64.0.4\toffline\nhp-windows\tsin-ip\toffline\nlenovo\t100.64.0.7\toffline\norgm\t100.64.0.6\tonline\norgm-windows\t100.64.0.5\tonline\nnew-windows\t100.64.0.8\tonline'"'"'
+    export JQ_OUTPUT=$'"'"'alpha-linux\t100.64.0.3\tonline\nbeta-windows\t100.64.0.4\toffline\nhp-windows\tsin-ip\toffline\nlenovo\t100.64.0.7\toffline\norgm\t100.64.0.6\tonline\norgm-windows\t100.64.0.5\tonline\nnew-windows\t100.64.0.8\tonline\nhpebook\t100.64.0.9\tonline\twindows\nphone-ios\t100.64.0.10\tonline\tiOS'"'"'
     selection_input="$(printf "%s\n" invalid 5)"
     run_script "$script" connect "$tmp" "$selection_input"
     assert_stdout_empty "$tmp" "numeric selector does not add connection chatter"
@@ -254,6 +254,12 @@ test_remote_selector_rdp() {
       fail "online Windows peer with saved credentials is selectable"
     grep -Fq "Tailscale | new-windows | RDP | clave interactiva" "$tmp/err" ||
       fail "online Windows peer without SOPS credentials opens an interactive terminal"
+    grep -Fq "Tailscale | hpebook | RDP | clave interactiva" "$tmp/err" ||
+      fail "online peers running Windows are selectable whatever their name"
+    ! grep -Fq "phone-ios" "$tmp/err" ||
+      fail "non-Windows peers are omitted"
+    ! grep -Fq "Moonlight" "$tmp/err" ||
+      fail "Moonlight is no longer offered"
     ! grep -Fq "alpha-linux" "$tmp/err" ||
       fail "unrelated Tailscale peers are omitted"
     ! grep -Fq "hp-windows" "$tmp/err" ||
@@ -275,7 +281,7 @@ test_remote_selector_rdp() {
   ' bash "$script"
 }
 
-test_graphical_selector_and_moonlight() {
+test_graphical_selector() {
 	local script="$1"
 	with_tmp bash -c '
     script="$1"; tmp="$2"
@@ -298,23 +304,6 @@ test_graphical_selector_and_moonlight() {
     assert_calls_not_contains "$tmp" "docker" "graphical remote RDP leaves the local VM untouched"
   ' bash "$script"
 
-	with_tmp bash -c '
-    script="$1"; tmp="$2"
-    make_stub "$tmp" tailscale "printf \"%s\\n\" \"\$TAILSCALE_STATUS\""
-    make_stub "$tmp" jq "printf \"%s\\n\" \"\$JQ_OUTPUT\""
-    make_stub "$tmp" rofi "printf \"%s\\n\" 5"
-    make_stub "$tmp" flatpak "echo flatpak \"\$@\" >>\"\$CALLS\"; if [[ \"\$1\" == info ]]; then exit 0; fi; if [[ \"\$3\" == list ]]; then [[ \"\${FLATPAK_LIST_MODE:-desktop}\" == desktop ]] && { echo Desktop; exit 0; }; exit 1; fi; exit 0"
-    export TAILSCALE_STATUS="{}"
-    export JQ_OUTPUT=$'"'"'orgm\t100.64.0.6\tonline'"'"'
-    export WINDOWS_RDP_TEST_DISPLAY=:1
-    run_script "$script" connect "$tmp"
-    assert_calls_contains "$tmp" "flatpak run com.moonlight_stream.Moonlight stream 100.64.0.6 Desktop" "Moonlight streams the exact Desktop app"
-    : >"$tmp/calls"
-    export FLATPAK_LIST_MODE=failed
-    run_script "$script" connect "$tmp"
-    assert_calls_not_contains "$tmp" "stream 100.64.0.6 Desktop" "Moonlight does not stream an unavailable Desktop app"
-    assert_calls_contains "$tmp" "flatpak run com.moonlight_stream.Moonlight$" "Moonlight opens its GUI when listing fails"
-  ' bash "$script"
 }
 
 test_rofi_cancellation() {
@@ -428,7 +417,7 @@ for script in "${SCRIPTS[@]}"; do
 	test_container_start_waits_before_connecting "$script"
 	test_direct_connection_reports_failure_without_retry_waits "$script"
 	test_remote_selector_rdp "$script"
-	test_graphical_selector_and_moonlight "$script"
+	test_graphical_selector "$script"
 	test_graphical_home_manager_credentials "$script"
 	test_selector_local_start_only "$script"
 	test_rofi_cancellation "$script"
