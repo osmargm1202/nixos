@@ -125,7 +125,13 @@
             };
           };
 
-          nixosConfigurations = builtConfigurations // configurationAliases;
+          nixosConfigurations = builtConfigurations // configurationAliases // {
+            # Installer USB for the HP Elite x2 (no Ethernet): see nixos/hosts/hpelite/README.md.
+            hpelite-installer = nixpkgs.lib.nixosSystem {
+              system = hostSystem;
+              modules = [ ./nixos/hosts/hpelite/installer.nix ];
+            };
+          };
         };
 
       perSystem =

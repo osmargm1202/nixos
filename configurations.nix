@@ -51,6 +51,16 @@ in
       hardware = ./nixos/hosts/macbook13/hardware-configuration.nix;
       extraModules = [ ./nixos/hosts/macbook13/default.nix ];
     };
+    # HP Elite x2 1012 G2 tablet (osmarg profile); Wi-Fi only, see its README.
+    hpelite = {
+      role = "desktop";
+      hostName = "hpelite";
+      profileName = "gnome";
+      profile = ./nixos/hosts/hpelite/gnome.nix;
+      userName = "osmarg";
+      hardware = ./nixos/hosts/hpelite/hardware-configuration.nix;
+      extraModules = [ ./nixos/hosts/hpelite/default.nix ];
+    };
     envy = historical.configurations.envy // {
       extraModules = historical.configurations.envy.extraModules ++ [
         ./nixos/profiles/server-ssh-aliases.nix
