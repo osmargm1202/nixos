@@ -10,9 +10,9 @@ plataforma y solo en lo suyo; cada servidor es su propio hub de agentes (Codeman
 | `lenovo` (config `lenovo-server`) | Diseño: cálculo, planos, Blender/CADCraft | `dis.or-gm.com` | `login-lenovo.or-gm.com` |
 | `macbook13` | Automatizaciones y procesos administrativos | `orgm.or-gm.com` | `login-macbook13.or-gm.com` |
 | `orgm` (config `orgm-server`, HP EliteDesk) | Servidor y backups | `orgm-server.or-gm.com` | `login-orgm.or-gm.com` (ya existe) |
-| `slci` (VPS, fuera de este repo) | Plataforma y procesos de SLCI y sus clientes | `slci.slci.or-gm.com` | `login-slci.or-gm.com` |
-| `hpebook` (tablet Windows 11) | Automatización Zenon y procesos SLCI | `zenon.or-gm.com` | `login-hpebook.or-gm.com` |
-| `nextcloud` | Plataforma de la nube (acceso a archivos) | `nextcloud.or-gm.com` | `login-nextcloud.or-gm.com` |
+| `slci` (VPS, fuera de este repo) | Plataforma y procesos de SLCI y sus clientes | `slci.slci.or-gm.com` (+ `slci.slci.stream`) | `login-slci.or-gm.com` (en curso, ver abajo) |
+| `hpebook` (tablet Windows 11) | Automatización Zenon y procesos SLCI | sin hub: acceso por SSH y RDP | — |
+| `nextcloud` | Plataforma de la nube (acceso a archivos) | `nextcloud.or-gm.com` (Apache como proxy, solo tailnet) | `login-nextcloud.or-gm.com` (sin usar) |
 | `x13`, `osmar`, `envy` | Accesos personales del dueño; entran a todo sin login | — | — |
 
 Regla del login: siempre `login-<equipo>.or-gm.com`, con `<equipo>` = nombre del equipo en Tailscale
@@ -48,19 +48,20 @@ y los procesos SLCI. Windows 11 Pro; sin tmux, el agente se maneja por SSH/Power
 **nextcloud — nube.** Sin cambios de rol; hoy el SSH de `osmarg` está denegado por la política de
 Tailscale (hay que permitirlo en la consola de administración de Tailscale).
 
-## Estado y pendientes del reparto (2026-12-09, noche)
+## Estado y pendientes del reparto (2026-12-10)
 
-- **Hecho:** hubs `dis.or-gm.com` (Lenovo) y `orgm.or-gm.com` (macbook13) en marcha; macbook13 es servidor y ya
-  ejecuta admin, Vaultwarden, túnel Cloudflare y automation (traspaso autorizado por el dueño y completado);
-  Lenovo ya no los define. Proyectos de `~/Code` de osmar copiados a Lenovo (todos); código de amux, app-login,
-  orgm-admin-backend, orgm-automation y orgm-nextcloud en macbook13. Sesiones de agentes reubicadas con su
-  historial: osmar → Lenovo (hub dis), Lenovo → macbook13 (hub orgm). Usuario de nextcloud renombrado `osmar` → `osmarg`.
-- **Pendiente del dueño:** `/login` de Claude en Lenovo y macbook13 (los agentes Claude reanudados esperan);
-  login de GitHub en hpebook (SLC-SCADA Update); contraseña de la cuenta Nextcloud del agente (`NC_PASSWORD`).
-- **hpebook / Zenon:** el agente `slc-scada` (slci) termina la verificación en hpebook y, cuando todo esté probado,
-  para `lenovo-windows` (`sudo systemctl stop lenovo-windows`). Tras eso la GPU T500 de Lenovo queda libre para el
-  contenedor Arch+i3 de diseño.
-- **Diseño en Lenovo (por hacer):** contenedor Arch+i3 con Blender y CADCraft y la GPU, acceso remoto, MCP
-  cadcraft/blender/gmail, `orgm-nextcloud` con solo las carpetas en curso.
-- **Dudas abiertas:** `nextcloud.or-gm.com` ya es el sitio de Nextcloud (IP pública 89.117.72.77), no hay un hub
-  Codeman en ese equipo; x13 apagado: falta su llave SSH.
+- **Hecho:** hubs `dis.or-gm.com` (lenovo), `orgm.or-gm.com` (macbook13), `orgm-server.or-gm.com`, `slci.slci.or-gm.com`
+  y `nextcloud.or-gm.com`. Traspaso Lenovo → macbook13 completo (admin, Vaultwarden, túnel, automation). Proyectos de
+  `~/Code` de osmar en Lenovo; sesiones reubicadas (osmar → Lenovo, Lenovo → macbook13). Logins de Claude y gh hechos.
+  Tamaño de ventana tmux de Codeman: `window-size latest` (manda el cliente que escribe, ssh o web), parche amux 0024.
+  `lenovo-windows` parado por `slc-scada` tras verificar hpebook (sin tandas pendientes); la GPU T500 sigue en vfio.
+- **Sin hub:** `hpebook` es Windows y basta con SSH y RDP (decisión del dueño 2026-12-10).
+- **nextcloud:** Ubuntu con Apache en 80/443 y 3 GB de RAM; Nix instalado (multiusuario, osmarg de confianza), Codeman
+  construido en osmar y copiado (`standalone/nextcloud.env`: `BUILD=local`, `PROXY=apache`). `nextcloud.or-gm.com` ya no
+  apunta a la IP pública sino a la de Tailscale (el registro anterior se sustituyó); `cloud.or-gm.com` sigue siendo el sitio.
+  `postgresql@16-main` falla desde antes (sin directorio de datos): no es de este reparto.
+- **login-slci.or-gm.com:** el agente APP-LOGIN de slci añade la ruta al túnel de slci con el token de su cuenta;
+  el CNAME en or-gm.com ya existe. Si Cloudflare no enruta entre cuentas, hay que buscar otra vía.
+- **Pendiente:** contraseña `NC_PASSWORD` ya entregada (el agente de orgm-nextcloud valida WebDAV); diseño en Lenovo
+  (contenedor Arch+i3 con Blender/CADCraft y GPU, MCP cadcraft/blender/gmail, orgm-nextcloud con carpetas en curso);
+  `SuccessExitStatus=130` en la unidad `lenovo-windows`; x13 apagado: falta su llave SSH.
