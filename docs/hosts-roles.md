@@ -62,6 +62,10 @@ Tailscale (hay que permitirlo en la consola de administración de Tailscale).
   `postgresql@16-main` falla desde antes (sin directorio de datos): no es de este reparto.
 - **login-slci.or-gm.com:** el agente APP-LOGIN de slci añade la ruta al túnel de slci con el token de su cuenta;
   el CNAME en or-gm.com ya existe. Si Cloudflare no enruta entre cuentas, hay que buscar otra vía.
+- **lenovo (diseño):** contenedor `design-desktop` (Arch + i3 en pantalla virtual) con Blender (MCP en 9876) y CADCraft
+  (control en 7979) siempre abiertos, escritorio remoto por VNC/noVNC solo en la tailnet; MCP `cadcraft` y `blender` registrados
+  para Claude y Codex. Detalle: `nixos/hosts/lenovo/design-desktop/README.md`. Sesiones de `calc` (DIPRE, KEPCO, IDY…) reanudadas en Codeman.
+  GPU T500 pendiente (requiere reinicio sin VFIO).
 - **Pendiente:** contraseña `NC_PASSWORD` ya entregada (el agente de orgm-nextcloud valida WebDAV); diseño en Lenovo
   (contenedor Arch+i3 con Blender/CADCraft y GPU, MCP cadcraft/blender/gmail, orgm-nextcloud con carpetas en curso);
   `SuccessExitStatus=130` en la unidad `lenovo-windows`; x13 apagado: falta su llave SSH.

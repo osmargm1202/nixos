@@ -18,6 +18,7 @@ in {
   imports = [
     ./windows-vfio.nix
     ./windows-docker.nix
+    ./design-desktop.nix
     ../../tmux
     ../../apps/sops.nix
     ../../apps/nextcloud-server.nix

@@ -1,0 +1,31 @@
+# Design desktop for Lenovo: Arch + i3 on a virtual display (TigerVNC) with Blender (MCP
+# addon enabled) and CADCraft (control port 7979) always open. See README.md.
+FROM docker.io/library/archlinux:latest
+
+RUN pacman -Syu --noconfirm --needed \
+      i3-wm i3status dmenu xterm xorg-xsetroot xorg-xrandr xdotool \
+      tigervnc python python-pip curl tar \
+      blender python-requests \
+      mesa vulkan-swrast vulkan-intel vulkan-icd-loader libglvnd \
+      libxkbcommon wayland libx11 libxcursor libxi libxrandr fontconfig freetype2 \
+      ttf-dejavu noto-fonts \
+      procps-ng iproute2 ca-certificates \
+    && pacman -Scc --noconfirm
+
+# noVNC (browser access) is not in the Arch repositories: websockify from PyPI, noVNC pinned.
+RUN python -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir websockify \
+    && mkdir -p /opt/novnc \
+    && curl -fsSL https://github.com/novnc/noVNC/archive/refs/tags/v1.5.0.tar.gz | tar xz --strip-components=1 -C /opt/novnc
+
+# Same uid as the host user (the container runs with --userns=keep-id), so files written to the
+# project folders keep their owner.
+RUN useradd -u 1000 -m -s /bin/bash osmarg
+
+COPY blender_mcp.py /opt/design/blender_mcp.py
+COPY blender-start.py /opt/design/blender-start.py
+COPY i3.conf /opt/design/i3.conf
+COPY entrypoint.sh /opt/design/entrypoint.sh
+RUN chmod +x /opt/design/entrypoint.sh
+
+USER osmarg
+ENTRYPOINT ["/opt/design/entrypoint.sh"]
