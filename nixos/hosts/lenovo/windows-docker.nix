@@ -197,6 +197,8 @@ in
       ExecStart = "${start}/bin/lenovo-windows-start";
       ExecStop = "${stop}/bin/lenovo-windows-stop";
       Restart = "on-failure";
+      # `docker compose up` ends with 130 when the unit is stopped by hand.
+      SuccessExitStatus = 130;
       RestartSec = "30s";
       TimeoutStartSec = "5min";
       TimeoutStopSec = "200s";
