@@ -25,7 +25,7 @@ checked against the vendor's `SHA256SUMS.txt`); it is not stored in this repo.
 ## Rendering
 Software GL (llvmpipe) on the virtual display: fine for CAD and the Blender UI; Cycles renders on the
 CPU (8 threads). The NVIDIA T500 stays bound to `vfio-pci` on purpose: the Windows VM (`lenovo-windows`,
-autostart kept) uses it to automate Windows-only programs, so this container runs without GPU passthrough.
+started on demand, no autostart) uses it to automate Windows-only programs, so this container runs without GPU passthrough.
 
 ## Operate
 ```sh

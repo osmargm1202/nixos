@@ -182,7 +182,7 @@ in
 
   systemd.services.lenovo-windows = {
     description = "Windows VM (dockur, T500 VFIO) on Docker";
-    wantedBy = [ "multi-user.target" ];
+    # No wantedBy: the VM is started on demand (`systemctl start lenovo-windows`), never at boot.
     # wants, not requires: a docker restart must not propagate a stop to Windows.
     wants = [ "docker.service" "network-online.target" ];
     after = [ "docker.service" "network-online.target" ];

@@ -54,7 +54,7 @@ Tailscale (hay que permitirlo en la consola de administración de Tailscale).
   y `nextcloud.or-gm.com`. Traspaso Lenovo → macbook13 completo (admin, Vaultwarden, túnel, automation). Proyectos de
   `~/Code` de osmar en Lenovo; sesiones reubicadas (osmar → Lenovo, Lenovo → macbook13). Logins de Claude y gh hechos.
   Tamaño de ventana tmux de Codeman: `window-size latest` (manda el cliente que escribe, ssh o web), parche amux 0024.
-  `lenovo-windows` se queda con autostart y la GPU T500 en vfio (decisión del dueño 2026-12-10): esa VM Windows automatiza programas de Windows; Zenon/SLCI sigue en hpebook.
+  `lenovo-windows` sin autostart (se levanta a demanda con `systemctl start lenovo-windows`) y la GPU T500 en vfio (decisión del dueño 2026-12-10): esa VM Windows automatiza programas de Windows; Zenon/SLCI sigue en hpebook.
 - **Sin hub:** `hpebook` es Windows y basta con SSH y RDP (decisión del dueño 2026-12-10).
 - **nextcloud:** Ubuntu con Apache en 80/443 y 3 GB de RAM; Nix instalado (multiusuario, osmarg de confianza), Codeman
   construido en osmar y copiado (`standalone/nextcloud.env`: `BUILD=local`, `PROXY=apache`). `nextcloud.or-gm.com` ya no
