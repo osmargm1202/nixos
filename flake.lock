@@ -491,11 +491,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796918884,
-        "narHash": "sha256-aemqDZxl9ZETGiDe7Dm9DzquLP0Xr++JkbYbUuQ1Az8=",
+        "lastModified": 1796919481,
+        "narHash": "sha256-xm4aHqJV/WzKtKpMiKpqybBcm2Y0ld6BR3kM4BgY5WM=",
         "ref": "refs/heads/main",
-        "rev": "78a36ed583ff35f37f2b4a017274fa00b1d21ea4",
-        "revCount": 49,
+        "rev": "9efc5426ad2d3c21622e679822a39592209d5636",
+        "revCount": 50,
         "type": "git",
         "url": "https://github.com/osmargm1202/orgm-amux"
       },
