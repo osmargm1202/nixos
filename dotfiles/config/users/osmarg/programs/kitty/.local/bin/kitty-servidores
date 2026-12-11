@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Abre una ventana de kitty con una pestaña por equipo: la tmux local y un
+# SSH a cada servidor que ejecuta `ta` (attach a su tmux / Codeman).
+#
+#   kitty-servidores            abre la ventana con todas las pestañas
+#   kitty-servidores --tab H    (interno) ejecuta una pestaña; H = local o host SSH
+#
+# Para añadir o quitar equipos edita la lista TABS: "titulo:host-ssh".
+set -euo pipefail
+
+TABS=(
+  "local:local"
+  "lenovo:lenovo-server"
+  "macbook13:macbook13"
+  "slci:slci-server"
+  "orgm:orgm-server"
+)
+
+self=$(readlink -f "${BASH_SOURCE[0]}")
+
+run_tab() {
+  local host=$1
+  while true; do
+    if [[ $host == local ]]; then
+      tmux -u attach 2>/dev/null || tmux -u new-session -A -s main || true
+    else
+      # `ta` es una función/alias de shell interactivo: de ahí bash -ic.
+      # Si no hay sesión que adjuntar, se crea una.
+      ssh -t -o ConnectTimeout=10 -o ServerAliveInterval=30 "$host" \
+        "bash -ic 'if type ta >/dev/null 2>&1; then ta; else tmux -u attach; fi || tmux -u new-session -A -s main'" || true
+    fi
+    printf '\n[%s] sesión terminada. Enter = reconectar, Ctrl-D = cerrar pestaña. ' "$host"
+    read -r _ || exit 0
+  done
+}
+
+if [[ ${1:-} == --tab ]]; then
+  run_tab "${2:?falta el host}"
+  exit
+fi
+
+session=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/kitty-servidores.XXXXXX")
+trap 'rm -f "$session"' EXIT
+for entry in "${TABS[@]}"; do
+  title=${entry%%:*}
+  host=${entry#*:}
+  printf 'new_tab %s\nlaunch --title %s %s --tab %s\n' "$title" "$title" "$self" "$host" >> "$session"
+done
+
+# En GNOME: ventana normal (decorations.py ya pone la barra de título) y maximizada.
+# En los WM de mosaico se deja que el gestor decida el tamaño.
+args=()
+if [[ ":${XDG_CURRENT_DESKTOP:-}:" == *:GNOME:* ]]; then
+  args+=(--start-as=maximized)
+fi
+
+# Sin exec: el trap borra el archivo de sesión cuando kitty termina.
+kitty --class kitty-servidores "${args[@]}" --session "$session"

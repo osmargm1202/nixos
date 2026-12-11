@@ -34,7 +34,7 @@ def main():
             try:
                 # Restore the user's wallpaper and game state before its
                 # consumers start. These optional workflows must not block login.
-                for command in (['hypr-wallpaper', 'restore'], ['hypr-game-mode', 'sync'], ['hypr-display-targets', 'ensure']):
+                for command in (['hypr-wallpaper', 'restore'], ['orgm-skwd-wallpaper', 'restore'], ['hypr-game-mode', 'sync'], ['hypr-display-targets', 'ensure']):
                     try:
                         subprocess.run(command, check=False)
                     except OSError as error:

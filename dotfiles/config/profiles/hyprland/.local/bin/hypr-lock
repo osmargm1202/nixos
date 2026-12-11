@@ -1,3 +1,3 @@
-#!/bin/sh
-set -eu
-exec orgm-qylock lock "$@"
+#!/usr/bin/env bash
+set -euo pipefail
+exec orgm-shell-preview lock

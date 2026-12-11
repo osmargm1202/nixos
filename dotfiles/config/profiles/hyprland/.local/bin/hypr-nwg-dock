@@ -2,9 +2,9 @@
 set -euo pipefail
 
 # Keep the same application dock/favorites in tablet mode, with larger icons.
-icon_size=32
+icon_size=44
 if [[ -x "$HOME/.local/bin/orgm-tablet" ]] && "$HOME/.local/bin/orgm-tablet" active; then
-  icon_size=48
+  icon_size=56
 fi
 
 user="${USER:-$(id -un)}"
@@ -96,7 +96,7 @@ fi
 (
   exec {dock_lock_fd}>&-
   exec "$dock_bin" \
-    -x \
+    -d -hd 0 \
     -i "$icon_size" \
     -p bottom \
     -a center \
@@ -119,7 +119,16 @@ mv -f -- "$temporary" "$pid_file"
 flock -u "$dock_lock_fd"
 exec {dock_lock_fd}>&-
 
+watcher=''
+if [[ -S "${XDG_RUNTIME_DIR:-}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/.socket2.sock" ]]; then
+  orgm-hyprland dock-smart-hide "$pid" >>"$state_dir/nwg-dock.log" 2>&1 &
+  watcher=$!
+fi
 wait "$pid" || true
+if [[ -n "$watcher" ]]; then
+  kill "$watcher" 2>/dev/null || true
+  wait "$watcher" 2>/dev/null || true
+fi
 exec {dock_lock_fd}<"$state_dir"
 flock -x "$dock_lock_fd"
 if [[ "$(cat "$pid_file" 2>/dev/null || true)" == "$pid $starttime" ]]; then

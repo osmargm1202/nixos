@@ -36,7 +36,7 @@ local utilities = {
   { "(?i)^(org\\.videolan\\.VLC|vlc)$" },
   { "(?i)^(org\\.gnome\\.Calculator|qalculate-gtk|qalculate-qt)$", "monitor_w*0.22 monitor_h*0.6" },
   { "(?i)^(pavucontrol|org\\.pulseaudio\\.pavucontrol|blueman-manager)$", "monitor_w*0.4 monitor_h*0.48" },
-  { "(?i)^(bluetui|nmtui|nm-connection-editor|org\\.gnome\\.FileRoller|file-roller)$", "monitor_w*0.44 monitor_h*0.52" },
+  { "(?i)^(bluetui|nmtui|pulsemixer|nm-connection-editor|org\\.gnome\\.FileRoller|file-roller)$", "monitor_w*0.44 monitor_h*0.52" },
   { "^orgmai-chat$", "monitor_w*0.71 monitor_h*0.76" },
   { "^orgmai-config$", "monitor_w*0.58 monitor_h*0.69" },
   { "(?i)^(swappy|satty|com\\.gabm\\.satty)$", "monitor_w*0.8 monitor_h*0.8" },

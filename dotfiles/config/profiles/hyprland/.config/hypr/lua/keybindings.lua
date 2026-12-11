@@ -4,6 +4,7 @@ local M = {}
 
 function M.setup(programs)
   local mainMod = "SUPER"
+  local split = require("lua.split-workspaces").load()
 
   local function program(name, fallback)
     return programs[name] or fallback
@@ -11,13 +12,14 @@ function M.setup(programs)
 
   -- Help / launchers.
   hl.bind(mainMod .. " + ALT + Y", hl.dsp.exec_cmd("orgm-send-youtube"))
+  hl.bind(mainMod .. " + ALT + F12", hl.dsp.exec_cmd("orgm-shell-preview"))
   hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("hypr-keybindings-help"))
   hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("kitty"))
-  hl.bind(mainMod .. " + SHIFT + Return", hl.dsp.exec_cmd(programs.terminal))
+  hl.bind(mainMod .. " + SHIFT + Return", hl.dsp.exec_cmd("kitty-servidores"))
   hl.bind(mainMod .. " + CTRL + Return", hl.dsp.exec_cmd("kitty -e tmux -u new-session -A -s main"))
   hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(programs.fileManager))
   hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("chromium"))
-  hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("kitty --class orgmai-chat -o remember_window_size=no -o initial_window_width=160c -o initial_window_height=42c -e orgmai new"))
+  hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("kitty-codex"))
   hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("kitty --class orgmai-config -o remember_window_size=no -o initial_window_width=132c -o initial_window_height=38c -e orgmai prev"))
   hl.bind(mainMod .. " + CTRL + SHIFT + A", hl.dsp.exec_cmd("kitty --class orgmai-config -o remember_window_size=no -o initial_window_width=132c -o initial_window_height=38c -e orgmai config"))
   hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("firefox-open-tab --focus"))
@@ -38,10 +40,10 @@ function M.setup(programs)
   hl.bind(mainMod .. " + CTRL + period", hl.dsp.exec_cmd("rofi-symbols"))
   hl.bind(mainMod .. " + ALT + E", hl.dsp.exec_cmd(program("power_menu", "wlogout_uniqe")))
   hl.bind(mainMod .. " + CTRL + P", hl.dsp.exec_cmd(program("power_menu", "wlogout_uniqe")))
-  hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("orgm-qylock lock"))
+  hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(program("lock", "hypr-lock")))
   hl.bind(mainMod .. " + ALT + L", hl.dsp.exec_cmd(program("lock", "hyprlock")))
   hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("orgm-hyprland clipboard"))
-  hl.bind(mainMod .. " + F10", hl.dsp.exec_cmd("orgm-hyprland audio"))
+  hl.bind(mainMod .. " + F10", hl.dsp.exec_cmd("kitty --class pulsemixer -e pulsemixer"))
   hl.bind("CTRL + Space", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"))
 
   -- Scratchpad equivalent: special workspace.
@@ -66,7 +68,7 @@ function M.setup(programs)
   hl.bind("CTRL + Print", hl.dsp.exec_cmd("orgm-hyprland screenshot full"))
   hl.bind("ALT + Print", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
   -- Same shortcut on every compositor, for keyboards without a Print key.
-  hl.bind(mainMod .. " + ALT + S", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
+  hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
 
   hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("orgm-hyprland wallpaper-pick"))
   hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("orgm-hyprland wallpaper-random"))
@@ -74,7 +76,8 @@ function M.setup(programs)
   hl.bind(mainMod .. " + CTRL + O", hl.dsp.exec_cmd("orgm-osk toggle"))
 
   -- Window/session controls.
-  hl.bind(mainMod .. " + Tab", hl.dsp.focus({ last = true }))
+  hl.bind(mainMod .. " + Tab", overview.toggle("orgm-hyprland windows"))
+  overview.bind_navigation(mainMod)
   hl.bind("ALT + Tab", overview.toggle("orgm-hyprland windows"))
   hl.bind("ALT + SHIFT + Tab", overview.toggle("orgm-hyprland windows prev"))
   hl.bind(mainMod .. " + Q", hl.dsp.window.close())
@@ -134,15 +137,15 @@ function M.setup(programs)
 
   for i = 1, 10 do
     local key = i % 10
-    hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = i }))
-    hl.bind(mainMod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
+    hl.bind(mainMod .. " + " .. key, split and split.workspace(tostring(i)) or hl.dsp.focus({ workspace = i }))
+    hl.bind(mainMod .. " + SHIFT + " .. key, split and split.move_to_workspace(tostring(i)) or hl.dsp.window.move({ workspace = i }))
   end
 
   -- Mouse.
   hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
   hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
-  hl.bind(mainMod .. " + mouse:274", hl.dsp.focus({ workspace = "r-1" }))
-  hl.bind(mainMod .. " + mouse:275", hl.dsp.focus({ workspace = "r+1" }))
+  hl.bind(mainMod .. " + mouse_up", split and split.cycle_workspaces("next") or hl.dsp.focus({ workspace = "r+1" }))
+  hl.bind(mainMod .. " + mouse_down", split and split.cycle_workspaces("prev") or hl.dsp.focus({ workspace = "r-1" }))
 end
 
 return M

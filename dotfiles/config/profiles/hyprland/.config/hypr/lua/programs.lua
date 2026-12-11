@@ -5,7 +5,7 @@ local programs = {
   menu = "orgm-hyprland control",
   control_center = "orgm-hyprland control",
   smart_run = "hypr-smart-run",
-  lock = "orgm-qylock lock",
+  lock = "hypr-lock",
   power_menu = "orgm-hyprland power",
 }
 

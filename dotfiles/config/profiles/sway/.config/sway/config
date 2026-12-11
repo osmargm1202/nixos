@@ -68,7 +68,7 @@ exec_always env PATH="$HOME/.local/bin:$PATH" orgm-sway appearance
 exec_always env PATH="$HOME/.local/bin:$PATH" orgm-sway wallpaper
 include ~/.config/sway/window-rules.conf
 bindsym $mod+Return $exec kitty
-bindsym $mod+Shift+Return $exec kitty
+bindsym $mod+Shift+Return $exec sh -c 'if command -v kitty-servidores >/dev/null; then exec kitty-servidores; fi; exec kitty'
 bindsym $mod+Ctrl+Return $exec kitty -e tmux -u new-session -A -s main
 bindsym $mod+e $exec nautilus --new-window
 bindsym $mod+b $exec $browser
@@ -79,10 +79,9 @@ bindsym $mod+Shift+w $exec $browser_ctl --focus
 bindsym $mod+Ctrl+w $exec windows-rdp toggle
 bindsym $mod+m $exec $browser_ctl --new-tab --prompt
 bindsym $mod+Escape $browser_tabs
-bindsym $mod+a $exec kitty --class orgmai-chat -o remember_window_size=no -e orgmai new
+bindsym $mod+a $exec sh -c 'if command -v kitty-codex >/dev/null; then exec kitty-codex; fi; exec kitty -e codex'
 bindsym $mod+Shift+a $exec kitty --class orgmai-config -e orgmai prev
 bindsym $mod+Ctrl+Shift+a $exec kitty --class orgmai-config -e orgmai config
-bindsym $mod+Shift+p $exec kitty --class orgmai-chat -e pi -ne --no-mcp --no-skills --no-themes --use-theme dark
 bindsym $mod+space $exec sway-app-launcher
 bindsym $mod+Mod1+space $exec orgm-sway menu
 bindsym $mod+slash $exec orgm-sway help
@@ -94,18 +93,21 @@ bindsym $mod+Shift+m $exec sway-rofi-open-file-terminal
 bindsym $mod+v $exec sway-rofi-clipboard
 bindsym $mod+n $exec swaync-client --toggle-panel --skip-wait
 bindsym $mod+Shift+n $exec swaync-client --toggle-dnd --skip-wait
-bindsym $mod+F10 $exec pavucontrol
+bindsym $mod+F10 $exec kitty --class pulsemixer -e pulsemixer
 bindsym $mod+z $exec woomer
 bindsym $mod+Mod1+l $exec orgm-qylock lock
 bindsym $mod+Ctrl+p $exec orgm-sway power
 bindsym $mod+Mod1+e $exec orgm-sway power
+bindsym $mod+p $exec orgm-sway wallpaper-pick
 bindsym $mod+Mod1+w $exec orgm-sway wallpaper-random
 bindsym Ctrl+space input type:keyboard xkb_switch_layout next
 bindsym $mod+s scratchpad show
 bindsym $mod+Shift+s move scratchpad
 bindsym $mod+Ctrl+s floating disable
 bindsym $mod+Shift+Tab $exec sway-video-timer --backend sway
-bindsym $mod+Tab focus prev
+bindsym $mod+Tab $exec orgm-sway windows
+bindsym --whole-window --border $mod+button4 $exec orgm-sway-desktop wheel next
+bindsym --whole-window --border $mod+button5 $exec orgm-sway-desktop wheel prev
 bindsym Mod1+Tab $exec orgm-sway windows
 bindsym Mod1+Shift+Tab $exec orgm-sway windows prev
 bindsym $mod+q kill
@@ -142,7 +144,7 @@ bindsym --locked XF86MonBrightnessDown $exec sway-brightness-osd down
 bindsym Print $exec orgm-sway screenshot region
 bindsym Mod1+Print $exec orgm-sway screenshot region
 # Same shortcut on every compositor, for keyboards without a Print key.
-bindsym $mod+Mod1+s $exec orgm-sway screenshot region
+bindsym $mod+Shift+p $exec orgm-sway screenshot region
 bindsym Ctrl+Print $exec orgm-sway screenshot full
 bindsym $mod+Print $exec record_screen_mp4
 bindsym $mod+Shift+Print $exec record_screen_gif

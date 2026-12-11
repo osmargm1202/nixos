@@ -49,9 +49,13 @@ let
     DEFAULT_SOURCE = null;
     terminal = lib.getExe cfg.terminal;
     rofi = lib.getExe cfg.rofi;
-    extraConfig = cfg.extraConfig;
+    extraConfig = lib.optionalString (userName == "osmarg") ''
+      bindsym $mod+a exec --no-startup-id "$HOME/.local/bin/kitty-codex"
+      bindsym $mod+Shift+Return exec --no-startup-id "$HOME/.local/bin/kitty-servidores"
+    '' + cfg.extraConfig;
     status = "${status}/bin/i3-light-status";
     wallpaper = lib.getExe wallpaper;
+    screenshot = lib.getExe (import ./screenshot.nix { inherit lib pkgs; });
     caffeine = "${caffeine}/bin/i3-caffeine-toggle";
     lock = "${pkgs.i3lock}/bin/i3lock -n -c 000000";
     xssLock = "${pkgs.xss-lock}/bin/xss-lock";

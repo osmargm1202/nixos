@@ -58,7 +58,8 @@ entries() {
     launchers)
       entry 'Win+/' 'Atajos Hyprland' 'hypr-keybindings-help'
       entry 'Win+Enter' 'Terminal' 'kitty'
-      entry 'Win+Shift+Enter' 'Terminal' 'kitty'
+      entry 'Win+A' 'Codex' 'kitty-codex'
+      entry 'Win+Shift+Enter' 'Servidores en Kitty' 'kitty-servidores'
       entry 'Win+Ctrl+Enter' 'Kitty con tmux main' 'kitty -e tmux -u new-session -A -s main'
       entry 'Win+Space' 'Apps con rofi' 'hypr-app-launcher'
       entry 'Win+Alt+Space' 'Menú principal' 'hypr-main-menu'
@@ -73,8 +74,8 @@ entries() {
       entry 'Win+C' 'Calculadora' 'hypr-rofi-calc'
       entry 'Win+V' 'Clipboard' 'cliphist + rofi'
       entry 'Win+Ctrl+.' 'Símbolos, emoji e iconos Nerd Font' 'rofi-symbols'
-      entry 'Print' 'Capturar y editar área' 'hyprshot/swappy'
-      entry 'Win+Alt+S' 'Capturar y editar área (sin tecla Print)' 'hyprshot/swappy'
+      entry 'Print' 'Capturar, copiar y editar área' 'slurp/grim/wl-copy/swappy'
+      entry 'Win+Shift+P' 'Capturar, copiar y editar área' 'slurp/grim/wl-copy/swappy'
       entry 'Ctrl+Print' 'Capturar y editar pantalla' 'hyprshot/swappy'
       ;;
     windows)

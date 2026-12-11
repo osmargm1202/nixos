@@ -23,6 +23,7 @@ bindsym $mod+e exec --no-startup-id @open@ "$HOME"
 bindsym $mod+n exec --no-startup-id $term -e @nmtui@
 bindsym $mod+b exec --no-startup-id $term -e @bluetooth@
 bindsym $mod+F10 exec --no-startup-id @audio@
+bindsym $mod+Shift+p exec --no-startup-id @screenshot@
 bindsym $mod+Shift+c exec --no-startup-id @caffeine@
 bindsym $mod+l exec --no-startup-id @lock@
 bindsym $mod+Shift+l exec --no-startup-id @lock@

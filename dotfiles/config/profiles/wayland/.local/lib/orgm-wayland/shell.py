@@ -87,12 +87,16 @@ def power(action=None, *, confirmed=False):
             return
     action = action or pick("Sesión", ["Bloquear", "Ahorro", "Suspender", "Cerrar sesión", "Reiniciar", "Apagar"])
     if action == "Bloquear":
-        run("orgm-qylock", "lock")
+        if COMPOSITOR == "hyprland":
+            run("hypr-lock")
+        else:
+            run("orgm-qylock", "lock")
     elif action == "Ahorro":
         # Monitors off without locking or sleeping; long jobs keep running.
         run("orgm-ahorro", "on")
     elif action == "Suspender":
-        run("orgm-qylock", "lock")
+        if COMPOSITOR != "hyprland":
+            run("orgm-qylock", "lock")
         run("systemctl", "suspend")
     elif action in ("Cerrar sesión", "Reiniciar", "Apagar"):
         if not confirmed and pick(action, ["Cancelar", "Confirmar"]) != "Confirmar":
@@ -537,7 +541,17 @@ def screenshot(mode):
             return
         args += ["-g", selected.stdout.strip()]
     image = run(*args, "-", capture_output=True).stdout
-    run("swappy", "-f", "-", input=image)
+    edit_screenshot(image)
+
+
+def edit_screenshot(image):
+    if not image.startswith(b"\x89PNG\r\n\x1a\n"):
+        return
+    run("wl-copy", "--type", "image/png", input=image)
+    with tempfile.TemporaryDirectory(prefix="orgm-screenshot-") as directory:
+        path = Path(directory)/"screenshot.png"
+        path.write_bytes(image)
+        run("swappy", "-f", str(path), env=dict(os.environ, GDK_BACKEND="wayland"))
 
 
 def apply_appearance():
@@ -595,7 +609,9 @@ def main(args):
     elif command == 'wallpaper-preview':
         print(wallpaper_preview(args[1], thumbnail=True).as_uri())
     elif command == 'wallpaper-random':
-        random_wallpaper(args[1] if len(args) > 1 else None)
+        skwd = shutil.which("orgm-skwd-wallpaper")
+        if not (len(args) == 1 and skwd and run(skwd, "random").returncode == 0):
+            random_wallpaper(args[1] if len(args) > 1 else None)
     elif command in ('wallpaper-online-list', 'wallpaper-online-set'):
         import runpy
         wallhaven = runpy.run_path(str(Path(__file__).with_name('wallhaven.py')))
@@ -606,7 +622,12 @@ def main(args):
             directory = next((folder for folder in folders if folder.is_dir()), folders[0])
             set_wallpaper(wallhaven['download'](args[1], directory))
     elif command in ("wallpaper", "wallpaper-pick"):
+        skwd = shutil.which("orgm-skwd-wallpaper") if command == "wallpaper-pick" else None
+        if skwd and run(skwd, "--available").returncode == 0:
+            os.execv(skwd, [skwd])
         wallpaper(command == "wallpaper-pick")
+        if command == "wallpaper" and shutil.which("orgm-skwd-wallpaper"):
+            run("orgm-skwd-wallpaper", "restore")
     elif command == "screenshot":
         screenshot(args[1] if len(args) > 1 else "region")
     elif command == "help":

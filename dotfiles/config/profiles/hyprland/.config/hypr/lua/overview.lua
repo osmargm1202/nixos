@@ -41,4 +41,25 @@ function M.toggle(fallback)
   end
 end
 
+function M.bind_navigation(mod)
+  local plugin = hl.plugin and hl.plugin.scrolloverview
+  if not (plugin and plugin.navigate and hl.define_submap) then return end
+  hl.define_submap("scrolloverview", function()
+    local function navigate(key, direction)
+      hl.bind(key, function() plugin.navigate(direction) end)
+    end
+    navigate(mod .. " + mouse_up", "right")
+    navigate(mod .. " + mouse_down", "left")
+    for _, key in ipairs({ "left", "right", "up", "down" }) do navigate(key, key) end
+    hl.bind("Return", function() plugin.overview("select") end)
+    hl.bind("Escape", function() plugin.overview("off") end)
+    hl.bind("mouse:272", function()
+      plugin.overview("select")
+      plugin.window("select")
+      plugin.overview("off")
+    end)
+    hl.bind(mod .. " + Tab", function() plugin.overview("off") end)
+  end)
+end
+
 return M

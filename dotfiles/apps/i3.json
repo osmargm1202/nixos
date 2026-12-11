@@ -27,6 +27,7 @@
     ".local/bin/i3-reload-after-switch",
     ".local/bin/i3-rofi",
     ".local/bin/i3-run",
+    ".local/bin/i3-screenshot",
     ".local/bin/i3-set-wallpaper",
     ".local/bin/i3-ssh-host",
     ".local/bin/i3-wallpaper",

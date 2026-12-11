@@ -289,6 +289,18 @@ Los destinos `[host]:puerto` y `usuario@[host]:puerto` conservan su puerto.
 En Hyprland, un destino que ya incluye usuario evita el paso de elegirlo otra vez.
 Eliminar un known host desde ese selector también limpia su historial reciente.
 
+## Copiar desde tmux por SSH
+
+Arrastra y suelta para copiar. El `tmux` que contiene SSH u otro `tmux` pasa
+el arrastre a esa sesión. Los servidores de `tmux` ya iniciados se pueden
+actualizar con `tmux source-file ~/.config/tmux/clipboard.conf`, usando el
+mismo socket que la sesión.
+
+- En Kitty usa `ssh servidor`. Si el servidor todavía carece de
+  `xterm-kitty`, usa `kitten ssh servidor` para instalar su terminfo.
+- En GNOME Console, desde una pestaña sin `tmux` local, usa
+  `ssh-portapapeles servidor`. El puente se cierra con la conexión SSH.
+
 ## Publicación en custom.or-gm.com/install
 
 Primero publicar estos cambios en `osmargm1202/nixos`, rama `main`.

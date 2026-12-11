@@ -1,0 +1,23 @@
+# Pruebas de escritorio en Osmar
+
+En Hyprland y Sway, Win+rueda cambia de espacio. Win+Tab abre el selector de ventanas, donde Win+rueda navega a izquierda y derecha. Win+P abre Skwd Wall. Después de abrirlo por primera vez, su servicio restaura los fondos elegidos al volver a iniciar la sesión. `orgm-skwd-wallpaper stop` vuelve al motor de fondos de ORGM.
+
+En Hyprland, Win+Alt+F12 abre el selector de pruebas. Los modos disponibles son ORGM, Noctalia, Caelestia, Caelestia Desktop HUD y el panel de ML4W. Elegir ORGM restaura los servicios originales. El selector conserva la configuración de Hyprland, los atajos y los monitores, y guarda el estado de cada prueba en `~/.local/state/orgm-shell-trials`.
+
+La opción **Espacios por monitor** carga split-monitor-workspaces v0.55.4. Usa diez espacios por monitor con Win+número y cambia la numeración de la sesión. La opción parte desactivada y se puede revertir desde el mismo menú. [split-monitor-workspaces](https://github.com/zjeffer/split-monitor-workspaces/tree/v0.55.4)
+
+Skwd 1.0.0-beta.29 quedó instalado con los binarios de la revisión `3f80b1922aa6674065970dc6b78fc948960e84d5` de la rama Nix. Noctalia 5.6.0 y Caelestia 2.5.0 se obtuvieron de la caché firmada de NixOS. El HUD está preparado como una copia de pruebas de Caelestia. Se probó la carga de su interfaz con el recorte de profundidad desactivado. [Skwd Wall](https://github.com/liixini/skwd-wall) [Caelestia Desktop HUD](https://github.com/atheon006/caelestia-desktop-hud)
+
+Shell Hub `43ca874ba1d0b200587bca5e1f9fb5d5d7832fc2` quedó preparado con las recetas pedidas en `~/.local/state/orgm-shell-trials/shell-hub`. HyDE con HyDE Themes y HyprDesk están preparados allí. La prueba de cambio completo rechazó reglas incompatibles con 0.55.4. Hyprfocus con *shrink* sigue pendiente de un port para esta versión del compositor. Su código importa `src/desktop/Window.hpp`, que ya está bajo `src/desktop/view/`. [Shell Hub](https://github.com/Snowblind019/Shell-Hub) [hyprfocus](https://github.com/pyt0xic/hyprfocus)
+
+## Prueba aislada con Hyprland 0.57.2
+
+Arrancó con el binario de nixpkgs `11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947`, dentro de la sesión 0.55.4. La configuración ORGM pasó el verificador de 0.57.2. Probé los siguientes componentes en la sesión anidada.
+
+- ScrollOverview `3f8df16649dc13ddf6015003f05c6739704f69d0` compiló con las cabeceras de 0.57.2 y cargó correctamente. Con teclado y rueda virtuales, subir y bajar cambió del espacio 1 al 2 y volvió al 1. Dentro de Win+Tab recorrí dos ventanas en ambas direcciones. [ScrollOverview](https://github.com/yayuuu/hyprland-scroll-overview/tree/3f8df16649dc13ddf6015003f05c6739704f69d0)
+- El Hyprfocus empaquetado por nixpkgs cargó y aceptó `shrink` para el foco por teclado y ratón. Es el paquete que estaba disponible en la caché firmada. Falta comprobar visualmente el efecto.
+- La versión v0.57.2 de split-monitor-workspaces pasó el verificador con la configuración de ORGM. Queda por probar la asignación en una sesión con varios monitores. [split-monitor-workspaces](https://github.com/zjeffer/split-monitor-workspaces/tree/v0.57.2)
+- HyDE aceptó la configuración de Shell Hub y dibujó su Waybar tras ajustar las rutas de la copia de prueba. Algunos módulos de Waybar todavía reportaron errores. HyDE Themes quedó en la copia de prueba. [HyDE](https://github.com/HyDE-Project/HyDE)
+- HyprDesk 0.3.5 dibujó el escritorio, la barra y las superficies de notificación. Usé el binario publicado, verifiqué su SHA-256 y ajusté el cargador y las bibliotecas en una copia temporal. El bloqueo, los portales y los servicios del sistema requieren validación en una sesión de prueba completa. [HyprDesk 0.3.5](https://github.com/jacquesh82/hyprdesk/releases/tag/v0.3.5)
+
+La sesión de prueba se cerró. El escritorio principal conserva Hyprland 0.55.4. Los registros están en `~/.local/state/orgm-shell-trials/057/evidence`.

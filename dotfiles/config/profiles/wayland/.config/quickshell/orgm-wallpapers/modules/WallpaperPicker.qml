@@ -9,6 +9,8 @@ import qs.components
 MenuWindow {
     id: root
     property var catalog: ({})
+    property bool shells: false
+    signal chosen(string value)
     property bool online: false
     property var onlineFiles: []
     property int onlinePage: 0
@@ -71,6 +73,10 @@ MenuWindow {
     }
     function apply() {
         if (!selected || busy) return
+        if (shells) {
+            chosen(selected.path)
+            return
+        }
         errorText = ""
         busy = true
         applyProc.command = [catalog.backend, online ? "wallpaper-online-set" : "wallpaper-set", selected.path]
@@ -85,7 +91,7 @@ MenuWindow {
         case Qt.Key_L: step(1); break
         case Qt.Key_Home: current = 0; break
         case Qt.Key_End: current = Math.max(0, count - 1); break
-        case Qt.Key_Tab: toggleSource(); break
+        case Qt.Key_Tab: if (!shells) toggleSource(); break
         case Qt.Key_Return:
         case Qt.Key_Enter: apply(); break
         default: return
@@ -94,7 +100,7 @@ MenuWindow {
     }
 
     IpcHandler {
-        target: "wallpaper"
+        target: root.shells ? "shell-picker" : "wallpaper"
         function status(): string {
             return JSON.stringify({current: root.current, count: root.count, busy: root.busy,
                 selected: root.selected ? root.selected.path : "",
@@ -183,7 +189,16 @@ MenuWindow {
         anchors.bottomMargin: 22
         spacing: 12
         opacity: root.progress
+        Repeater {
+            model: root.shells ? (root.catalog.actions || []) : []
+            delegate: MenuButton {
+                required property var modelData
+                text: modelData.name
+                onClicked: root.chosen(modelData.path)
+            }
+        }
         MenuButton {
+            visible: !root.shells
             text: root.online ? "Fondos locales" : "Wallhaven"
             enabled: !root.busy && !pageProc.running
             onClicked: root.toggleSource()
@@ -226,7 +241,7 @@ MenuWindow {
                 function loadPoster() {
                     // PNG decoders may allocate the full source image despite
                     // sourceSize. Retry rejected stills as bounded FFmpeg PNGs.
-                    if (!root.online && root.open && visible && (isVideo || preview.status === Image.Error)
+                    if (!root.shells && !root.online && root.open && visible && (isVideo || preview.status === Image.Error)
                             && !poster && !posterProc.running && !posterFailed) {
                         posterProc.command = [root.catalog.backend, "wallpaper-preview", modelData.path]
                         posterProc.running = true
@@ -321,7 +336,7 @@ MenuWindow {
             anchors.centerIn: parent
             width: Math.min(implicitWidth, parent.width - 36)
             elide: Text.ElideRight
-            text: (root.current + 1) + " / " + root.count + "   "
+            text: (root.shells ? "" : (root.current + 1) + " / " + root.count + "   ")
                   + (root.selected ? root.selected.name : "")
             textFormat: Text.PlainText
             color: Style.fg
@@ -334,7 +349,8 @@ MenuWindow {
         anchors.top: nameTag.bottom
         anchors.topMargin: 12
         opacity: root.progress * 0.85
-        text: root.busy ? "Aplicando…" : "← → / rueda: elegir     Tab: cambiar fuente     Enter: aplicar     Esc: cerrar"
+        text: root.shells ? "← → / rueda: elegir     Enter: cambiar     Esc: cerrar"
+                          : root.busy ? "Aplicando…" : "← → / rueda: elegir     Tab: cambiar fuente     Enter: aplicar     Esc: cerrar"
         textFormat: Text.PlainText
         color: Style.muted
         font.family: Style.font
@@ -344,7 +360,7 @@ MenuWindow {
         visible: root.count === 0
         anchors.centerIn: parent
         width: root.width - 64
-        text: root.online
+        text: root.shells ? "No hay escritorios preparados." : root.online
               ? (pageProc.running ? "Cargando fondos de Wallhaven…" : "No hay fondos de Wallhaven para mostrar.")
               : "No hay fondos en Pictures/Wallpapers ni en Pictures/wallpapers."
         textFormat: Text.PlainText

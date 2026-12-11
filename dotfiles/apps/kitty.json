@@ -3,6 +3,8 @@
   "name": "kitty",
   "paths": [
     ".config/kitty",
-    ".local/bin/kitty_launch"
+    ".local/bin/kitty_launch",
+    ".local/bin/kitty-servidores",
+    ".local/bin/kitty-codex"
   ]
 }

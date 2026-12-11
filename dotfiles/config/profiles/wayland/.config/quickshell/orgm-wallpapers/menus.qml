@@ -16,10 +16,11 @@ ShellRoot {
     Component { id: audio; AudioMenu {} }
     Component { id: windows; WindowSwitcher {} }
     Component { id: clipboard; ClipboardMenu {} }
+    Component { id: shells; WallpaperPicker { shells: true; layerNamespace: "orgm-shell-picker" } }
     Loader {
         id: menu
         active: false
-        sourceComponent: ({ power, control, audio, windows, clipboard })[root.catalog.kind] || power
+        sourceComponent: ({ power, control, audio, windows, clipboard, shells })[root.catalog.kind] || power
         onLoaded: {
             item.catalog = root.catalog
             item.dismissed.connect(Qt.quit)
@@ -50,7 +51,7 @@ ShellRoot {
     Component.onCompleted: {
         try {
             root.catalog = JSON.parse(data.text())
-            if (!["power", "control", "audio", "windows", "clipboard"].includes(root.catalog.kind)) throw new Error("Menú desconocido")
+            if (!["power", "control", "audio", "windows", "clipboard", "shells"].includes(root.catalog.kind)) throw new Error("Menú desconocido")
             Style.palette = root.catalog.colors || {}
             menu.active = true
         } catch (error) {

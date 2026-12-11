@@ -60,6 +60,15 @@ MenuWindow {
         event.accepted = true
     }
     onKeyReleased: event => { if (event.key === Qt.Key_Alt) activate() }
+    MouseArea {
+        anchors.fill: parent
+        z: 10
+        acceptedButtons: Qt.NoButton
+        onWheel: event => {
+            event.accepted = Boolean(event.modifiers & Qt.MetaModifier) && event.angleDelta.y !== 0
+            if (event.accepted) root.move(event.angleDelta.y > 0 ? 1 : -1)
+        }
+    }
     Column {
         anchors.centerIn: parent
         width: root.width - 80

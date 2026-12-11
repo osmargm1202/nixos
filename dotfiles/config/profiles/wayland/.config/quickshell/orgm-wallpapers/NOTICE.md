@@ -27,3 +27,12 @@ reuse these primitives. They use the existing Sway/session backends, native
 Quickshell PipeWire bindings, cliphist and session-only window snapshots.
 The local `daemon.qml` entry preloads the seven desktop menus for faster IPC
 opening; the original on-demand entrypoints remain available as fallbacks.
+
+Shell carousel preview images are downscaled from the Noctalia project gallery
+(Aditya), the Caelestia Shell wallpaper, the Caelestia Desktop HUD repository
+preview, and the screenshot in the ML4W project README.
+
+- https://noctalia.dev/shell
+- https://github.com/caelestia-dots/shell
+- https://github.com/atheon006/caelestia-desktop-hud
+- https://github.com/mylinuxforwork/dotfiles

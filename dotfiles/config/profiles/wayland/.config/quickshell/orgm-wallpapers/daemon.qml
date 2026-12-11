@@ -8,7 +8,7 @@ import qs.modules
 ShellRoot {
     id: root
     readonly property string backend: Quickshell.env("ORGM_SWAY_DESKTOP_BACKEND")
-    readonly property var panels: ({ windows, control, audio, clipboard, power, wallpaper })
+    readonly property var panels: ({ windows, control, audio, clipboard, power, wallpaper, shells })
     property var current: null
     property var pending: null
     property string lastKind: "windows"
@@ -117,6 +117,13 @@ ShellRoot {
     ClipboardMenu { id: clipboard; onChosen: value => root.choose("clipboard", value); onDismissed: root.dismissed("clipboard") }
     PowerMenu { id: power; onChosen: value => root.choose("power", value); onDismissed: root.dismissed("power") }
     WallpaperPicker { id: wallpaper; onDismissed: root.dismissed("wallpaper") }
+    WallpaperPicker {
+        id: shells
+        shells: true
+        layerNamespace: "orgm-shell-picker"
+        onChosen: value => root.choose("shells", value)
+        onDismissed: root.dismissed("shells")
+    }
 
     IpcHandler {
         target: "menu"

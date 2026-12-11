@@ -16,7 +16,7 @@ let
   '';
 in
 {
-  imports = [ ../../hosts/x13/focus-shortcuts.nix ../../hosts/x13/ai-shortcut.nix ];
+  imports = [ ../../hosts/x13/focus-shortcuts.nix ../../hosts/x13/ai-shortcut.nix ../../hosts/x13/servers-shortcut.nix ];
 
   config = lib.mkIf config.services.desktopManager.gnome.enable {
     orgm.gnome.focusShortcutExtensions = [ pkgs.gnomeExtensions.clipboard-indicator.extensionUuid ];
@@ -57,7 +57,7 @@ in
         "org/gnome/shell/keybindings" = {
           toggle-message-tray = [ "<Super>m" ];
           # Area screenshot UI without a Print key (same shortcut as Hyprland/Sway/i3).
-          show-screenshot-ui = [ "Print" "<Super><Alt>s" ];
+          show-screenshot-ui = [ "Print" "<Super><Shift>p" ];
         };
         "org/gnome/shell/extensions/clipboard-indicator" = {
           enable-keybindings = true;

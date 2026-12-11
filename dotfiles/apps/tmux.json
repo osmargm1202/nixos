@@ -3,6 +3,7 @@
   "name": "tmux",
   "paths": [
     ".config/tmux",
+    ".local/bin/ssh-portapapeles",
     ".local/bin/tmux-spanish-date",
     ".tmux.conf"
   ]

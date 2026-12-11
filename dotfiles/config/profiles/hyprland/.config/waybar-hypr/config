@@ -37,7 +37,7 @@
     "tray"
   ],
   "cpu": {
-    "format": "󰻠 {usage}%",
+    "format": "󰻠 {usage}% · {avg_frequency:.2f} GHz",
     "interval": 2,
     "states": { "warning": 50, "critical": 90 },
     "tooltip-format": "CPU: {usage}%\nCarga: {load}",
@@ -122,7 +122,7 @@
       ]
     },
     "tooltip-format": "Audio: {volume}% · {desc}",
-    "on-click": "orgm-hyprland audio",
+    "on-click": "kitty --class pulsemixer -e pulsemixer",
     "on-click-middle": "kitty -e pulsemixer",
     "on-click-right": "pavucontrol",
     "on-scroll-up": "volume-osd up",
@@ -135,7 +135,7 @@
     "format-source": "󰍬",
     "format-source-muted": "󰍭",
     "tooltip-format": "Micrófono · clic: elegir dispositivo y volumen\nClic derecho: configurar audio",
-    "on-click": "orgm-hyprland audio",
+    "on-click": "kitty --class pulsemixer -e pulsemixer",
     "on-click-right": "pavucontrol",
     "on-scroll-up": "mic-volume-osd up",
     "on-scroll-down": "mic-volume-osd down",

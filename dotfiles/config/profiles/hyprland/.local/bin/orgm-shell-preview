@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="${XDG_DATA_HOME:-$HOME/.local/share}/orgm-shell-trials"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/orgm-shell-trials"
+unit=orgm-shell-preview.service
+active_file="${XDG_RUNTIME_DIR:?}/orgm-shell-preview.active"
+mode_file="$XDG_RUNTIME_DIR/orgm-shell-preview.mode"
+
+case "${1:-menu}" in
+  menu) exec orgm-hyprland-desktop shells ;;
+  base)
+    if systemctl --user --quiet is-active "$unit"; then
+      systemctl --user stop "$unit"
+    fi
+    ;;
+  noctalia|caelestia|caelestia-hud|ml4w)
+    test -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" || { printf '%s\n' 'Abre esta prueba desde Hyprland.' >&2; exit 1; }
+    if [[ "$1" == ml4w ]]; then
+      test -f "$state/shell-hub/config/shell-hub/profiles/ml4w/config/quickshell/ml4w/shell.qml"
+    elif [[ "$1" == caelestia-hud ]]; then
+      test -x "$state/$1/launch"
+    else
+      test -d "$root/packages/$1" || { printf 'Paquete de %s no preparado.\n' "$1" >&2; exit 1; }
+    fi
+    "$0" base
+    exec systemd-run --user --collect --unit="$unit" \
+      --property=PartOf=orgm-hyprland-session.target \
+      --property="ExecStopPost=$0 restore" \
+      --setenv=HYPRLAND_INSTANCE_SIGNATURE="$HYPRLAND_INSTANCE_SIGNATURE" \
+      --setenv=WAYLAND_DISPLAY="${WAYLAND_DISPLAY:?}" \
+      --setenv=XDG_CURRENT_DESKTOP=Hyprland \
+      "$0" run "$1"
+    ;;
+  run)
+    case "$2" in
+      noctalia) program=( "$root/packages/noctalia/bin/noctalia" ) ;;
+      caelestia) program=( "$root/packages/caelestia/bin/caelestia-shell" ) ;;
+      caelestia-hud) program=( "$state/$2/launch" ) ;;
+      ml4w)
+        files="$state/shell-hub/config/shell-hub/profiles/ml4w/config"
+        program=( "$(command -v qs)" --path "$files/quickshell/ml4w/shell.qml" )
+        ;;
+      *) exit 2 ;;
+    esac
+    active=()
+    services=(orgm-hyprland-waybar orgm-hyprland-dock orgm-desktop-widgets)
+    if [[ "$2" != ml4w ]]; then services+=(orgm-wayland-notifications); fi
+    for service in "${services[@]}"; do
+      if systemctl --user --quiet is-active "$service.service"; then active+=("$service.service"); fi
+    done
+    printf '%s\n' "${active[@]}" >"$active_file"
+    if (( ${#active[@]} )); then systemctl --user stop "${active[@]}"; fi
+    test -x "${program[0]}"
+    export XDG_CONFIG_HOME="$state/$2/config" XDG_STATE_HOME="$state/$2/state" XDG_CACHE_HOME="$state/$2/cache"
+    mkdir -p "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
+    if [[ "$2" == ml4w ]]; then
+      export HOME="$state/ml4w"
+      export QML_IMPORT_PATH="$root/packages/ml4w-qt5compat/lib/qt-6/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+      ln -sfn "$XDG_CONFIG_HOME" "$HOME/.config"
+      ln -sfn "$files/ml4w" "$XDG_CONFIG_HOME/ml4w"
+    fi
+    printf '%s\n' "$2" >"$mode_file"
+    "${program[@]}" &
+    child=$!
+    wait "$child"
+    ;;
+  lock)
+    mode=
+    if [[ -f "$mode_file" ]] && systemctl --user --quiet is-active "$unit"; then
+      read -r mode <"$mode_file" || true
+    fi
+    case "$mode" in
+      noctalia) "$root/packages/noctalia/bin/noctalia" msg session lock && exit 0 ;;
+      caelestia) "$root/packages/caelestia/bin/caelestia-shell" ipc call lock lock && exit 0 ;;
+      caelestia-hud) qs --path "$state/$mode/shell/shell.qml" ipc call lock lock && exit 0 ;;
+      ml4w)
+        locker="$state/shell-hub/config/shell-hub/profiles/ml4w/config/hypr/hyprlock.conf"
+        if [[ -r "$locker" ]]; then hyprlock --config "$locker" && exit 0; fi
+        ;;
+    esac
+    exec hyprlock
+    ;;
+  restore)
+    rm -f "$mode_file"
+    if [[ -f "$active_file" ]]; then
+      mapfile -t active <"$active_file"
+      rm -f "$active_file"
+      if [[ -n "${active[0]:-}" ]] && systemctl --user --quiet is-active orgm-hyprland-session.target; then
+        systemctl --user start "${active[@]}"
+      fi
+    fi
+    ;;
+  split-on|split-off)
+    test -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" || exit 1
+    mkdir -p "$state"
+    if [[ "$1" == split-on ]]; then
+      test -r "$root/plugins/split-monitor-workspaces/init.lua"
+      touch "$state/split-workspaces"
+    else
+      rm -f "$state/split-workspaces"
+    fi
+    hyprctl reload
+    ;;
+  review)
+    hub="$root/shell-hub/bin/shell-hub"
+    isolate="$state/shell-hub"
+    ids=(noctalia caelestia ml4w hyprdesk hyde)
+    env HOME="$isolate" XDG_CONFIG_HOME="$isolate/config" XDG_DATA_HOME="$isolate/data" \
+      XDG_STATE_HOME="$isolate/state" XDG_CACHE_HOME="$isolate/cache" \
+      "$hub" deps "${ids[@]}" --distro nixos
+    ;;
+  *)
+    printf '%s\n' 'Uso: orgm-shell-preview [menu|base|noctalia|caelestia|caelestia-hud|ml4w|split-on|split-off|review]' >&2
+    exit 2
+    ;;
+esac

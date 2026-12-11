@@ -1,10 +1,7 @@
 { config, lib, pkgs, userName, ... }:
 let
-  orgmai = pkgs.callPackage ../../orgm/orgm-ai.nix {};
-  launcher = pkgs.writeShellScript "x13-orgmai-chat" ''
-    exec ${pkgs.kitty}/bin/kitty --class orgmai-chat \
-      -o remember_window_size=no -o initial_window_width=160c \
-      -o initial_window_height=42c -e ${orgmai}/bin/orgmai new
+  launcher = pkgs.writeShellScript "gnome-codex-shortcut" ''
+    exec ${pkgs.bash}/bin/bash ${../../../dotfiles/config/users/osmarg/programs/kitty/.local/bin/kitty-codex} ${pkgs.kitty}/bin/kitty
   '';
   python = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
   merge = pkgs.writeShellScript "x13-ai-shortcut-merge" ''
@@ -18,7 +15,7 @@ in {
       # GNOME's default Super+A application grid would otherwise compete.
       "org/gnome/shell/keybindings".toggle-application-view = [];
       "org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/x13-orgmai" = {
-        name = "ORGM AI";
+        name = "Codex";
         binding = "<Super>a";
         command = "${launcher}";
       };

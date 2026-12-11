@@ -338,6 +338,7 @@ in
 
         # User controls and X11 screen recording.
         flameshot
+        (import ./screenshot.nix { inherit lib pkgs; })
         ffcast
         ffmpeg
         brightnessctl
@@ -371,10 +372,9 @@ in
     home-manager.users.${userName} = lib.mkMerge [
       (lib.mkIf (lightweight && hasProgram "orgm") {
         xdg.configFile."i3/config.d/60-ai.conf".text = ''
-          bindsym $mod+a exec --no-startup-id $term -e orgmai new
+          bindsym $mod+a exec --no-startup-id $term -e codex
           bindsym $mod+Shift+a exec --no-startup-id $term -e orgmai prev
           bindsym $mod+Ctrl+Shift+a exec --no-startup-id $term -e orgmai config
-          bindsym $mod+Shift+p exec --no-startup-id $run i3-pi-prompt
         '';
       })
       {

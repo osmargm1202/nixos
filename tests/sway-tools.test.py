@@ -442,25 +442,28 @@ class SwayWorkflows(unittest.TestCase):
             MODULE['screenshot']('region')
 
     def test_full_screenshot_passes_png_to_the_editor(self):
-        calls = []
-        def run(*args, **kwargs):
-            calls.append((args, kwargs))
-            return subprocess.CompletedProcess(args, 0, b'PNG image')
-        with patch.dict(ENV, run=run):
-            MODULE['screenshot']('full')
-        self.assertEqual(calls, [(('grim', '-'), {'capture_output': True}),
-                                 (('swappy', '-f', '-'), {'input': b'PNG image'})])
+        self.assert_screenshot('full', ('grim', '-'))
 
     def test_region_screenshot_passes_selected_geometry_and_png_to_editor(self):
+        with patch.object(subprocess, 'run', return_value=
+                subprocess.CompletedProcess(['slurp'], 0, '10,20 300x200\n', '')):
+            self.assert_screenshot('region', ('grim', '-g', '10,20 300x200', '-'))
+
+    def assert_screenshot(self, mode, capture):
+        image = b'\x89PNG\r\n\x1a\nimage'
         calls = []
         def run(*args, **kwargs):
             calls.append((args, kwargs))
-            return subprocess.CompletedProcess(args, 0, b'PNG region')
-        with patch.dict(ENV, run=run), patch.object(subprocess, 'run', return_value=
-                subprocess.CompletedProcess(['slurp'], 0, '10,20 300x200\n', '')):
-            MODULE['screenshot']('region')
-        self.assertEqual(calls, [(('grim', '-g', '10,20 300x200', '-'), {'capture_output': True}),
-                                 (('swappy', '-f', '-'), {'input': b'PNG region'})])
+            if args[:2] == ('swappy', '-f'):
+                self.assertEqual(Path(args[2]).read_bytes(), image)
+                self.assertEqual(kwargs['env']['GDK_BACKEND'], 'wayland')
+            return subprocess.CompletedProcess(args, 0, image)
+        with patch.dict(ENV, run=run):
+            MODULE['screenshot'](mode)
+        self.assertEqual(calls[:2], [(capture, {'capture_output': True}),
+                                     (('wl-copy', '--type', 'image/png'), {'input': image})])
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[-1][0][:2], ('swappy', '-f'))
 
     def test_relative_move_wraps_ten_workspaces(self):
         for current, direction, destination in [(1, 'prev', 10), (10, 'next', 1), (4, 'next', 5)]:

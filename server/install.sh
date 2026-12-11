@@ -180,6 +180,8 @@ if ((!INSTALL_TMUX_ONLY)); then
     done
 fi
 fetch_file 'dotfiles/config/users/osmarg/programs/tmux/.tmux.conf' "$TEMP_DIR/files/tmux.conf"
+fetch_file 'dotfiles/config/users/osmarg/programs/tmux/.config/tmux/clipboard.conf' "$TEMP_DIR/files/tmux-clipboard.conf"
+fetch_file 'dotfiles/config/users/osmarg/programs/tmux/.local/bin/ssh-portapapeles' "$TEMP_DIR/files/ssh-portapapeles"
 fetch_file 'dotfiles/config/users/osmarg/programs/tmux/.local/bin/tmux-spanish-date' "$TEMP_DIR/files/tmux-spanish-date"
 fetch_file 'server/dotfiles/.local/bin/tmux' "$TEMP_DIR/files/tmux-launcher"
 
@@ -280,6 +282,7 @@ if [[ $TARGET_HOME == "$ACCOUNT_HOME" ]]; then ACTIVATE_HERE=1; fi
 
 # Check every possible managed destination before making any change under HOME.
 check_not_nix_managed "$TARGET_HOME/.tmux.conf" "$HELPER_DEST" "$PLUGINS_CONF" \
+    "$TMUX_CONF_DIR/clipboard.conf" "$TARGET_HOME/.local/bin/ssh-portapapeles" \
     "$TARGET_HOME/.local/bin/tmux"
 if ((!INSTALL_TMUX_ONLY)); then
     check_not_nix_managed "$TARGET_HOME/.bashrc"
@@ -458,6 +461,8 @@ if ((!INSTALL_TMUX_ONLY)); then
     done
 fi
 deploy_file "$TEMP_DIR/files/tmux.conf" "$TARGET_HOME/.tmux.conf" '.tmux.conf' 0644
+deploy_file "$TEMP_DIR/files/tmux-clipboard.conf" "$TMUX_CONF_DIR/clipboard.conf" '.config/tmux/clipboard.conf' 0644
+deploy_file "$TEMP_DIR/files/ssh-portapapeles" "$TARGET_HOME/.local/bin/ssh-portapapeles" '.local/bin/ssh-portapapeles' 0755
 deploy_file "$TEMP_DIR/files/tmux-spanish-date" "$HELPER_DEST" '.local/bin/tmux-spanish-date' 0755
 deploy_file "$TEMP_DIR/files/tmux-launcher" "$TARGET_HOME/.local/bin/tmux" '.local/bin/tmux' 0755
 

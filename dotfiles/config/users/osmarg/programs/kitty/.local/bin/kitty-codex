@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# The GNOME session does not load the shell's Node and package-manager paths.
+fnm_dir=${FNM_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/fnm}
+export PATH="$HOME/.local/bin:${BUN_INSTALL:-$HOME/.bun}/bin:${NPM_CONFIG_PREFIX:-$HOME/.npm-global}/bin:$fnm_dir/aliases/default/bin:$PATH"
+
+exec "${1:-kitty}" --class orgmai-chat \
+  -o remember_window_size=no -o initial_window_width=160c \
+  -o initial_window_height=42c -e codex

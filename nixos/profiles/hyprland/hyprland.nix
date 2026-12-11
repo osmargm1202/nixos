@@ -208,6 +208,7 @@ in
     grim
     slurp
     swappy
+    wl-clipboard
     wl-screenrec
     wtype
     woomer

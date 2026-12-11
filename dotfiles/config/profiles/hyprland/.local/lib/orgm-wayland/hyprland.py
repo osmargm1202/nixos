@@ -3,12 +3,52 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
+import socket
 import subprocess
 
 
 def request(kind):
     result = subprocess.run(['hyprctl', '-j', kind], check=True, capture_output=True, text=True, timeout=3)
     return json.loads(result.stdout)
+
+
+def watch_dock(pid):
+    """Keep NWG's hotspot active and pin the dock open on an empty workspace."""
+    socket_path = (Path(os.environ['XDG_RUNTIME_DIR']) / 'hypr'
+                   / os.environ['HYPRLAND_INSTANCE_SIGNATURE'] / '.socket2.sock')
+    workspace_events = {'openwindow', 'closewindow', 'movewindowv2', 'workspacev2',
+                        'focusedmon', 'activespecial', 'moveworkspacev2',
+                        'monitoraddedv2', 'monitorremovedv2'}
+    empty = None
+    ready = False
+    with socket.socket(socket.AF_UNIX) as events:
+        events.connect(str(socket_path))
+        with events.makefile() as lines:
+            for line in lines:
+                event, _, detail = line.rstrip().partition('>>')
+                dock_closed = event == 'closelayer' and detail == 'nwg-dock'
+                if event == 'openlayer' and detail == 'hotspot':
+                    ready = True
+                elif dock_closed:
+                    ready = True
+                elif not ready or event not in workspace_events:
+                    continue
+                try:
+                    monitor = next((m for m in request('monitors') if m['focused']), None)
+                    if monitor is None:
+                        continue
+                    visible = {monitor['activeWorkspace']['id'], monitor['specialWorkspace']['id']}
+                    visible.discard(0)
+                    next_empty = not any(w['id'] in visible and w['windows'] > 0
+                                         for w in request('workspaces'))
+                except (subprocess.SubprocessError, ValueError):
+                    continue
+                if next_empty and (empty is not True or dock_closed):
+                    os.kill(pid, signal.SIGRTMIN + 2)
+                elif not next_empty and empty is True:
+                    os.kill(pid, signal.SIGRTMIN + 3)
+                empty = next_empty
 
 
 def lua_string(value):
@@ -146,7 +186,9 @@ def install_shell(namespace, backend=None):
     def main(args):
         action = args[0] if args else 'menu'
         desktop = str(Path(g['ENTRYPOINT']).with_name('orgm-hyprland-desktop'))
-        if action in ('control', 'audio', 'clipboard', 'windows'):
+        if action == 'dock-smart-hide':
+            watch_dock(int(args[1]))
+        elif action in ('control', 'audio', 'clipboard', 'windows'):
             run(desktop, *args)
         elif action == 'menu':
             run(desktop, 'control')
@@ -156,12 +198,14 @@ def install_shell(namespace, backend=None):
             run('hypr-keybindings-help')
         elif action == 'screenshot':
             mode = args[1] if len(args) > 1 else 'region'
-            if mode not in ('region', 'full', 'window'):
+            if mode == 'region':
+                g['screenshot'](mode)
+                return
+            if mode not in ('full', 'window'):
                 raise ValueError('Modo de captura no válido')
-            image = run('hyprshot', '-m', {'region': 'region', 'full': 'output', 'window': 'window'}[mode],
+            image = run('hyprshot', '-m', {'full': 'output', 'window': 'window'}[mode],
                         '--raw', capture_output=True).stdout
-            if image:
-                run('swappy', '-f', '-', input=image)
+            g['edit_screenshot'](image)
         elif action in ('appearance', 'wallpaper-restore'):
             wallpaper()
         else:

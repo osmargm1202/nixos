@@ -1,5 +1,21 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
+let
+  # These two versions load on Shell 51, but their published metadata omits it.
+  # Reuse the packaged files and keep the Shell's version validation enabled.
+  allowShell51 = testedVersion: extension:
+    if lib.versions.major pkgs.gnome-shell.version != "51" || extension.version != testedVersion then
+      extension
+    else
+      pkgs.runCommand "${extension.name}-shell51" { nativeBuildInputs = [ pkgs.jq ]; } ''
+        mkdir -p "$out"
+        cp -rs ${extension}/. "$out/"
+        metadata="share/gnome-shell/extensions/${extension.extensionUuid}/metadata.json"
+        chmod u+w "$out/$(dirname "$metadata")"
+        rm "$out/$metadata"
+        jq '."shell-version" |= (. + ["51"] | unique)' "${extension}/$metadata" > "$out/$metadata"
+      '';
+in
 {
   imports = [
     ../sddm/sddm.nix
@@ -79,14 +95,14 @@
     gnomeExtensions.removable-drive-menu
     gnomeExtensions.system-monitor
     gnomeExtensions.dash-to-dock
-    gnomeExtensions.pip-on-top
+    (allowShell51 "13" gnomeExtensions.pip-on-top)
     gnomeExtensions.tiling-shell
     gnomeExtensions.clipboard-indicator
     gnomeExtensions.easy-docker-containers
 
     # Visual / experimental: first disable if Shell stutters
     gnomeExtensions.blur-my-shell
-    gnomeExtensions.background-logo
+    (allowShell51 "9" gnomeExtensions.background-logo)
     gnomeExtensions.gnome-40-ui-improvements
     gnomeExtensions.veil
     gnomeExtensions.burn-my-windows

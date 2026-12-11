@@ -51,13 +51,13 @@ def control_commands():
     shell = 'orgm-'+comp
     commands = {
         'apps': [('hypr' if comp == 'hyprland' else 'sway')+'-app-launcher'],
-        'windows': [shell, 'windows'], 'audio': [shell, 'audio'],
-        'advanced-audio': ['pavucontrol'], 'terminal-mixer': ['kitty','-e','pulsemixer'],
+        'windows': [shell, 'windows'], 'audio': ['kitty', '--class', 'pulsemixer', '-e', 'pulsemixer'],
+        'advanced-audio': ['pavucontrol'],
         'clipboard': [shell, 'clipboard'],
         'wallpaper': [shell, 'wallpaper-pick'], 'power': [shell, 'power'],
         'help': [shell, 'help'], 'themes': ['orgm-qylock', 'themes'],
-        'widgets': ['orgm-desktop-widgets', 'edit'], 'wifi': ['nm-connection-editor'],
-        'bluetooth': ['blueman-manager'], 'notifications': ['swaync-client', '--toggle-panel', '--skip-wait'],
+        'widgets': ['orgm-desktop-widgets', 'edit'], 'wifi': ['kitty', '--class', 'nmtui', '-e', 'nmtui'],
+        'bluetooth': ['kitty', '--class', 'bluetui', '-e', 'bluetui'], 'notifications': ['swaync-client', '--toggle-panel', '--skip-wait'],
         'accounts': ['gnome-online-accounts-gtk'], 'monitor': ['gnome-system-monitor'],
         'files': ['nautilus', '--new-window'],
         'displays': ['nwg-displays', '-n', '10'],
@@ -73,14 +73,14 @@ def control_controls():
     groups = [
         ('Sesión y entrada', [('tablet','Modo tablet','tablet','toggle'), ('keyboard','Teclado táctil','keyboard','toggle'),
          ('apps','Aplicaciones'), ('windows','Ventanas'), ('layout','Cambiar idioma','layout',''), ('scratchpad','Scratchpad','scratchpad','')]),
-        ('Conexiones y sonido', [('wifi','Red / Wi-Fi'), ('bluetooth','Bluetooth'), ('audio','Audio y micrófono'), ('advanced-audio','Audio avanzado / aplicaciones'), ('terminal-mixer','Mezclador de terminal'), ('notifications','Notificaciones'), ('dnd','No molestar','dnd','')]),
+        ('Conexiones y sonido', [('wifi','Red / Wi-Fi'), ('bluetooth','Bluetooth'), ('audio','Audio y micrófono'), ('advanced-audio','Audio avanzado / aplicaciones'), ('notifications','Notificaciones'), ('dnd','No molestar','dnd','')]),
         ('Reproducción', [('previous','Anterior','media','previous'), ('play-pause','Reproducir / pausar','media','play-pause'), ('next','Siguiente','media','next')]),
         ('Energía', [('caffeine','Mantener despierto','caffeine',''), ('gaming','Gaming','gaming',''),
          *([('gaming-options','Opciones de juegos')] if SWAY.get('compositor')=='hyprland' else []),
          ('power-saver','Ahorro','profile','power-saver'), ('balanced','Equilibrado','profile','balanced'), ('performance','Rendimiento','profile','performance')]),
         ('Espacios de trabajo', [('workspace-'+str(i),str(i),'workspace',str(i)) for i in range(1,11)]),
         ('Apariencia', [('wallpaper','Elegir fondo'), ('random-wallpaper','Fondo aleatorio','random-wallpaper',''),
-         ('themes','Inicio y bloqueo'), ('widgets','Editar widgets'), ('displays','Pantallas')]),
+         *([('themes','Inicio y bloqueo')] if SWAY.get('compositor') != 'hyprland' else []), ('widgets','Editar widgets'), ('displays','Pantallas')]),
         ('Herramientas y sesión', [('clipboard','Portapapeles'), ('screenshot','Captura de área'), ('files','Archivos'), ('accounts','Cuentas en línea'), ('monitor','Monitor del sistema'), ('help','Atajos'), ('power','Bloquear / salir / apagar')]),
     ]
     commands=control_commands()
@@ -96,7 +96,7 @@ def control_controls():
             key,label=item[:2];action=item[2] if len(item)>2 else '';value=item[3] if len(item)>3 else ''
             tool=tools[action] if action else commands[key][0]
             result.append(dict(id=key,label=label,section=section,action=action,value=value,
-                               available=shutil.which(tool) is not None and (key!='terminal-mixer' or shutil.which('pulsemixer') is not None)))
+                               available=shutil.which(tool) is not None and (key not in ('wifi', 'bluetooth', 'audio') or shutil.which(commands[key][-1]) is not None)))
     return result
 
 
@@ -194,7 +194,7 @@ def control_action(action, value=''):
 def control_choice(selection):
     commands=control_commands()
     if selection not in commands: raise ValueError('Control no válido')
-    if selection in ('audio','clipboard','windows'): main([selection])
+    if selection in ('clipboard','windows'): main([selection])
     elif selection == 'power': SWAY['main']([selection])
     else: run(*commands[selection])
 
@@ -407,9 +407,10 @@ def previews():
                 events.wait(timeout=3)
 
 
-def advance_window_menu(direction):
+def advance_window_menu(direction, *, resident=False):
     binary = SWAY['quickshell_binary']()
-    config = Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'quickshell/orgm-wallpapers/menus.qml'
+    entry = 'daemon.qml' if resident else 'menus.qml'
+    config = Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'quickshell/orgm-wallpapers'/entry
     if binary:
         status = subprocess.run([binary, '--path', str(config), 'ipc', 'call', 'menu', 'status'],
                                 capture_output=True, text=True, timeout=2)
@@ -418,7 +419,7 @@ def advance_window_menu(direction):
         except json.JSONDecodeError:
             # An IPC instance can disappear while its close animation finishes.
             return False
-        if state.get('kind') == 'windows' and state.get('choice'):
+        if state.get('kind') == 'windows' and state.get('choice') and (not resident or state.get('open')):
             run(binary, '--path', str(config), 'ipc', 'call', 'menu', 'advance', str(direction),
                 stdout=subprocess.DEVNULL)
             return True
@@ -493,6 +494,42 @@ def windows(direction=1):
         focus_selection(selection)
 
 
+def shell_picker():
+    home = Path.home()
+    config = Path(os.environ.get('XDG_CONFIG_HOME', home/'.config'))
+    state = Path(os.environ.get('XDG_STATE_HOME', home/'.local/state'))/'orgm-shell-trials'
+    runtime = Path(os.environ['XDG_RUNTIME_DIR'])
+    previews = config/'quickshell/orgm-wallpapers/shell-previews'
+    wallpaper = (runtime/'hypr-current-wallpaper').resolve()
+    if not wallpaper.is_file() or wallpaper.suffix.lower() not in {'.png', '.jpeg', '.jpg', '.webp', '.avif'}:
+        wallpaper = config/'waybar-hypr/orgm-hypr.png'
+    active = runtime/'orgm-shell-preview.mode'
+    current = active.read_text().strip() if active.is_file() else 'base'
+    items = [
+        ('base', 'ORGM', wallpaper),
+        ('noctalia', 'Noctalia', previews/'noctalia.webp'),
+        ('caelestia', 'Caelestia', previews/'caelestia.webp'),
+        ('caelestia-hud', 'Caelestia Desktop HUD', previews/'caelestia-hud.webp'),
+        ('ml4w', 'ML4W', previews/'ml4w.webp'),
+    ]
+    split = (state/'split-workspaces').is_file()
+    actions = [
+        {'path': 'split-off' if split else 'split-on',
+         'name': 'Desactivar espacios por monitor' if split else 'Activar espacios por monitor'},
+        {'path': 'review', 'name': 'Dependencias de Shell Hub'},
+    ]
+    handled, selection = SWAY['graphical_selection'](catalog(
+        'shells', current=current, actions=actions,
+        items=[dict(path=key, name=name, url=preview.as_uri()) for key, name, preview in items],
+    ))
+    if not handled:
+        raise RuntimeError('Quickshell no pudo abrir el selector de escritorios')
+    if selection == 'review':
+        run('kitty', '--hold', 'orgm-shell-preview', 'review')
+    elif selection in ({key for key, _, _ in items} | {'split-on', 'split-off'}):
+        run('orgm-shell-preview', selection, check=True)
+
+
 def main(args):
     action = args[0] if args else 'control'
     if action == 'control':
@@ -501,6 +538,8 @@ def main(args):
         print(json.dumps(control_state()))
     elif action == 'control-action':
         print(json.dumps(control_action(*args[1:])))
+    elif action == 'shells' and SWAY.get('compositor') == 'hyprland':
+        shell_picker()
     elif action == 'audio':
         audio()
     elif action == 'clipboard':
@@ -509,6 +548,10 @@ def main(args):
         run('cliphist', 'delete', input=args[1].encode())
     elif action == 'windows':
         windows(-1 if len(args) > 1 and args[1] == 'prev' else 1)
+    elif action == 'wheel' and len(args) == 2 and args[1] in ('prev', 'next'):
+        direction = -1 if args[1] == 'prev' else 1
+        if not (advance_window_menu(direction, resident=True) or advance_window_menu(direction)):
+            run('swaymsg', 'workspace', args[1]+'_on_output')
     elif action in ('menus-daemon', 'windows-daemon'):
         menus_daemon()
     elif action == 'windows-focus' and len(args) == 2:

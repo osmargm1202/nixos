@@ -2,7 +2,7 @@
 # has none). Shell 50 handling mirrors ../x13/gnome.nix.
 { config, lib, pkgs, userName, ... }:
 let
-  base = import ../../profiles/gnome.nix { inherit pkgs; };
+  base = import ../../profiles/gnome.nix { inherit lib pkgs; };
   isExtension = package: package ? extensionUuid;
 in
 base // {

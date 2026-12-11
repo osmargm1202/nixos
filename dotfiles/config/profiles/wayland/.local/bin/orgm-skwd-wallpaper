@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="${XDG_DATA_HOME:-$HOME/.local/share}/orgm-shell-trials/packages/skwd/bin"
+if [[ -x "$root/skwd-wall-v2" ]]; then
+  export PATH="$root:$PATH"
+fi
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/orgm-shell-trials"
+enabled="$state/skwd-wallpaper"
+
+start() {
+  if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    target=orgm-hyprland-session.target
+  elif [[ -n "${SWAYSOCK:-}" ]]; then
+    target=sway-session.target
+  else
+    exit 1
+  fi
+  if ! systemctl --user --quiet is-active orgm-skwd-wallpaper.service; then
+    systemd-run --user --collect --unit=orgm-skwd-wallpaper.service \
+      --property=PartOf="$target" --setenv=WAYLAND_DISPLAY="${WAYLAND_DISPLAY:?}" \
+      "$(command -v skwd-walld)" --wait-for-session
+  fi
+}
+
+case "${1:-open}" in
+  --available) command -v skwd-wall-v2 >/dev/null && command -v skwd-walld >/dev/null ;;
+  restore)
+    if [[ -f "$enabled" ]] && "$0" --available; then start; fi
+    ;;
+  stop)
+    rm -f "$enabled"
+    if systemctl --user --quiet is-active orgm-skwd-wallpaper.service; then
+      systemctl --user stop orgm-skwd-wallpaper.service
+    fi
+    ;;
+  random)
+    systemctl --user --quiet is-active orgm-skwd-wallpaper.service
+    exec skwd-helm random
+    ;;
+  open)
+    start
+    # The picker otherwise races the unit and spawns an untracked daemon.
+    for attempt in {1..30}; do
+      if skwd-helm current --json >/dev/null 2>&1; then
+        mkdir -p "$state"
+        touch "$enabled"
+        exec skwd-wall-v2
+      fi
+      sleep 0.1
+    done
+    printf '%s\n' 'Skwd Deck no responde.' >&2
+    exit 1
+    ;;
+  *) exit 2 ;;
+esac

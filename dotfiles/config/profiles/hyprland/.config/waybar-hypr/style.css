@@ -1,5 +1,5 @@
 /* Hyprland's layout/palette, with native Sway modules and SwayFX blur. */
-@import "orgm-current.css";
+@import "orgm.css";
 
 * {
   border: none;
@@ -39,11 +39,6 @@ window#waybar {
 #workspaces button:hover { background: rgba(138, 180, 248, 0.15); }
 
 #custom-launcher { font-size: 16px; padding: 0 8px 0 4px; }
-#custom-visual-profile {
-  color: @blue;
-  font-size: 11px;
-  padding: 0 6px;
-}
 #scratchpad, #mode, #idle_inhibitor, #custom-keybindings_help {
   padding: 0 8px;
   border-radius: 12px;

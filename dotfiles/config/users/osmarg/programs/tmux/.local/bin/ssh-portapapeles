@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ ${1:-} == -h || ${1:-} == --help || $# -eq 0 ]]; then
+  printf 'Uso: ssh-portapapeles [opciones SSH] destino [comando remoto]\n'
+  exit 0
+fi
+
+if [[ -n ${DISPLAY:-} ]] && command -v xclip >/dev/null; then
+  clipboard_command='xclip -in -selection clipboard -target UTF8_STRING'
+elif [[ -n ${WAYLAND_DISPLAY:-} ]] && command -v wl-copy >/dev/null; then
+  clipboard_command='wl-copy --type text/plain;charset=utf-8'
+else
+  printf 'El puente necesita una sesión gráfica con xclip o wl-copy.\n' >&2
+  exit 1
+fi
+
+directory=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/ssh-clipboard.XXXXXXXX")
+socket=$directory/socket
+config=$directory/tmux.conf
+trap 'tmux -S "$socket" kill-server >/dev/null 2>&1 || true
+      if [[ -S $socket ]]; then unlink "$socket"; fi
+      if [[ -f $config ]]; then unlink "$config"; fi
+      rmdir "$directory"' EXIT
+
+{
+  cat <<'TMUX'
+set -g status off
+set -g prefix None
+set -g focus-events on
+set -g mouse on
+bind-key -T root MouseDrag1Pane send-keys -M
+set -s set-clipboard on
+set -sq get-clipboard off
+set -s buffer-limit 1
+set -as terminal-overrides ',*:Ms@'
+set -g default-terminal xterm-256color
+TMUX
+  printf 'set-hook -g pane-set-clipboard { run-shell "tmux -S #{q:socket_path} save-buffer - | %s >/dev/null" }\n' "$clipboard_command"
+} >"$config"
+
+env -u TMUX tmux -S "$socket" -f "$config" new-session -s ssh -- ssh -t "$@"

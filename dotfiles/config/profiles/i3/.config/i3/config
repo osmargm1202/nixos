@@ -30,7 +30,6 @@ exec --no-startup-id i3swallowd
 exec_always --no-startup-id i3-focus-last --watch
 
 bindsym $mod+Return exec --no-startup-id $term
-bindsym $mod+Shift+Return exec --no-startup-id $alternate_term
 bindsym $mod+Ctrl+Return exec --no-startup-id $term -e tmux -u new-session -A -s main
 bindsym $mod+space exec --no-startup-id $run i3-rofi --drun
 bindsym $mod+Tab workspace back_and_forth
@@ -67,7 +66,7 @@ bindsym Print exec --no-startup-id flameshot gui
 bindsym Ctrl+Print exec --no-startup-id flameshot full -c
 bindsym Mod1+Print exec --no-startup-id flameshot gui
 # Same shortcut on every compositor, for keyboards without a Print key.
-bindsym $mod+Mod1+s exec --no-startup-id flameshot gui
+bindsym $mod+Shift+p exec --no-startup-id $run i3-screenshot
 bindsym $mod+Print exec --no-startup-id i3-record-screen-mp4
 bindsym $mod+Shift+Print exec --no-startup-id i3-record-screen-gif
 bindsym $mod+Shift+l exec --no-startup-id $run i3-lock

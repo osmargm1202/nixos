@@ -1,35 +1,11 @@
 -- Hyprland 0.55 Lua window rules.
 
--- Force dark mode in Hyprland window opacity presets.
 local game_mode = require("lua.game-mode").enabled()
-
-local light_mode = false
 local opaque = "1.0 override 1.0 override 1.0 override"
-local base_opacity = opaque
-local file_opacity = opaque
-local terminal_opacity = game_mode and opaque or (light_mode and opaque or "0.94 override 0.94 override 1.0 override")
-local browser_opacity = opaque
 
-local opacity_rules = {
-  { class = ".*", opacity = base_opacity },
-  -- Dark mode uses translucent windows so Hyprland blur is noticeable behind them.
-  -- Light mode is fully opaque to preserve contrast and avoid washed-out terminals.
-  { class = "^(org.gnome.Nautilus)$", opacity = file_opacity },
-  { class = "^(kitty)$", opacity = terminal_opacity },
-  { class = "^(dev.warp.Warp)$", opacity = terminal_opacity },
-  { class = "^(firefox|Firefox)$", opacity = browser_opacity },
-  { class = "^(discord)$", opacity = browser_opacity },
-  { class = "^(com.discordapp.Discord)$", opacity = browser_opacity },
-  { class = "^(spotify)$", opacity = browser_opacity },
-  { class = "^(obsidian)$", opacity = browser_opacity },
-}
-
-for _, rule in ipairs(opacity_rules) do
-  hl.window_rule({
-    match = { class = rule.class },
-    opacity = rule.opacity,
-  })
-end
+-- Kitty supplies its own background alpha, so keep its text fully legible.
+hl.window_rule({ match = { class = "^(kitty|kitty-servidores|orgmai-(chat|config))$" },
+  opacity = game_mode and opaque or "1.0 override 0.96 override 1.0 override" })
 
 -- Each daily-use app has an opening transition and is explicitly glassed.
 -- HyprGlass replaces Hyprland's disabled decoration blur for these clients.

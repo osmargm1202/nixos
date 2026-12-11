@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Dos GPU y dos pantallas en Osmar</title>
+<style>
+  :root {
+    --paper: #edf2f6;
+    --white: #fff;
+    --ink: #172c3d;
+    --muted: #445d70;
+    --line: #b7c9d8;
+    --green: #205747;
+    --green-bg: #e0efe7;
+    --rust: #863d24;
+    --rust-bg: #fae8dc;
+    --navy: #132c40;
+    --sky: #d2e7f6;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 1rem; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.62 "Noto Sans", system-ui, sans-serif; }
+  .wrap { width: min(69rem, calc(100% - 3rem)); margin-inline: auto; }
+  header { background: var(--navy); color: var(--white); padding: clamp(2rem, 6vw, 4.5rem) 0; }
+  h1, h2, h3, p, figure { margin: 0; }
+  h1, h2, h3 { line-height: 1.16; }
+  h1, h2 { font-family: "DejaVu Serif", Georgia, serif; letter-spacing: -.035em; }
+  h1 { font-size: clamp(2.35rem, 6vw, 4.15rem); text-wrap: balance; }
+  h2 { font-size: clamp(1.65rem, 4vw, 2.4rem); }
+  h3 { font-size: 1.23rem; letter-spacing: -.018em; }
+  p { max-width: 72ch; }
+  p + p { margin-top: .8rem; }
+  .intro { display: grid; grid-template-columns: .92fr 1.08fr; align-items: end; gap: 2rem; }
+  .intro p { color: var(--sky); max-width: 46ch; margin-top: 1rem; }
+  .stamp { color: var(--sky); font-size: .88rem; margin-bottom: .65rem; }
+  .wiring { padding: 1.25rem; border: 1px solid #708ea4; background: #18364c; border-radius: .75rem; }
+  .wiring figcaption { color: var(--sky); margin-bottom: .8rem; font-size: .94rem; }
+  .hub { text-align: center; background: #e6f2fa; color: var(--navy); border-radius: .35rem; padding: .75rem 1rem; font-weight: 750; }
+  .branches { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+  .branch { display: grid; grid-template-rows: auto 1fr; min-width: 0; }
+  .branch::before { content: ""; width: 1px; height: 1.05rem; background: #a6c6da; justify-self: center; }
+  .route { background: var(--green-bg); color: #153e33; border-radius: .35rem; padding: .8rem; }
+  .route.nvidia { background: var(--rust-bg); color: #64301f; }
+  .route strong, .route span { display: block; }
+  .route span { font-size: .84rem; line-height: 1.45; }
+  .route .screen { margin-top: .65rem; }
+  .route .screen::before { content: ""; display: block; height: 1px; background: currentColor; opacity: .55; margin-bottom: .65rem; }
+  nav { background: var(--white); border-bottom: 1px solid var(--line); }
+  nav ul { display: flex; flex-wrap: wrap; gap: .45rem 1.4rem; margin-block: 0; padding: .8rem 0; list-style: none; }
+  a { color: #225778; text-underline-offset: .18em; }
+  a:focus-visible, summary:focus-visible { outline: 3px solid #a34115; outline-offset: 4px; }
+  main { padding-block: 2rem 3rem; }
+  main > section { margin-bottom: 2.4rem; }
+  section > h2 { margin-bottom: .85rem; }
+  .answer { background: var(--white); border: 1px solid var(--line); border-radius: .75rem; padding: 1.9rem; }
+  .hardware, .options { display: grid; gap: .9rem; }
+  .hardware { grid-template-columns: 1fr 1fr; margin-block: 1rem; }
+  .hardware article { background: var(--paper); border-radius: .4rem; padding: 1rem; }
+  .hardware h3 { color: var(--green); }
+  .hardware article + article h3 { color: var(--rust); }
+  article p { margin-top: .52rem; }
+  small, .muted { color: var(--muted); }
+  .options { grid-template-columns: 1fr 1fr; }
+  .options article { border: 1px solid var(--line); padding: 1.05rem; background: var(--white); border-radius: .4rem; }
+  .options .recommended { background: var(--green-bg); border-color: #7d9f91; }
+  .tradeoff { display: block; font-weight: 650; margin-top: .7rem; }
+  pre { max-width: 100%; overflow: auto; background: var(--navy); color: var(--white); padding: 1rem; border-radius: .35rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  code { font: .91em/1.55 ui-monospace, monospace; }
+  li + li { margin-top: .35rem; }
+  nav li + li { margin-top: 0; }
+  ol, .bullets { padding-inline-start: 1.5rem; max-width: 77ch; }
+  details { background: var(--white); border: 1px solid var(--line); border-radius: .35rem; margin-top: .7rem; }
+  summary { cursor: pointer; padding: .7rem 1rem; font-weight: 700; }
+  details p { margin: 0 1rem 1rem; }
+  .sources { border-top: 1px solid var(--line); padding-top: 1rem; }
+  @media (max-width: 50rem) {
+    .intro { grid-template-columns: 1fr; gap: 1.35rem; }
+  }
+  @media (max-width: 36rem) {
+    .wrap { width: calc(100% - 1.6rem); }
+    .answer { padding: 1.15rem; }
+    .hardware, .options { grid-template-columns: 1fr; }
+    .wiring { padding: .75rem; }
+    .route { padding: .75rem; }
+  }
+  @media print {
+    body, header, .wiring, pre { background: white; color: black; }
+    header { padding: 0 0 1rem; }
+    .stamp, .intro p, .wiring figcaption { color: black; }
+    article, figure, pre { break-inside: avoid; }
+    nav { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap intro">
+    <div>
+      <p class="stamp">Osmar · 10 de diciembre de 2026</p>
+      <h1>Dos GPU, dos pantallas</h1>
+      <p>Análisis de la conexión actual y de cómo usar el Acer para automatizaciones mientras juegas Dota 2 en el LG.</p>
+    </div>
+    <figure class="wiring">
+      <figcaption>Conexión verificada con ambos monitores encendidos</figcaption>
+      <div class="hub">Una sesión de GNOME en Wayland</div>
+      <div class="branches">
+        <div class="branch">
+          <div class="route">
+            <strong>Radeon</strong>
+            <span>GPU principal de GNOME</span>
+            <strong class="screen">Acer PM161Q J</strong>
+            <span>HDMI · 1080p a 60 Hz</span>
+          </div>
+        </div>
+        <div class="branch">
+          <div class="route nvidia">
+            <strong>RTX 3060</strong>
+            <span>Salida del monitor principal</span>
+            <strong class="screen">LG UltraGear</strong>
+            <span>DisplayPort · 1440p a 120 Hz</span>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</header>
+<nav aria-label="Contenido">
+  <ul class="wrap">
+    <li><a href="#gnome">Por qué se ve GNOME en ambas</a></li>
+    <li><a href="#opciones">Opciones para el Acer</a></li>
+    <li><a href="#dota">Dota 2 en la RTX</a></li>
+    <li><a href="#beneficios">Rendimiento y consumo</a></li>
+  </ul>
+</nav>
+<main class="wrap">
+  <section id="gnome" class="answer">
+    <h2>GNOME controla las dos salidas</h2>
+    <p>Mutter, el compositor de GNOME, recoge las ventanas y decide qué imagen va a cada monitor. Reconoció las dos tarjetas y armó un escritorio extendido. La Radeon es la <strong>GPU principal del compositor</strong>, mientras que el LG, conectado a la RTX, es la <strong>pantalla principal del escritorio</strong>. Una app como Dota también puede elegir su propia GPU para dibujar sus cuadros. Son tres decisiones distintas. <a href="https://github.com/GNOME/mutter/blob/main/src/backends/native/meta-renderer-native.c">Cómo elige GPU Mutter</a>.</p>
+    <p><strong>Yo conservaría el cableado actual.</strong> Prueba primero Dota en la RTX con el Acer mostrando un panel sencillo. Si necesitas que ese panel siga cuando cierres o bloquees tu sesión de GNOME, o quieres que el cursor y las ventanas de GNOME jamás lleguen al Acer, ahí sí vale la pena montar Weston con una sesión propia.</p>
+    <div class="hardware">
+      <article>
+        <h3>Radeon Polaris · 8 GB</h3>
+        <p><code>05:00.0</code> · <code>amdgpu</code> · salida <code>HDMI-A-2</code></p>
+        <p><small>El ID PCI coincide con RX 580 2048SP / RX 590 GME. Esas variantes comparten identificador.</small></p>
+      </article>
+      <article>
+        <h3>GeForce RTX 3060 · 12 GB</h3>
+        <p><code>01:00.0</code> · <code>nvidia</code> · salida <code>DP-3</code></p>
+        <p><small>Al conectar el LG, NVIDIA pasó a reportar la salida de pantalla activa.</small></p>
+      </article>
+    </div>
+  </section>
+
+  <section id="opciones">
+    <h2>Qué tan separado quieres el panel</h2>
+    <div class="options">
+      <article class="recommended">
+        <h3>Un panel fijo dentro de GNOME</h3>
+        <p>Abre una ventana de navegador dedicada en el Acer, a pantalla completa, con tu panel de Home Assistant, estado de servidores, calendario o progreso de automatizaciones. Haz que las tareas actualicen el contenido y que la ventana permanezca abierta. Así, cada actualización llega al panel sin abrir una ventana ni pedir foco.</p>
+        <p class="tradeoff">Es la opción más sencilla. El cursor y las ventanas todavía pueden cruzar al Acer y el panel depende de la sesión de GNOME.</p>
+      </article>
+      <article>
+        <h3>Weston en una ventana</h3>
+        <p>Un compositor anidado puede alojar sus propias apps Wayland dentro de una sola ventana a pantalla completa en el Acer. Sirve para experimentar con un entorno gráfico separado y lanzar las apps del panel en él. <a href="https://wayland.pages.freedesktop.org/weston/toc/running-weston.html">Weston y sus modos de ejecución</a>.</p>
+        <p class="tradeoff">GNOME sigue manejando ambos monitores, el foco exterior y el bloqueo de pantalla.</p>
+      </article>
+      <article>
+        <h3>Weston en una sesión propia</h3>
+        <p>Asigna la Radeon y el Acer al panel en un <em>seat</em> separado. Un <em>seat</em> agrupa pantalla y, si hace falta, dispositivos de entrada. Weston controla la salida directamente y puede mostrar el navegador en modo kiosco. GNOME queda en el LG con la RTX. El panel puede arrancar con el equipo y seguir visible aunque cierres GNOME, si se configura como sesión independiente. Para un panel de solo lectura, basta dejarle la pantalla. Si luego quieres tocarlo o controlarlo con un ratón, puedes asignarle ese dispositivo. <a href="https://wayland.pages.freedesktop.org/weston/toc/running-weston.html">Weston con un seat separado</a> · <a href="https://wiki.freedesktop.org/Software/systemd/multiseat/">Multiseat en systemd</a>.</p>
+        <p class="tradeoff">Es la separación que describes. Con este reparto, el escritorio principal y Dota usan la RTX, y el panel usa la Radeon. Requiere configurar los dispositivos y comprobar el arranque y el bloqueo.</p>
+      </article>
+      <article>
+        <h3>Gamescope para Dota</h3>
+        <p>Gamescope ya está instalado en Osmar. Como compositor anidado, puede darle al juego una pantalla virtual con resolución propia, escalado y límite de FPS. En modo directo puede controlar una salida DRM, lo que exige que esa salida esté disponible. Una sesión en otra TTY por sí sola tampoco te deja dos sesiones simultáneas con el mismo teclado y ratón. <a href="https://github.com/ValveSoftware/gamescope">Documentación de Gamescope</a>.</p>
+        <p class="tradeoff">Vale la pena si necesitas controlar cómo se presenta el juego. El aislamiento del Acer requiere su propia configuración.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="dota">
+    <h2>Cómo probar Dota 2 en la RTX 3060</h2>
+    <p>Steam tiene registrado Dota 2 en Osmar. La prueba más corta usa la versión nativa de Linux con Vulkan, en el LG, bajo tu GNOME actual. La selección de GPU se aplica al juego cuando lo arrancas desde Steam. <a href="https://store.steampowered.com/app/570/Dota_2/">Dota 2 en Steam</a> · <a href="https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/latest/optimus-laptops-and-multi-gpu-desktop-systems.html">Selección de GPU de NVIDIA</a>.</p>
+    <ol>
+      <li>En Steam, entra a <strong>Dota 2 → Propiedades → General → Parámetros de lanzamiento</strong>. Guarda lo que ya tengas antes de hacer la prueba.</li>
+      <li>Usa esta línea con el juego en Vulkan y ábrelo en el LG.</li>
+    </ol>
+    <pre aria-label="Parámetros de lanzamiento para Steam"><code>__NV_PRIME_RENDER_OFFLOAD=1 __VK_LAYER_NV_optimus=NVIDIA_only %command%</code></pre>
+    <ol start="3">
+      <li>Con el juego abierto, ejecuta <code>nvidia-smi</code> en una terminal. Busca el proceso de Dota en la tabla de la RTX. GNOME ya puede aparecer ahí, así que busca específicamente el proceso del juego.</li>
+      <li>Si quieres medir el efecto del panel, usa la misma repetición o escena con el mismo límite de FPS y compara los tiempos de cuadro con el panel activo y cerrado. Los picos muestran los tirones que el promedio de FPS puede ocultar.</li>
+    </ol>
+    <details>
+      <summary>Comprobar de nuevo cuál GPU usa GNOME como principal</summary>
+      <p><code>journalctl --user -b -o cat | rg 'selected as primary|Added device'</code></p>
+      <p>En la sesión observada aparece <code>Boot VGA GPU /dev/dri/card2 selected as primary</code>. En ese arranque, <code>card2</code> era la Radeon. Los números <code>cardN</code> pueden variar entre arranques.</p>
+    </details>
+    <p class="muted" style="margin-top:.8rem">Se verificaron las tarjetas, las salidas, los modos de pantalla y el compositor. La prueba de Dota queda pendiente de ejecución.</p>
+  </section>
+
+  <section id="beneficios">
+    <h2>Qué ganas al tener dos tarjetas</h2>
+    <ul class="bullets">
+      <li><strong>Repartir cargas gráficas.</strong> Puedes dejar el navegador o un panel con vídeo en la Radeon, mientras Dota renderiza en la RTX. Conviene verificar la GPU de cada carga si vas a depender de ese reparto. Un panel estático suele ser liviano y puede ofrecer poca diferencia en FPS.</li>
+      <li><strong>Usar las capacidades de cada una.</strong> Puedes usar la RTX para CUDA o codificación con NVENC y dejar la Radeon atendiendo otra carga gráfica. Si usas NVENC y Dota a la vez en la RTX, ambos siguen utilizando esa tarjeta, aunque el codificador sea un bloque especializado.</li>
+      <li><strong>Separar las tareas del escritorio.</strong> Un panel de kiosco puede seguir mostrando información independientemente de tus ventanas. Dos compositores siguen compartiendo CPU, RAM, disco y recursos del sistema. Una compilación, una descarga o un navegador con carga alta todavía podrían causar tirones.</li>
+      <li><strong>Mantener el juego en el monitor conectado a su GPU.</strong> Con el LG en la RTX, la salida física coincide con la GPU elegida para Dota. Si juegas en el Acer con la RTX, los cuadros deben llegar a la salida de la Radeon. Incluso en el LG, GNOME puede componer o copiar cuadros según cómo se presente el juego.</li>
+    </ul>
+    <p><strong>El consumo depende del cableado y de la carga.</strong> La Radeon es candidata para el panel y queda por medir cuánto consume frente a la RTX en esta configuración. En dos lecturas puntuales de <code>nvidia-smi</code>, la RTX reportó alrededor de <strong>11 W</strong> antes de conectar el LG y <strong>15,5 W</strong> después. Para saber si ahorras energía, compara el consumo total del equipo en reposo con cada arreglo. Mantener el LG conectado a la RTX la deja atendiendo esa salida aun fuera del juego.</p>
+    <details>
+      <summary>Si quieres que la RTX se dedique principalmente a renderizar juegos</summary>
+      <p>Puedes probar los dos monitores en la Radeon y seguir lanzando Dota en la RTX. La Radeon manejaría el escritorio y ambas salidas. La RTX quedaría sin monitor y los cuadros de Dota tendrían que pasar a la Radeon para verse. Comprueba que el LG conserve los 120 Hz y compara los tiempos de cuadro y el consumo. El ahorro dependerá de cuánto baje el consumo de la RTX cuando queda sin pantalla.</p>
+    </details>
+  </section>
+
+  <footer class="sources">
+    <p class="muted">Informe basado en la sesión GNOME y las salidas DRM de Osmar, con ambos monitores conectados. La configuración de NixOS y Steam no se modificó.</p>
+  </footer>
+</main>
+</body>
+</html>

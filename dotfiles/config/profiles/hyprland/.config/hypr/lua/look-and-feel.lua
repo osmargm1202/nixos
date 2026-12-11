@@ -73,8 +73,8 @@ hl.config({
   decoration = {
     rounding = game_mode and 0 or 8,
     rounding_power = game_mode and 0 or 2,
-    active_opacity = game_mode and 1.0 or 1.0,
-    inactive_opacity = game_mode and 1.0 or 1.0,
+    active_opacity = game_mode and 1.0 or 0.97,
+    inactive_opacity = game_mode and 1.0 or 0.91,
     fullscreen_opacity = 1.0,
     shadow = {
       enabled = visual_effects,

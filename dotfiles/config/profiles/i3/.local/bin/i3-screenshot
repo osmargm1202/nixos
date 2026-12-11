@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Keep the shortcut's auto-copy setting separate from the user's Ksnip profile.
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/orgm-i3-screenshot"
+umask 077
+mkdir -p "$XDG_CONFIG_HOME/ksnip"
+config="$XDG_CONFIG_HOME/ksnip/ksnip.conf"
+if [[ ! -e "$config" ]]; then
+  (set -o noclobber; printf '[Application]\nAutoCopyToClipboardNewCaptures=true\n' >"$config") ||
+    test -s "$config"
+fi
+exec env QT_QPA_PLATFORM=xcb ksnip --rectarea

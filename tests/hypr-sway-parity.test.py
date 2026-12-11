@@ -95,25 +95,41 @@ class Backend(unittest.TestCase):
 
     def test_screenshots_open_editor_with_captured_png(self):
         entry = ROOT/'dotfiles/config/profiles/hyprland/.local/bin/orgm-hyprland'
-        for mode, capture_mode in [('region', 'region'), ('full', 'output'), ('window', 'window')]:
+        image = b'\x89PNG\r\n\x1a\nimage'
+        for mode, capture in [('region', ('grim', '-g', '10,20 300x200', '-')),
+                              ('full', ('hyprshot', '-m', 'output', '--raw')),
+                              ('window', ('hyprshot', '-m', 'window', '--raw'))]:
             with self.subTest(mode=mode):
                 shell = runpy.run_path(str(entry))
-                with patch.object(subprocess, 'run', return_value=
-                        subprocess.CompletedProcess([], 0, b'PNG image')) as run:
+                def mock_run(args, **kwargs):
+                    if args == ['slurp']:
+                        return subprocess.CompletedProcess(args, 0, '10,20 300x200\n')
+                    if args[:2] == ('swappy', '-f'):
+                        self.assertEqual(Path(args[2]).read_bytes(), image)
+                        self.assertEqual(kwargs['env']['GDK_BACKEND'], 'wayland')
+                    return subprocess.CompletedProcess(args, 0, image)
+                with patch.object(subprocess, 'run', side_effect=mock_run) as run:
                     shell['main'](['screenshot', mode])
-                self.assertEqual(run.call_args_list, [
-                    unittest.mock.call(('hyprshot', '-m', capture_mode, '--raw'), check=True, capture_output=True),
-                    unittest.mock.call(('swappy', '-f', '-'), check=True, input=b'PNG image')])
+                self.assertEqual(run.call_args_list[-3:-1], [
+                    unittest.mock.call(capture, check=True, capture_output=True),
+                    unittest.mock.call(('wl-copy', '--type', 'image/png'), check=True, input=image)])
+                self.assertEqual(run.call_args_list[-1].args[0][:2], ('swappy', '-f'))
 
     def test_cancelled_or_failed_capture_does_not_open_editor(self):
         entry = ROOT/'dotfiles/config/profiles/hyprland/.local/bin/orgm-hyprland'
         shell = runpy.run_path(str(entry))
-        with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, b'')) as run:
+        with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, '')) as run:
             shell['main'](['screenshot', 'region'])
             self.assertEqual(run.call_count, 1)
-        with patch.object(subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'hyprshot')) as run:
+        with patch.object(subprocess, 'run', side_effect=[
+            subprocess.CompletedProcess(['slurp'], 0, '10,20 300x200\n'),
+            subprocess.CalledProcessError(1, 'grim'),
+        ]) as run:
             with self.assertRaises(subprocess.CalledProcessError):
                 shell['main'](['screenshot', 'region'])
+            self.assertEqual(run.call_count, 2)
+        with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, b'')) as run:
+            shell['main'](['screenshot', 'full'])
             self.assertEqual(run.call_count, 1)
 
     def test_waybar_matches_sway_without_sway_ipc(self):
