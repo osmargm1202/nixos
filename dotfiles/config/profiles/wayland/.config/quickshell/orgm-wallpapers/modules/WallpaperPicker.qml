@@ -71,15 +71,15 @@ MenuWindow {
             loadMore()
         }
     }
-    function apply() {
-        if (!selected || busy) return
+    function apply(item = selected) {
+        if (!item || busy) return
         if (shells) {
-            chosen(selected.path)
+            chosen(item.path)
             return
         }
         errorText = ""
         busy = true
-        applyProc.command = [catalog.backend, online ? "wallpaper-online-set" : "wallpaper-set", selected.path]
+        applyProc.command = [catalog.backend, online ? "wallpaper-online-set" : "wallpaper-set", item.path]
         applyProc.running = true
         launchGuard.restart()
     }
@@ -315,7 +315,7 @@ MenuWindow {
                     enabled: !root.busy
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        if (card.index === root.current) root.apply()
+                        if (root.shells || card.index === root.current) root.apply(card.modelData)
                         else root.current = card.index
                     }
                 }

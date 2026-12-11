@@ -527,7 +527,7 @@ def shell_picker():
     if selection == 'review':
         run('kitty', '--hold', 'orgm-shell-preview', 'review')
     elif selection in ({key for key, _, _ in items} | {'split-on', 'split-off'}):
-        run('orgm-shell-preview', selection, check=True)
+        run('orgm-shell-preview', selection)
 
 
 def main(args):
