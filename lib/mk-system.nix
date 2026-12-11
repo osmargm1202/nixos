@@ -92,6 +92,9 @@ let
         ../nixos/osk
         ../nixos/tablet.nix
         ../nixos/orgm/default.nix
+        ({ pkgs, ... }: {
+          environment.systemPackages = [ (pkgs.callPackage ../nixos/orgm/orgm-carpetas.nix { }) ];
+        })
         ../nixos/apps/terminal-visuals.nix
         ../nixos/apps/youtube-music-cli.nix
       ]

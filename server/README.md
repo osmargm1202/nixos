@@ -9,6 +9,9 @@ El checkout real de este equipo está en `~/Hobby/nixos`, no en `~/Code/nixos`.
 - `server/dotfiles/.bashrc` y `~/.config/bash/terminal.bash`: historial,
   prompt, aliases, navegación, rutas de herramientas e integración opcional
   con Starship, Zoxide, Atuin, fnm, Eza y neofetch.
+- `orgm-carpetas` crea las [estructuras de proyecto y de administración
+  mensual](../dotfiles/README.md#carpetas-de-proyecto-y-administración).
+  Se actualiza al volver a ejecutar el instalador completo.
 - `~/.local/bin/tmux` fuerza `-u` también en SSH no interactivo y lanzadores como
   Codeman, que no cargan las funciones de Bash. Busca el ejecutable del sistema
   en PATH y omite su propia ruta para evitar recursión. Se instala también con

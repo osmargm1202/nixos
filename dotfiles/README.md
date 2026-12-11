@@ -1,5 +1,42 @@
 # Dotfiles editables con orgm-dot
 
+## Carpetas de proyecto y administración
+
+`orgm-carpetas` se instala con la generación de NixOS. En otros sistemas
+se copia a `~/.local/bin` al instalar o actualizar los
+[dotfiles de terminal](../server/README.md). El
+[script](../server/dotfiles/.local/bin/orgm-carpetas) también se puede ejecutar
+directamente con un shell POSIX en Linux o macOS.
+
+```sh
+orgm-carpetas config proyecto "$HOME/Nextcloud/Proyectos"
+orgm-carpetas config admin "$HOME/Nextcloud/Adm"
+orgm-carpetas config
+orgm-carpetas --simular proyecto "632 - Nuevo proyecto"
+orgm-carpetas proyecto "632 - Nuevo proyecto"
+orgm-carpetas admin
+orgm-carpetas admin 2027-01
+orgm-carpetas --help
+```
+
+La plantilla de proyecto usa las once carpetas comunes de Nextcloud.
+Incluye `1` a `5` en `Comunicacion`, `Entregas` y `Recibido`, y `1` a `3`
+en `Correcciones` y `Levantamientos`. Las carpetas por disciplina se
+agregan según el proyecto.
+
+En administración, `2027-01` crea `Cotizaciones/2027/01` y `Facturas/2027/01`,
+además de `2027/1` bajo `compras/Fiscales`, `compras/Menores` y
+`compras/Reporte`. Al omitir el mes se usa el mes actual.
+
+Cada usuario puede guardar rutas distintas por equipo. El comando guarda
+las bases en `${XDG_CONFIG_HOME:-$HOME/.config}/orgm-carpetas` y usa el
+directorio actual si falta la base correspondiente. Una ruta explícita,
+como `proyecto ./Prueba` o `admin 2027-01 /tmp/Adm`, tiene prioridad.
+Puedes volver a ejecutar ambos comandos para completar directorios faltantes
+sin sobrescribir archivos.
+
+## Configuraciones editables
+
 La restauración automática de tmux y de conversaciones de Claude Code, Codex,
 Pi, OMP y OpenCode
 se documenta en [tmux y agentes](../docs/tmux-agents.md).

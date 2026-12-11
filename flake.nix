@@ -150,6 +150,7 @@
           formatter = pkgs.nixfmt-rfc-style;
 
           packages = orgmPackages // {
+            orgm-carpetas = pkgs.callPackage ./nixos/orgm/orgm-carpetas.nix { };
             orgm-multimedia = pkgs.callPackage "${inputs.orgm-multimedia}/package.nix" { };
             # Installer USB for the HP Elite x2 (no Ethernet): see nixos/hosts/hpelite/README.md.
             # Not a nixosConfiguration: it has no Home Manager user like the hosts do.

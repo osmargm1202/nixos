@@ -1,0 +1,190 @@
+#!/bin/sh
+set -eu
+
+uso() {
+    cat <<'EOF'
+Uso:
+  orgm-carpetas [--simular] proyecto NOMBRE_O_RUTA
+  orgm-carpetas [--simular] admin [AAAA-MM [RUTA_ADM]]
+  orgm-carpetas config
+  orgm-carpetas config proyecto RUTA_BASE
+  orgm-carpetas config admin RUTA_BASE
+  orgm-carpetas --help
+
+Configura las carpetas base una vez por usuario y equipo:
+  orgm-carpetas config proyecto "$HOME/Nextcloud/Proyectos"
+  orgm-carpetas config admin "$HOME/Nextcloud/Adm"
+  orgm-carpetas config                  # Muestra las rutas guardadas
+
+Crea y completa carpetas:
+  orgm-carpetas proyecto "632 - Nuevo proyecto"
+  orgm-carpetas admin                   # Mes actual del equipo
+  orgm-carpetas admin 2027-01           # Mes específico
+  orgm-carpetas --simular admin 2027-01 # Muestra lo pendiente sin crearlo
+
+Un nombre de proyecto se crea dentro de su carpeta base. Una ruta como
+./Prueba o /tmp/Prueba usa ese destino directamente. En admin, la ruta
+opcional después del mes también tiene prioridad sobre la configurada.
+Si falta una carpeta base, se usa el directorio actual.
+Las rutas relativas en config se guardan como absolutas.
+La configuración se guarda en ${XDG_CONFIG_HOME:-$HOME/.config}/orgm-carpetas.
+
+Proyecto crea las once carpetas estándar, con series numeradas en
+Comunicacion, Entregas, Recibido, Correcciones y Levantamientos.
+Admin crea AAAA/MM bajo Cotizaciones y Facturas, y AAAA/M bajo
+compras/Fiscales, compras/Menores y compras/Reporte (enero es 01 y 1).
+Puedes repetir los comandos para completar carpetas sin sobrescribir archivos.
+EOF
+}
+
+error() {
+    printf 'orgm-carpetas: %s\n' "$*" >&2
+    exit 1
+}
+
+ruta_absoluta() {
+    case "$1" in
+        .) destino=$PWD ;;
+        /*) destino=$1 ;;
+        *) destino=$PWD/$1 ;;
+    esac
+}
+
+leer_base() {
+    archivo=$config_dir/$1
+    if [ -e "$archivo" ] || [ -L "$archivo" ]; then
+        if [ ! -f "$archivo" ] || ! IFS= read -r base < "$archivo"; then
+            error "no se pudo leer $archivo"
+        fi
+        case "$base" in
+            /*) printf '%s' "$base" ;;
+            *) error "la ruta guardada en $archivo debe ser absoluta" ;;
+        esac
+    fi
+}
+
+simular=0
+if [ "${1:-}" = --simular ]; then
+    simular=1
+    shift
+fi
+
+case "${1:-}:${2:-}" in
+    :|-h:*|--help:*|*:-h|*:--help)
+        uso
+        exit 0
+        ;;
+esac
+
+config_dir=${XDG_CONFIG_HOME:-$HOME/.config}/orgm-carpetas
+
+case "${1:-}" in
+    config)
+        [ "$simular" -eq 0 ] || error 'usa --simular con proyecto o admin'
+        if [ "$#" -eq 1 ]; then
+            base_proyectos=$(leer_base proyecto)
+            base_admin=$(leer_base admin)
+            printf 'Configuración en %s\nProyecto: %s\nAdmin: %s\n' "$config_dir" \
+                "${base_proyectos:-directorio actual}" "${base_admin:-directorio actual}"
+            exit 0
+        fi
+        [ "$#" -eq 3 ] && [ -n "$3" ] ||
+            error 'usa config [proyecto|admin RUTA_BASE] (ver --help)'
+        case "$2" in
+            proyecto|admin) ;;
+            *) error "tipo desconocido: $2 (ver --help)" ;;
+        esac
+        ruta_absoluta "$3"
+        case "$destino" in
+            *'
+'*) error 'la ruta base debe ocupar una sola línea' ;;
+        esac
+        mkdir -p "$config_dir"
+        archivo=$config_dir/$2
+        [ ! -d "$archivo" ] || error "la configuración es un directorio: $archivo"
+        temporal=$(mktemp "$config_dir/.base.XXXXXXXX")
+        trap 'rm -f "$temporal"' 0
+        trap 'exit 1' HUP INT TERM
+        printf '%s\n' "$destino" > "$temporal"
+        mv -f "$temporal" "$archivo"
+        printf 'Base de %s guardada en %s\n' "$2" "$destino"
+        exit 0
+        ;;
+    proyecto)
+        [ "$#" -eq 2 ] && [ -n "$2" ] || error 'indica el nombre o la ruta del proyecto (ver --help)'
+        case "$2" in
+            .|..|*/*) ruta_absoluta "$2" ;;
+            *)
+                base_proyectos=$(leer_base proyecto)
+                base_proyectos=${base_proyectos:-$PWD}
+                destino=${base_proyectos%/}/$2
+                ;;
+        esac
+        set -- Calculo Comunicacion Correcciones Diseño Entregas Estudios \
+            Levantamientos Memorias Oferta Planos Recibido
+        for grupo in Comunicacion Entregas Recibido; do
+            for numero in 1 2 3 4 5; do
+                set -- "$@" "$grupo/$numero"
+            done
+        done
+        for grupo in Correcciones Levantamientos; do
+            for numero in 1 2 3; do
+                set -- "$@" "$grupo/$numero"
+            done
+        done
+        ;;
+    admin)
+        [ "$#" -le 3 ] || error 'usa admin [AAAA-MM [RUTA_ADM]] (ver --help)'
+        periodo=${2-$(date +%Y-%m)}
+        if [ "$#" -eq 3 ]; then
+            [ -n "$3" ] || error 'la ruta administrativa está vacía'
+            ruta_absoluta "$3"
+        else
+            base_admin=$(leer_base admin)
+            destino=${base_admin:-$PWD}
+        fi
+        case "$periodo" in
+            0000-*) error 'el año debe estar entre 0001 y 9999' ;;
+            [0-9][0-9][0-9][0-9]-0[1-9]|[0-9][0-9][0-9][0-9]-1[0-2]) ;;
+            *) error 'indica un mes válido en formato AAAA-MM' ;;
+        esac
+        anio=${periodo%-*}
+        mes=${periodo#*-}
+        mes_compras=${mes#0}
+        set -- "Cotizaciones/$anio/$mes" "Facturas/$anio/$mes" \
+            "compras/Fiscales/$anio/$mes_compras" "compras/Menores/$anio/$mes_compras" \
+            "compras/Reporte/$anio/$mes_compras"
+        ;;
+    *)
+        error "tipo desconocido: $1 (ver --help)"
+        ;;
+esac
+
+destino=${destino%/}
+
+# Revisa todos los destinos antes de crear el primero.
+for ruta do
+    actual=$destino/$ruta
+    while [ ! -d "$actual" ]; do
+        if [ -e "$actual" ] || [ -L "$actual" ]; then
+            error "la ruta no es un directorio: $actual"
+        fi
+        actual=${actual%/*}
+        actual=${actual:-/}
+    done
+done
+
+for ruta do
+    actual=$destino/$ruta
+    if [ "$simular" -eq 1 ]; then
+        if [ ! -d "$actual" ]; then
+            printf '%s\n' "$actual"
+        fi
+    else
+        mkdir -p "$actual"
+    fi
+done
+
+if [ "$simular" -eq 0 ]; then
+    printf 'Carpetas listas en %s\n' "${destino:-/}"
+fi

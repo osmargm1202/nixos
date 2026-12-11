@@ -45,7 +45,7 @@ usage() {
     cat <<'EOF'
 Usage: install.sh [options]
 
-Install ORGM Bash/tmux, AI install/update commands, blesh settings and FZF widgets.
+Install ORGM Bash/tmux, orgm-carpetas, AI commands, blesh settings and FZF widgets.
 Agent binaries and blesh are installed only when their helper is invoked.
 With plugins, restores tmux and Claude/Codex/Pi/OMP/OpenCode at boot via systemd --user.
 It does not change shells, Fish, NixOS configuration, or DNS.
@@ -156,14 +156,16 @@ if ((!INSTALL_TMUX_ONLY)); then
         'dotfiles/config/programs/shell/.config/starship.toml'
         'server/dotfiles/.local/bin/terminal-preview'
         'server/dotfiles/.local/bin/terminal-preview'
+        'server/dotfiles/.local/bin/orgm-carpetas'
     )
     TERMINAL_DESTINATIONS=(
         '.config/bash/terminal.bash' '.config/bash/fzf-widgets.bash'
         '.config/bash/completions.bash' '.blerc'
         '.config/starship.toml'
         '.local/bin/switch-preview' '.local/bin/dir-preview'
+        '.local/bin/orgm-carpetas'
     )
-    TERMINAL_MODES=(0644 0644 0644 0644 0644 0755 0755)
+    TERMINAL_MODES=(0644 0644 0644 0644 0644 0755 0755 0755)
     for cli in bun-install blesh-install blesh-update codex-install codex-update claude-install claude-update omp-install omp-update; do
         TERMINAL_SOURCES+=('server/dotfiles/.local/bin/cli-install')
         TERMINAL_DESTINATIONS+=(".local/bin/$cli")

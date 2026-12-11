@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix="orgm-installer-") as root:
     assert 'HOST_PROFILE_SETTING="preserved"' in profile.read_text(), "login profile customization must survive"
     for helper in ('bun-install', 'blesh-install', 'codex-install', 'codex-update',
                    'claude-install', 'claude-update', 'omp-install', 'omp-update',
-                   'switch-preview', 'dir-preview'):
+                   'switch-preview', 'dir-preview', 'orgm-carpetas'):
         assert os.access(home / '.local/bin' / helper, os.X_OK), f'{helper} must be executable'
     assert (home / '.blerc').is_file(), 'Emacs editing and completion settings must be installed'
     prompt = tomllib.loads((home / '.config/starship.toml').read_text())
@@ -78,6 +78,7 @@ with tempfile.TemporaryDirectory(prefix="orgm-installer-") as root:
     assert not (tmux_home / ".bash_profile").exists(), "tmux-only must not alter login profiles"
     assert not (tmux_home / '.config/bash').exists(), 'tmux-only must not install Bash modules'
     assert not (tmux_home / '.local/bin/codex-install').exists(), 'tmux-only must not install AI helpers'
+    assert not (tmux_home / '.local/bin/orgm-carpetas').exists(), 'tmux-only must not install orgm-carpetas'
 
     protected_home = root / 'protected'
     protected_home.mkdir()
