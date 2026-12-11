@@ -1,0 +1,196 @@
+diff --git a/orgm_home/static/home.js b/orgm_home/static/home.js
+index bb2dc69..3b3545d 100644
+--- a/orgm_home/static/home.js
++++ b/orgm_home/static/home.js
+@@ -56,6 +56,8 @@ const labels = Object.fromEntries($$('.app-tile[data-app]').map(button => [butto
+ labels.home = 'ORGM Home';
+ const fragment = new URLSearchParams(location.hash.slice(1));
+ const kiosk = location.hostname === '127.0.0.1' && (fragment.has('pair') || sessionStorage.getItem('orgm-kiosk') === 'yes');
++if (kiosk && fragment.has('pair')) sessionStorage.setItem('orgm-kiosk-token',fragment.get('pair'));
++const kioskToken = kiosk ? sessionStorage.getItem('orgm-kiosk-token') : null;
+ if (kiosk) { document.body.classList.add('is-kiosk'); sessionStorage.setItem('orgm-kiosk','yes'); $('.kiosk-hint').hidden = false; }
+ else { document.body.classList.add('is-controller'); panel='remote'; }
+ const defaultPanel=kiosk?'sources':'remote';
+@@ -64,7 +66,8 @@ function feedback(message, error=false) {
+   const element = $('#feedback'); element.textContent = message; element.classList.toggle('error',error); element.hidden=false;
+   clearTimeout(feedbackTimer); feedbackTimer=setTimeout(()=>element.hidden=true, error ? 7500 : 3500);
+ }
+-async function api(path, body) {
++let kioskLogin;
++async function api(path, body, retry=true) {
+   const options = {credentials:'same-origin',headers:{}};
+   if (body !== undefined) { options.method='POST'; options.headers={'Content-Type':'application/json','X-CSRF-Token':csrf || ''}; options.body=JSON.stringify(body); }
+   let response;
+@@ -72,11 +75,26 @@ async function api(path, body) {
+   let result;
+   try { result = await response.json(); } catch { throw new Error('La sala no respondió. Vuelve a intentarlo.'); }
+   if (!response.ok) {
+-    if (response.status===401 && path!=='session') { csrf=null; showPairing(); }
+-    throw new Error(typeof result.detail==='string' ? result.detail : 'Revisa los datos e inténtalo de nuevo.');
++    if (response.status===401 && path!=='session') {
++      if (kioskToken && retry) {
++        await renewKioskSession();
++        return api(path,body,false);
++      }
++      csrf=null;
++      if (!kiosk) showPairing();
++    }
++    const error = new Error(typeof result.detail==='string' ? result.detail : 'Revisa los datos e inténtalo de nuevo.');
++    error.status=response.status;
++    throw error;
+   }
+   return result;
+ }
++function renewKioskSession() {
++  kioskLogin ??= api('session',{token:kioskToken})
++    .then(result=>{csrf=result.csrf;localSession=result.local;return result;})
++    .finally(()=>{kioskLogin=null;});
++  return kioskLogin;
++}
+ function showPanel(next) {
+   if(next!=='screen' && screenActive)endScreen();
+   panel=next;
+@@ -583,8 +601,24 @@ clock();setInterval(clock,30000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh().then(refreshKeyboard);if(!csrf)pairingStatus();}});
+ async function start() {
+   showPanel(defaultPanel);
+-  try {const token=fragment.get('pair'); const result=token ? await api('session',{token}) : await api('session');fragment.delete('pair');csrf=result.csrf;localSession=Boolean(result.local);$('#pairing').hidden=true;showPanel(defaultPanel);await refresh();if(kiosk)focusHome();}
+-  catch(error){fragment.delete('pair');showPairing();if(kiosk)feedback(error.message,true);else pairingStatus();}
+-  setInterval(()=>{if(!document.hidden){refresh();if(!csrf)pairingStatus();}},3000);
++  try {
++    const result=await api('session').catch(error=>{
++      if(kioskToken && error.status===401)return renewKioskSession();
++      throw error;
++    });
++    csrf=result.csrf;localSession=Boolean(result.local);$('#pairing').hidden=true;
++    showPanel(defaultPanel);await refresh();if(kiosk)focusHome();
++  } catch(error) {
++    if(kiosk) feedback(error.message,true);
++    else {showPairing();pairingStatus();}
++  }
++  setInterval(()=>{
++    if(document.hidden)return;
++    if(kiosk && !csrf && kioskToken){
++      renewKioskSession().then(()=>{showPanel(panel);return refresh();}).catch(()=>{});
++    }else{
++      refresh();if(!csrf && !kiosk)pairingStatus();
++    }
++  },3000);
+ }
+ start();
+diff --git a/orgm_home/web.py b/orgm_home/web.py
+index 0297756..4f114d0 100644
+--- a/orgm_home/web.py
++++ b/orgm_home/web.py
+@@ -10,6 +10,7 @@ import ipaddress
+ import logging
+ import os
+ from pathlib import Path
++import socket as network_socket
+ import time
+ from urllib.parse import urlsplit
+ 
+@@ -191,6 +192,8 @@ def create_app(settings=None, agent=None):
+     limits = RateLimit()
+     origins = set(settings.origins)
+     hosts = {urlsplit(origin).netloc for origin in origins}
++    trusted_peers = set(os.getenv("ORGM_TRUSTED_PEERS", "").split())
++    proxy_socket = os.getenv("ORGM_PROXY_SOCKET")
+     templates = Jinja2Templates(directory=str(ROOT / "templates"))
+     templates.env.globals.update(asset=asset_url, assets_version=MANIFEST['version'], asset_files=MANIFEST['files'])
+     app = FastAPI(title="ORGM Home", docs_url=None, redoc_url=None, openapi_url=None)
+@@ -206,6 +209,28 @@ def create_app(settings=None, agent=None):
+     async def control_error(request, exc):
+         return JSONResponse({"detail": str(exc)}, status_code=exc.status)
+ 
++    def from_proxy(request):
++        server = request.scope.get("server")
++        return bool(proxy_socket and server and server[0] == proxy_socket)
++
++    def trusted_peer(request):
++        if from_proxy(request) and request.headers.get("host") == settings.public_host:
++            peer = request.headers.get("x-orgm-tailnet-peer")
++            if peer in trusted_peers:
++                return peer
++        return None
++
++    def authorization(request):
++        peer = trusted_peer(request)
++        if peer:
++            identity = f"tailnet:{peer}"
++            return identity, sessions.sign(identity)
++        cookie = request.cookies.get("orgm_session", "")
++        identity = sessions.identity(cookie)
++        if identity and (identity != "local" or local_request(request)):
++            return identity, cookie.split(".")[2]
++        return None, None
++
+     @app.middleware("http")
+     async def guard(request: Request, call_next):
+         def reject(message, code):
+@@ -218,7 +243,7 @@ def create_app(settings=None, agent=None):
+         is_api = request.url.path.startswith("/api/")
+         peer = request.client.host if request.client else "unknown"
+         # Nginx overwrites this header; only loopback proxy connections may use it.
+-        if public and peer in {"127.0.0.1", "::1"} and request.headers.get("x-real-ip"):
++        if public and (from_proxy(request) or (not proxy_socket and peer in {"127.0.0.1", "::1"})) and request.headers.get("x-real-ip"):
+             try:
+                 peer = str(ipaddress.ip_address(request.headers['x-real-ip']))
+             except ValueError:
+@@ -248,8 +273,8 @@ def create_app(settings=None, agent=None):
+                     return reject("Petición demasiado grande", 413)
+             request._body = bytes(body)
+         if is_api and request.url.path not in {"/api/health", "/api/session", "/api/pairing/request", "/api/pairing/status"}:
+-            csrf = sessions.verify(request.cookies.get("orgm_session", ""))
+-            if not csrf or (sessions.identity(request.cookies.get("orgm_session", "")) == "local" and not local_request(request)):
++            _, csrf = authorization(request)
++            if not csrf:
+                 return reject("Vincula este mando para continuar", 401)
+             if mutating and not hmac.compare_digest(
+                 request.headers.get("x-csrf-token", ""), csrf
+@@ -380,6 +405,9 @@ def create_app(settings=None, agent=None):
+ 
+     @app.get("/api/session")
+     async def session(request: Request):
++        peer = trusted_peer(request)
++        if peer:
++            return {"csrf": sessions.sign(f"tailnet:{peer}"), "local": False}
+         identity = sessions.identity(request.cookies.get("orgm_session", ""))
+         if not identity or (identity == "local" and not local_request(request)):
+             raise ControlError("Vincula este mando para continuar", 401)
+@@ -552,10 +580,9 @@ def create_app(settings=None, agent=None):
+         # require the exact same Origin before touching the capture backend.
+         host = socket.headers.get('host', '')
+         origin = socket.headers.get('origin', '')
+-        cookie = socket.cookies.get('orgm_session', '')
+-        identity = sessions.identity(cookie)
++        identity, csrf = authorization(socket)
+         if (host not in hosts or origin not in origins or urlsplit(origin).netloc != host
+-                or not sessions.verify(cookie) or (identity == 'local' and not local_request(socket))):
++                or not csrf):
+             await socket.close(code=1008)
+             return
+         if host.split(':')[0] == settings.public_host and settings.require_access:
+@@ -712,10 +739,21 @@ def main():
+     import uvicorn
+ 
+     logging.basicConfig(level=logging.INFO)
+-    uvicorn.run(
++    config = uvicorn.Config(
+         create_app(),
+         host=os.getenv("ORGM_BIND", "127.0.0.1"),
+         port=int(os.getenv("ORGM_PORT", "8765")),
+         proxy_headers=False,
+         access_log=False,
+     )
++    server = uvicorn.Server(config)
++    proxy_socket = os.getenv("ORGM_PROXY_SOCKET")
++    if not proxy_socket:
++        server.run()
++        return
++    if os.getenv("LISTEN_PID") != str(os.getpid()) or os.getenv("LISTEN_FDS") != "1":
++        raise RuntimeError("Expected the systemd proxy socket")
++    with network_socket.socket(fileno=3) as proxy, config.bind_socket() as local:
++        if proxy.getsockname() != proxy_socket:
++            raise RuntimeError("Unexpected proxy socket")
++        server.run(sockets=[local, proxy])

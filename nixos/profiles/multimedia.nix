@@ -9,12 +9,19 @@
 }:
 let
   cfg = config.orgm.multimedia;
+  trustedRemote = cfg.trustedTailnetDevices != { };
+  proxySocket = "/run/orgm-home-proxy.sock";
+  proxyUpstream = if trustedRemote then "http://unix:${proxySocket}:" else "http://127.0.0.1:8765";
+  trustedPeerHeader = lib.optionalString trustedRemote ''
+    proxy_set_header X-ORGM-Tailnet-Peer $orgm_tailnet_peer;
+  '';
   app = (pkgs.callPackage "${inputs.orgm-multimedia}/package.nix" { }).overridePythonAttrs (old: {
     # 26.11 ships websockets 17; the app pins <17 but only uses its stable API.
     pythonRelaxDeps = (old.pythonRelaxDeps or [ ]) ++ [ "websockets" ];
     patches = (old.patches or [ ]) ++ [
       ./multimedia/audio-controls.patch
       ./multimedia/native-apps.patch
+      ./multimedia/trusted-sessions.patch
     ];
     postPatch = (old.postPatch or "") + ''
       cp ${./multimedia/moonlight.webp} orgm_home/static/cards/moonlight.webp
@@ -28,8 +35,8 @@ let
       manifest = static / "manifest.json"
       data = json.loads(manifest.read_text())
       files = data["files"]
-      for card in ("cards/moonlight.webp", "cards/androidtv.webp"):
-          files[card] = hashlib.sha256((static / card).read_bytes()).hexdigest()[:12]
+      for asset in ("cards/moonlight.webp", "cards/androidtv.webp", "home.js"):
+          files[asset] = hashlib.sha256((static / asset).read_bytes()).hexdigest()[:12]
       data["version"] = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:12]
       manifest.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
       PY
@@ -58,23 +65,25 @@ let
     '';
   };
   remoteLocations."/" = {
-    proxyPass = "http://127.0.0.1:8765";
+    proxyPass = proxyUpstream;
     extraConfig = ''
       proxy_http_version 1.1;
       proxy_set_header Connection "";
       proxy_set_header Host $host;
       proxy_set_header X-Real-IP $remote_addr;
+      ${trustedPeerHeader}
       proxy_set_header Cf-Access-Jwt-Assertion $http_cf_access_jwt_assertion;
       proxy_read_timeout 75s;
       client_max_body_size 8k;
     '';
   };
   remoteLocations."/api/remote/live" = {
-    proxyPass = "http://127.0.0.1:8765";
+    proxyPass = proxyUpstream;
     proxyWebsockets = true;
     extraConfig = ''
       proxy_set_header Host $host;
       proxy_set_header X-Real-IP $remote_addr;
+      ${trustedPeerHeader}
       proxy_set_header Cf-Access-Jwt-Assertion $http_cf_access_jwt_assertion;
       proxy_read_timeout 30m;
       proxy_send_timeout 30m;
@@ -228,6 +237,11 @@ in
       default = "";
       description = "Exact IPv4 Tailscale address for the private Nginx listener.";
     };
+    trustedTailnetDevices = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.strMatching "100\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}");
+      default = { };
+      description = "Named Tailscale IPv4 peers that can control Jarq without pairing.";
+    };
     lanAddress = lib.mkOption {
       type = lib.types.str;
       default = "";
@@ -284,6 +298,10 @@ in
       {
         assertion = cfg.lanAddress == "" || (cfg.exposure == "tailscale" && cfg.airplayNetworks != [ ]);
         message = "A LAN remote requires private exposure and explicit trusted receiver subnets.";
+      }
+      {
+        assertion = !trustedRemote || (cfg.exposure == "tailscale" && cfg.tls && cfg.nginx);
+        message = "Trusted remotes require the private HTTPS Tailscale origin.";
       }
     ];
     networking.firewall.interfaces.tailscale0.allowedTCPPorts = lib.mkIf (cfg.exposure == "tailscale") ([
@@ -543,10 +561,20 @@ in
       "d /home/media/.config/sway 0700 media media -"
       "L+ /home/media/.config/sway/config - - - - /etc/orgm-home/sway.conf"
     ];
+    systemd.sockets.orgm-home-proxy = lib.mkIf trustedRemote {
+      description = "Private Nginx socket for ORGM Home";
+      socketConfig = {
+        ListenStream = proxySocket;
+        Service = "orgm-home.service";
+        SocketGroup = "nginx";
+        SocketMode = "0660";
+      };
+    };
     systemd.services.orgm-home = {
       description = "ORGM Home authenticated web remote";
       wantedBy = [ "multi-user.target" ];
-      after = [ "network.target" ];
+      after = [ "network.target" ] ++ lib.optional trustedRemote "orgm-home-proxy.socket";
+      requires = lib.optional trustedRemote "orgm-home-proxy.socket";
       path = [ pkgs.openssl ];
       preStart = ''
         if [ ! -s /var/lib/orgm-home/control-token ]; then
@@ -564,6 +592,9 @@ in
         ORGM_BOMBA_COMMAND = "${bomba}/bin/bomba";
         BOMBA_CONFIG = "/etc/bomba/config.json";
         ORGM_ORIGINS = lib.concatStringsSep "," cfg.origins;
+      } // lib.optionalAttrs trustedRemote {
+        ORGM_PROXY_SOCKET = proxySocket;
+        ORGM_TRUSTED_PEERS = lib.concatStringsSep " " (lib.attrValues cfg.trustedTailnetDevices);
       };
       unitConfig.StartLimitIntervalSec = 0;
       serviceConfig = {
@@ -571,6 +602,7 @@ in
         Group = "media";
         WorkingDirectory = "/var/lib/orgm-home";
         ExecStart = "${app}/bin/orgm-home";
+        Sockets = lib.mkIf trustedRemote "orgm-home-proxy.socket";
         EnvironmentFile = "-${cfg.accessEnvironmentFile}";
         StateDirectory = "orgm-home";
         StateDirectoryMode = "0700";
@@ -714,6 +746,15 @@ in
     # API replies on established incoming connections remain possible.
     networking.nftables = {
       enable = true;
+      tables.orgm-tailnet-ingress = lib.mkIf trustedRemote {
+        family = "inet";
+        content = ''
+          chain input {
+            type filter hook input priority -5; policy accept;
+            iifname != "tailscale0" ip daddr ${cfg.tailnetAddress} ip saddr { ${lib.concatStringsSep ", " (lib.attrValues cfg.trustedTailnetDevices)} } tcp dport 443 drop
+          }
+        '';
+      };
       tables.orgm-media-egress = {
         family = "inet";
         content = ''
@@ -757,6 +798,11 @@ in
         map $arg_v $orgm_asset_cache {
           default "public, max-age=3600, must-revalidate";
           "~^[a-f0-9]{12}$" "public, max-age=31536000, immutable";
+        }
+      '' + lib.optionalString trustedRemote ''
+        map "$server_addr:$server_port" $orgm_tailnet_peer {
+          default "";
+          "${cfg.tailnetAddress}:443" $remote_addr;
         }
       '';
       # Set Host once: the recommended block plus a custom Host emits two

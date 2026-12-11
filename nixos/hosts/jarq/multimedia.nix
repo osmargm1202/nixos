@@ -41,6 +41,18 @@
   orgm.multimedia.tailnetAddress = "100.122.22.48";
   orgm.multimedia.lanAddress = "10.0.0.98";
   orgm.multimedia.tls = true;
+  orgm.multimedia.trustedTailnetDevices = {
+    osmar = "100.94.177.77";
+    osmar-windows = "100.97.77.10";
+    osmar-integ = "100.80.117.64";
+    orgm = "100.100.134.21";
+    lenovo = "100.112.28.88";
+    lenovo-windows = "100.82.81.79";
+    envy = "100.73.102.38";
+    x13 = "100.112.66.37";
+    macbook13 = "100.116.128.87";
+    iphone-15 = "100.73.59.3";
+  };
   orgm.multimedia.airplayName = "ORGM Jarq";
   orgm.multimedia.airplayNetworks = [ "10.0.0.0/24" ];
   orgm.multimedia.sunshinePeers = {
