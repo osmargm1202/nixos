@@ -2,6 +2,20 @@ local game_mode = require("lua.game-mode").enabled()
 local performance = require("lua.game-mode").preferences()
 local visual_effects = not game_mode
 
+local focus_plugin = io.open("/etc/orgm-hyprland/hyprfocus.so", "rb")
+if focus_plugin then
+  focus_plugin:close()
+  hl.plugin.load("/etc/orgm-hyprland/hyprfocus.so")
+  -- Config verification parses Lua without loading native plugins.
+  if hl.get_config("plugin.hyprfocus.keyboard_focus_animation") ~= nil then
+    hl.config({ plugin = { hyprfocus = {
+      enable = visual_effects,
+      keyboard_focus_animation = "shrink",
+      mouse_focus_animation = "shrink",
+    } } })
+  end
+end
+
 if hl.plugin and hl.plugin.scrolloverview then
   hl.plugin.scrolloverview.configure({
     gesture_distance = 300,

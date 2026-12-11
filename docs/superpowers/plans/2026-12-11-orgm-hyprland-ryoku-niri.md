@@ -1,0 +1,39 @@
+# Hyprland ORGM y Ryoku sobre Niri en GDM
+
+## Primera versión
+
+Ofrecer **Hyprland · ORGM** y **Niri · Ryoku** desde GDM. Conservar GNOME y las demás sesiones existentes en cada equipo. Cada entrada inicia y cierra su propio escritorio. Esta es la base común para Osmar, X13 y Envy. Osmar recibe la primera generación de arranque. X13 y Envy se despliegan cuando lo indique Osmarg.
+
+- **Hyprland · ORGM** conserva la configuración personal, Waybar, el dock y Hyprlock. Skwd Wall se encarga de aplicar y restaurar el fondo desde el inicio de la sesión. Habilitar los espacios por monitor en la configuración declarativa y desacoplar sus atajos del selector experimental. Validar ScrollOverview, split-monitor-workspaces y Hyprfocus con efecto *shrink* contra la versión exacta del compositor. La prueba aislada de Hyprland 0.57.2 sirve como punto de partida y queda pendiente la comprobación con los monitores físicos. [Pruebas anteriores](../../osmar-hyprland-trials.md)
+- **Niri · Ryoku** usa la sesión nativa de Ryoku para Niri y su configuración editable de forma independiente. El repositorio fija las dependencias y conserva ajustes iniciales reproducibles y una forma de guardar preferencias seleccionadas. La configuración del Hub y sus cambios permanecen editables por el usuario entre reconstrucciones. [Ryoku on NixOS](https://github.com/Ryoku-dev/Ryoku-on-NixOS/blob/main/docs/nixos.md)
+
+## Comparación de las tres opciones
+
+| Opción | Ventaja | Coste |
+| --- | --- | --- |
+| Cuatro combinaciones en GDM: Hyprland ORGM, Niri ORGM, Hyprland Ryoku y Niri Ryoku | Permite elegir el compositor y el escritorio de forma independiente. Cada combinación arranca en una sesión nueva. | Exige mantener y probar cuatro combinaciones. Ryoku ya tiene proveedores para ambos compositores. Niri ORGM requiere adaptar los servicios y controles de ORGM que hoy dependen de Hyprland. Los plugins de Hyprland quedan en ese compositor. |
+| Hyprland y Niri en GDM, con ORGM y Ryoku intercambiables dentro de cada compositor | Un cambio en caliente permite conservar las aplicaciones abiertas. | Shell Hub trae una receta para Ryoku sobre Hyprland 0.57 y su soporte de NixOS es experimental. Para Niri habría que implementar otro intercambiador. Cada cambio debe entregar los servicios de notificaciones, fondos, bloqueo y portapapeles, y coordinar qué configuración queda activa. |
+| Hyprland ORGM y Niri Ryoku como sesiones independientes | ORGM conserva sus plugins y Ryoku puede usar su sesión nativa. Los dos comparten los comandos de los atajos básicos y pueden evolucionar por separado. | Cambiar de escritorio requiere cerrar la sesión y escoger la otra en GDM. |
+
+La tercera opción es la base recomendada. Si después interesa usar Ryoku con el comportamiento de ventanas de Hyprland, se puede habilitar su entrada nativa de GDM de forma independiente sin tener que desarrollar Niri ORGM. [Sesiones de Ryoku](https://github.com/Ryoku-dev/Ryoku-on-NixOS/blob/main/docs/nixos.md#what-the-nixos-module-owns) [Alcance de Shell Hub](https://github.com/Snowblind019/Shell-Hub#features)
+
+## Implementación y aceptación
+
+1. **Crear el módulo de Niri.** Añadir `nixos/profiles/niri/niri.nix` y conectarlo a la selección de escritorios en los tres hosts. Usar el módulo de NixOS y la sesión del proveedor de Ryoku fijado en el repositorio allí donde sean compatibles. Registrar Niri Ryoku con un identificador inequívoco y conservar las entradas que ya ofrece cada host. Evaluar los tres hosts y sus especializaciones de servidor para comprobar las entradas resultantes. [Módulo de Niri en nixpkgs](https://raw.githubusercontent.com/NixOS/nixpkgs/f83fc3c307e74bc5fd5adb7eb6b8b13ffd2a36e1/nixos/modules/programs/wayland/niri.nix)
+2. **Limitar los efectos de Ryoku a su sesión.** Reutilizar su lanzador y materialización donde encajen. Revisar los cambios globales del perfil anterior, incluidos los servicios de notificaciones, el tema de iconos, los applets y los archivos que genera en HOME. Asociar a cada sesión sus procesos, fondo, bloqueo, portales y agente de autenticación. Conservar las preferencias de Ryoku existentes y generar los ajustes iniciales cuando falten. Mantener credenciales y tokens fuera del repositorio.
+3. **Compartir acciones y separar los controles de cada compositor.** Reutilizar los comandos actuales de ORGM para `Win+W` (navegador), `Win+E` (archivos), `Win+A` (Codex), `Win+Enter` (Kitty) y `Win+Shift+Enter` (servidores en Kitty con tmux). En ambos, `Win+Shift+P` debe abrir una captura que llegue a un editor y al portapapeles. Enlazar `Win+L`, la vista general y los espacios al comportamiento de cada sesión. Guardar disposición de monitores, escalas y periféricos como ajustes por equipo. Validar el KDL con el binario que se vaya a instalar. [Configuración de Niri](https://niri-wm.github.io/niri/Configuration%3A-Introduction.html)
+4. **Preparar Hyprland para un login independiente.** Confirmar la disponibilidad de los paquetes y sus dependencias en cachés firmadas y comprobar la compatibilidad ABI de los plugins. Verificar que Skwd restaura y aplica fondos por monitor, que su instancia sale con la sesión y que `Win+P` abre el selector. Retirar del acceso normal el intercambiador experimental una vez que los espacios por monitor ya funcionen desde ORGM. [Skwd Wall](https://github.com/liixini/skwd-wall)
+5. **Preparar el próximo arranque en Osmar.** Construir y verificar la generación, las entradas de GDM y los servicios asociados a cada sesión. Probar los arranques y el cierre de sesión en aislamiento donde sea posible. Preparar la generación con el modo `boot` y conservar la generación anterior como opción de recuperación. Osmarg reinicia y entra en las dos sesiones por separado. La aceptación en hardware comprueba que cada escritorio inicia una sola barra y un solo gestor de fondos, que el bloqueo y los portales funcionan, que los atajos comunes responden y que el cambio de sesión deja libres los servicios de la anterior. En Hyprland se comprueban también los espacios de ambos monitores y el efecto *shrink*.
+6. **Extender el despliegue tras la prueba de Osmar.** Tener listas las configuraciones compartidas de X13 y Envy. Antes de desplegar, revisar los handoffs de X13 y los modos de Envy, y comprobar sus ajustes de pantalla, GPU, suspensión y periféricos. Activar cada equipo cuando lo indique Osmarg.
+
+## Fork de Caelestia
+
+Mantenerlo como integración opcional. Una vez identificados el repositorio y la revisión del fork, desactivar su gestión de fondos y adaptar únicamente el consumo de la paleta que genera Skwd para que el shell recargue sus colores al cambiar de fondo. Comprobar el arranque, el cambio de fondo con el shell abierto y el comportamiento al cerrar sesión. Su integración puede avanzar por separado del despliegue de las dos sesiones. [Tematización de Skwd Wall](https://github.com/liixini/skwd-wall)
+
+## Osmar, generación 321
+
+La generación 321 quedó seleccionada para el siguiente arranque. La sesión activa sigue en la generación 320, que también permanece en el menú de recuperación. En GDM, la entrada existente **Hyprland** inicia ORGM y la nueva entrada se llama **Niri · Ryoku**.
+
+Ryoku usa un perfil editable en `~/.config/orgm-ryoku-niri`. Su primer inicio toma una copia de las preferencias de Ryoku y de los ajustes personales de Niri disponibles en el equipo. Se validó el lanzador con los ajustes de Osmar y se comprobaron la barra y los widgets de Ryoku en Niri anidado. En Hyprland 0.57.2 se cargaron ScrollOverview y Hyprfocus, se leyó `shrink` para foco de ratón y teclado, y dos salidas virtuales recibieron los espacios 1 y 11. Skwd Wall 1.0.0-beta.29 está en la generación.
+
+Queda la prueba física de las dos entradas desde GDM, especialmente los monitores, el bloqueo, los portales y la captura. X13 y Envy incluyen las sesiones en la evaluación y quedan pendientes de despliegue.

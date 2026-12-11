@@ -1,10 +1,19 @@
--- Optional split-monitor-workspaces release for this compositor.
+-- The system profile supplies the version paired with this compositor.
 local M = {}
 local home = os.getenv("HOME") or ""
 local state = os.getenv("XDG_STATE_HOME") or home .. "/.local/state"
 local data = os.getenv("XDG_DATA_HOME") or home .. "/.local/share"
 
 function M.load()
+  local declared = io.open("/etc/orgm-hyprland/split-monitor-workspaces/init.lua", "r")
+  if declared then
+    declared:close()
+    package.path = package.path .. ";/etc/orgm-hyprland/?/init.lua;/etc/orgm-hyprland/?.lua"
+    local split = require("split-monitor-workspaces")
+    split.setup({ workspace_count = 10 })
+    return split
+  end
+
   local enabled = io.open(state .. "/orgm-shell-trials/split-workspaces", "r")
   if not enabled then return nil end
   enabled:close()

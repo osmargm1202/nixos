@@ -23,6 +23,8 @@
     };
     # Keep Ryoku's compositor, plugins and Quickshell on its own locked package set.
     ryoku.url = "github:aethctl/Ryoku-on-NixOS/28c5207586babb136aecf8568ce3ed873fa8f8fd";
+    skwd-wall.url = "github:liixini/skwd-wall/3f80b1922aa6674065970dc6b78fc948960e84d5";
+    nixpkgs-hyprland.url = "github:NixOS/nixpkgs/dd3cfcafd3168dacca0c76edcb40f60247041ade";
     sops-nix = {
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";

@@ -12,7 +12,12 @@ function M.setup(programs)
 
   -- Help / launchers.
   hl.bind(mainMod .. " + ALT + Y", hl.dsp.exec_cmd("orgm-send-youtube"))
-  hl.bind(mainMod .. " + ALT + F12", hl.dsp.exec_cmd("orgm-shell-preview"))
+  local declared_wallpaper = io.open("/etc/orgm-hyprland/skwd-wall", "r")
+  if declared_wallpaper then
+    declared_wallpaper:close()
+  else
+    hl.bind(mainMod .. " + ALT + F12", hl.dsp.exec_cmd("orgm-shell-preview"))
+  end
   hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("hypr-keybindings-help"))
   hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("kitty"))
   hl.bind(mainMod .. " + SHIFT + Return", hl.dsp.exec_cmd("kitty-servidores"))

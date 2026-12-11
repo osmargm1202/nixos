@@ -1,17 +1,26 @@
 { lib, fetchFromGitHub, hyprland, mkHyprlandPlugin, lua5_4 }:
-# Upstream hyprpm.toml pins this revision to Hyprland v0.55.4 / a0136d8c.
-# Do not carry the plugin forward silently when the compositor ABI changes.
-assert lib.assertMsg (hyprland.version == "0.55.4")
-  "ScrollOverview's pinned revision requires Hyprland 0.55.4; update the upstream compatibility pin first.";
+let
+  sources = {
+    "0.55.4" = {
+      rev = "cfc23b194ba9378d1606c7aa73060f6ffbe38445";
+      hash = "sha256-hjzhIWCmaqVtyCy2ZE1+pM3Q2BvAGuC8zQZSj1AtORA=";
+    };
+    "0.57.2" = {
+      rev = "3f8df16649dc13ddf6015003f05c6739704f69d0";
+      hash = "sha256-qDglf+W130IiLabvhaz6R0acai5+Wcg3lkxKy26RDZ0=";
+    };
+  };
+  source = sources.${hyprland.version}
+    or (throw "ScrollOverview has no pin for Hyprland ${hyprland.version}");
+in
 mkHyprlandPlugin {
   pluginName = "hyprland-scroll-overview";
-  version = "cfc23b194ba9378d1606c7aa73060f6ffbe38445";
+  version = source.rev;
   inherit hyprland;
   src = fetchFromGitHub {
     owner = "yayuuu";
     repo = "hyprland-scroll-overview";
-    rev = "cfc23b194ba9378d1606c7aa73060f6ffbe38445";
-    hash = "sha256-hjzhIWCmaqVtyCy2ZE1+pM3Q2BvAGuC8zQZSj1AtORA=";
+    inherit (source) rev hash;
   };
   buildInputs = [ lua5_4 ];
   dontConfigure = true;

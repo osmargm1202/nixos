@@ -1,6 +1,7 @@
 # Canonical systems select a default desktop per host.
 let
   historical = import ./configurations-legacy.nix;
+  personalWayland = ./nixos/profiles/niri/niri.nix;
   jarqMultimedia = {
     role = "multimedia";
     hostName = "jarq";
@@ -39,7 +40,7 @@ in
       profile = ./nixos/hosts/x13/gnome.nix;
       userName = "osmarg";
       hardware = ./nixos/hosts/x13/hardware-configuration.nix;
-      extraModules = [ ./nixos/hosts/x13/default.nix ./nixos/profiles/server-ssh-aliases.nix ];
+      extraModules = [ ./nixos/hosts/x13/default.nix ./nixos/profiles/server-ssh-aliases.nix personalWayland ];
     };
     # MacBookPro14,1 as an unattended server (automations and administrative processes,
     # hub orgm.or-gm.com); see nixos/hosts/macbook13/README.md.
@@ -81,6 +82,7 @@ in
         ./nixos/profiles/gnome.nix
         ./nixos/profiles/hyprland/hyprland.nix
         ./nixos/hosts/envy/gnome.nix
+        personalWayland
       ];
     };
     lenovo = historical.configurations.lenovo-ryoku;
@@ -108,6 +110,7 @@ in
         ./nixos/profiles/gnome.nix
         ./nixos/profiles/gnome/shortcuts.nix
         ./nixos/profiles/gnome/login-background.nix
+        personalWayland
         { orgm.personalDesktop.enable = true; }
         # The zen 7.0.10 pin from the NVIDIA module no longer builds its module tree
         # on 26.11 ("modules.cer" missing): use the stable 6.18 kernel of 26.11 here.

@@ -357,6 +357,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-hyprland": {
+      "locked": {
+        "lastModified": 1796288735,
+        "narHash": "sha256-T8KUB70oTLD9fjeCP0yS2gNVD4FiVTParnFUtZy42oI=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "dd3cfcafd3168dacca0c76edcb40f60247041ade",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "dd3cfcafd3168dacca0c76edcb40f60247041ade",
+        "type": "github"
+      }
+    },
     "nixpkgs-tailscale": {
       "locked": {
         "lastModified": 1788614874,
@@ -428,6 +444,22 @@
         "owner": "NixOS",
         "repo": "nixpkgs",
         "rev": "56c02bc00adcf003215cc4bd996d6efaf4cff188",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_5": {
+      "locked": {
+        "lastModified": 1787736819,
+        "narHash": "sha256-cV5xEJJK3BvhU8rEd4mC9UsmDi5qscv/kzGPhBRC5WA=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "9fbb54b33e91ee4ca368e35a78e0613c720600b3",
         "type": "github"
       },
       "original": {
@@ -675,6 +707,7 @@
         "nixpkgs": "nixpkgs_2",
         "nixpkgs-2605": "nixpkgs-2605",
         "nixpkgs-browser": "nixpkgs-browser",
+        "nixpkgs-hyprland": "nixpkgs-hyprland",
         "nixpkgs-tailscale": "nixpkgs-tailscale",
         "nixpkgs-zen70": "nixpkgs-zen70",
         "orgm-admin": "orgm-admin",
@@ -682,6 +715,7 @@
         "orgm-automation": "orgm-automation",
         "orgm-multimedia": "orgm-multimedia",
         "ryoku": "ryoku",
+        "skwd-wall": "skwd-wall",
         "sops-nix": "sops-nix"
       }
     },
@@ -724,6 +758,25 @@
         "owner": "Ryoku-dev",
         "repo": "ryotunes",
         "rev": "767cc5311eac58fa3e5073bfaf9a05be8be3bda6",
+        "type": "github"
+      }
+    },
+    "skwd-wall": {
+      "inputs": {
+        "nixpkgs": "nixpkgs_5"
+      },
+      "locked": {
+        "lastModified": 1792102657,
+        "narHash": "sha256-iXWuCKOidcaAEg6sbnJRGrNfEPjNkcDYmoiW+YJZ74g=",
+        "owner": "liixini",
+        "repo": "skwd-wall",
+        "rev": "3f80b1922aa6674065970dc6b78fc948960e84d5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "liixini",
+        "repo": "skwd-wall",
+        "rev": "3f80b1922aa6674065970dc6b78fc948960e84d5",
         "type": "github"
       }
     },

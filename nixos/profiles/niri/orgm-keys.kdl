@@ -1,0 +1,9 @@
+binds {
+    Mod+W { spawn "orgm-niri-launch" "firefox-open-tab" "--restore-or-focus"; }
+    Mod+E { spawn "orgm-niri-launch" "nautilus"; }
+    Mod+A { spawn "orgm-niri-launch" "kitty-codex"; }
+    Mod+Return { spawn "orgm-niri-launch" "kitty"; }
+    Mod+Shift+Return { spawn "orgm-niri-launch" "kitty-servidores"; }
+    Mod+Shift+P { spawn "qs" "-c" "ryoshot"; }
+    Mod+L { spawn "orgm-niri-launch" "hyprlock"; }
+}

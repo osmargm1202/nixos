@@ -2,7 +2,12 @@
 set -euo pipefail
 
 root="${XDG_DATA_HOME:-$HOME/.local/share}/orgm-shell-trials/packages/skwd/bin"
-if [[ -x "$root/skwd-wall-v2" ]]; then
+if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" && -f /etc/orgm-hyprland/skwd-wall ]]; then
+  declared=true
+else
+  declared=false
+fi
+if ! "$declared" && [[ -x "$root/skwd-wall-v2" ]]; then
   export PATH="$root:$PATH"
 fi
 
@@ -24,10 +29,31 @@ start() {
   fi
 }
 
+wait_ready() {
+  for attempt in {1..30}; do
+    if skwd-helm current --json >/dev/null 2>&1; then return; fi
+    sleep 0.1
+  done
+  printf '%s\n' 'Skwd Deck no responde.' >&2
+  return 1
+}
+
 case "${1:-open}" in
   --available) command -v skwd-wall-v2 >/dev/null && command -v skwd-walld >/dev/null ;;
   restore)
-    if [[ -f "$enabled" ]] && "$0" --available; then start; fi
+    if "$declared"; then "$0" --available || exit 1; fi
+    if { "$declared" || [[ -f "$enabled" ]]; } && "$0" --available; then
+      start
+      if "$declared"; then
+        wait_ready
+        if skwd-helm current --json | jq -e '.outputs | all(.[]; (.path // "") == "")' >/dev/null; then
+          previous="${XDG_STATE_HOME:-$HOME/.local/state}/hypr-wallpaper/current"
+          wallpaper="${XDG_CONFIG_HOME:-$HOME/.config}/waybar-hypr/orgm-hypr.png"
+          if [[ -f "$previous" ]] && [[ -f $(<"$previous") ]]; then wallpaper="$(<"$previous")"; fi
+          if [[ -f "$wallpaper" ]]; then skwd-helm apply "$wallpaper"; fi
+        fi
+      fi
+    fi
     ;;
   stop)
     rm -f "$enabled"
@@ -42,16 +68,10 @@ case "${1:-open}" in
   open)
     start
     # The picker otherwise races the unit and spawns an untracked daemon.
-    for attempt in {1..30}; do
-      if skwd-helm current --json >/dev/null 2>&1; then
-        mkdir -p "$state"
-        touch "$enabled"
-        exec skwd-wall-v2
-      fi
-      sleep 0.1
-    done
-    printf '%s\n' 'Skwd Deck no responde.' >&2
-    exit 1
+    wait_ready
+    mkdir -p "$state"
+    touch "$enabled"
+    exec skwd-wall-v2
     ;;
   *) exit 2 ;;
 esac

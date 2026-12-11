@@ -7,8 +7,9 @@
   ...
 }:
 let
-  # Hyprland 0.57 requires a Lua config and a different plugin ABI.
-  hyprlandPkgs = inputs.nixpkgs-2605.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+  personalSession = config.orgm.hyprland.personalSession;
+  hyprlandInput = if personalSession then inputs.nixpkgs-hyprland else inputs.nixpkgs-2605;
+  hyprlandPkgs = hyprlandInput.legacyPackages.${pkgs.stdenv.hostPlatform.system};
   hyprlandPackage = hyprlandPkgs.hyprland;
   hyprlandPortalPackage = hyprlandPkgs.xdg-desktop-portal-hyprland;
   hyprKdeconnectFix = pkgs.callPackage ./hypr-kdeconnect-fix.nix { };
@@ -26,10 +27,23 @@ in
     ../../print/printer.nix
     ../wallpapers.nix
     ./desktop-session.nix
+    { options.orgm.hyprland.personalSession = lib.mkEnableOption "ORGM Hyprland with per-monitor workspaces and Skwd Wall"; }
   ];
   environment.etc."scrolloverview.so" = lib.mkIf config.programs.hyprland.enable {
     source = "${scrollOverviewPackage}/lib/libscrolloverview.so";
   };
+  environment.etc."orgm-hyprland/hyprfocus.so" = lib.mkIf personalSession {
+    source = "${hyprlandPkgs.hyprlandPlugins.hyprfocus}/lib/libhyprfocus.so";
+  };
+  environment.etc."orgm-hyprland/split-monitor-workspaces" = lib.mkIf personalSession {
+    source = pkgs.fetchFromGitHub {
+      owner = "zjeffer";
+      repo = "split-monitor-workspaces";
+      rev = "v0.57.2";
+      hash = "sha256-fy4pK/cuzazLOGdHR/597Yvik+2xbO/O6hehWtbd65k=";
+    };
+  };
+  environment.etc."orgm-hyprland/skwd-wall" = lib.mkIf personalSession { text = ""; };
 
   services.xserver.enable = false;
   services.displayManager.defaultSession = "hyprland";
@@ -38,9 +52,9 @@ in
   # glibc 2.43: Hyprland then cannot dlopen libgallium and aborts at start with
   # "Cannot open backend: no allocator available". Take the system Mesa from the
   # same pin; the newer 26.11 applications load the older Mesa without problems.
-  hardware.graphics.package = lib.mkIf config.programs.hyprland.enable hyprlandPkgs.mesa;
+  hardware.graphics.package = lib.mkIf (config.programs.hyprland.enable && !personalSession) hyprlandPkgs.mesa;
   hardware.graphics.package32 =
-    lib.mkIf config.programs.hyprland.enable hyprlandPkgs.pkgsi686Linux.mesa;
+    lib.mkIf (config.programs.hyprland.enable && !personalSession) hyprlandPkgs.pkgsi686Linux.mesa;
 
   programs.hyprland = {
     enable = true;
@@ -270,7 +284,7 @@ in
     dockPackage
     pulsemixer
     (if multiDesktop then lib.hiPrio waybarPackage else waybarPackage)
-  ];
+  ] ++ lib.optional personalSession inputs.skwd-wall.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
   security.pam.services.hyprlock = { };
 
