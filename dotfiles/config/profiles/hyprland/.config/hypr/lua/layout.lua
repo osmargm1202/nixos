@@ -15,6 +15,11 @@ hl.config({
     explicit_column_widths = "0.333, 0.5, 0.667, 1.0",
     direction = "right",
   },
+  binds = {
+    -- Win+arrow must leave a maximized/fullscreen window and reach the
+    -- neighbouring column, even when it is off-screen.
+    movefocus_cycles_fullscreen = true,
+  },
   misc = {
     force_default_wallpaper = 0,
     disable_hyprland_logo = true,
