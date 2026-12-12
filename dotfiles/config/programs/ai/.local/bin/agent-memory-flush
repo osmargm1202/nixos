@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# agent-memory-flush — sube a la memoria unificada las notas que los agentes dejaron en
+# ~/.agent-memory-spool/*.md mientras el servidor no respondía, y vacía la cola de
+# observaciones offline de agentmemory. Silencioso si no hay nada o el servidor sigue caído.
+#
+# Formato de una nota:  "# título" · "concepts: a, b" · "files: x, y" · línea en blanco · texto.
+set -uo pipefail
+export PATH="$HOME/.local/bin:$PATH:$HOME/.bun/bin:$HOME/.npm-global/bin"
+SPOOL="${AGENT_MEMORY_SPOOL:-$HOME/.agent-memory-spool}"
+ENV_FILE="$HOME/.agentmemory/.env"
+VERBOSE=0; [[ ${1:-} == -v ]] && VERBOSE=1
+log() { [[ $VERBOSE == 1 ]] && printf '%s\n' "$*"; return 0; }
+
+envval() { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | tail -1 | tr -d "\"'\n"; }
+URL="${AGENTMEMORY_URL:-$(envval AGENTMEMORY_URL)}"
+SECRET="${AGENTMEMORY_SECRET:-$(envval AGENTMEMORY_SECRET)}"
+[[ -n $URL && -n $SECRET ]] || { log "sin URL/secreto: ejecuta agent-memory-setup"; exit 0; }
+
+code="$(curl -s -m 8 -o /dev/null -w '%{http_code}' "$URL/agentmemory/livez" || true)"
+[[ $code == 200 ]] || { log "servidor no disponible ($code)"; exit 0; }
+
+# Observaciones capturadas por los hooks mientras no había red.
+if command -v agentmemory >/dev/null 2>&1; then
+  AGENTMEMORY_URL="$URL" AGENTMEMORY_SECRET="$SECRET" agentmemory capture --drain >/dev/null 2>&1 || true
+fi
+
+shopt -s nullglob
+sent=0; failed=0
+mkdir -p "$SPOOL/sent"
+for f in "$SPOOL"/*.md; do
+  payload="$(python3 - "$f" <<'PY'
+import json, sys
+lines = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
+title = concepts = files = ""
+i = 0
+if lines and lines[0].startswith("#"):
+    title = lines[0].lstrip("# ").strip(); i = 1
+while i < len(lines) and (lines[i].lower().startswith(("concepts:", "files:")) or not lines[i].strip()):
+    l = lines[i]
+    if l.lower().startswith("concepts:"): concepts = l.split(":", 1)[1]
+    elif l.lower().startswith("files:"): files = l.split(":", 1)[1]
+    elif l.strip() == "" and (concepts or files or i > 1): i += 1; break
+    i += 1
+body = "\n".join(lines[i:]).strip()
+content = (title + "\n\n" + body).strip() if title else body
+d = {"content": content}
+c = [x.strip() for x in concepts.split(",") if x.strip()]
+if c: d["concepts"] = c
+print(json.dumps(d))
+PY
+)" || { failed=$((failed+1)); continue; }
+  code="$(printf '%s' "$payload" | curl -s -m 20 -o /dev/null -w '%{http_code}' -X POST "$URL/agentmemory/remember" \
+        -H "Authorization: Bearer $SECRET" -H 'Content-Type: application/json' --data-binary @- || true)"
+  if [[ $code == 200 || $code == 201 ]]; then mv "$f" "$SPOOL/sent/"; sent=$((sent+1)); else failed=$((failed+1)); log "falló $f ($code)"; fi
+done
+log "subidas: $sent, pendientes: $failed"
+find "$SPOOL/sent" -type f -mtime +30 -delete 2>/dev/null
+exit 0

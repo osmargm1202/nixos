@@ -8,6 +8,7 @@
     ./codex.nix
     ./copilot.nix
     ./engram.nix
+    ./agent-memory.nix
     ./pi.nix
     ./opencode.nix
     ./omp.nix

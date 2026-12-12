@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# agent-memory-setup — conecta Claude Code, Codex, pi y omp a la memoria unificada
+# (agentmemory, servidor en macbook13) y deja las reglas de uso en cada agente.
+# Idempotente: se puede repetir. Nunca imprime el secreto.
+#
+#   agent-memory-setup            conecta lo que haya instalado y escribe las reglas
+#   agent-memory-setup --check    solo informa el estado (no cambia nada)
+#   agent-memory-setup --rules    solo reescribe los bloques de reglas
+#
+# Entorno: AGENT_MEMORY_URL (por defecto el HTTPS de macbook13 en la tailnet),
+#          AGENTMEMORY_SECRET (si no, /run/secrets/agentmemory_secret o ~/.agentmemory/secret).
+set -euo pipefail
+
+AM_VERSION="${AGENT_MEMORY_CLI_VERSION:-0.9.35}"
+REMOTE_URL="https://macbook13.tailb870fa.ts.net:8443"
+HOST="$(hostname -s 2>/dev/null || hostname)"
+if [[ $HOST == macbook13 ]]; then URL_DEFAULT="http://127.0.0.1:3111"; else URL_DEFAULT="$REMOTE_URL"; fi
+URL="${AGENT_MEMORY_URL:-$URL_DEFAULT}"
+RULES_SRC="${AGENT_MEMORY_RULES:-$HOME/.local/share/agent-memory/rules.md}"
+ENV_FILE="$HOME/.agentmemory/.env"
+SPOOL="$HOME/.agent-memory-spool"
+MODE=setup
+case "${1:-}" in --check) MODE=check ;; --rules) MODE=rules ;; "" ) ;; *) echo "uso: agent-memory-setup [--check|--rules]" >&2; exit 2 ;; esac
+
+export PATH="$HOME/.local/bin:$PATH:$HOME/.bun/bin:$HOME/.npm-global/bin"
+say() { printf '%s\n' "$*"; }
+
+find_secret() {
+  if [[ -n ${AGENTMEMORY_SECRET:-} ]]; then printf '%s' "$AGENTMEMORY_SECRET"; return; fi
+  local f
+  for f in /run/secrets/agentmemory_secret "$HOME/.agentmemory/secret"; do
+    [[ -r $f ]] && { tr -d '\n' <"$f"; return; }
+  done
+  # Ya escrito antes en el .env.
+  [[ -r $ENV_FILE ]] && sed -n 's/^AGENTMEMORY_SECRET=//p' "$ENV_FILE" | tail -1 | tr -d '"'"'"'\n'
+}
+
+# Rutas de reglas por agente: "agente|archivo".
+rule_targets() {
+  command -v claude >/dev/null 2>&1 && echo "$HOME/.claude/CLAUDE.md"
+  command -v codex  >/dev/null 2>&1 && echo "$HOME/.codex/AGENTS.md"
+  command -v pi     >/dev/null 2>&1 && echo "$HOME/.pi/agent/AGENTS.md"
+  command -v omp    >/dev/null 2>&1 && echo "$HOME/.omp/agent/AGENTS.md"
+  return 0
+}
+
+upsert_rules() {
+  [[ -r $RULES_SRC ]] || { say "  ! sin reglas fuente ($RULES_SRC)"; return 1; }
+  local f tmp
+  while IFS= read -r f; do
+    mkdir -p "$(dirname "$f")"; touch "$f"
+    tmp="$(mktemp)"
+    # Quita el bloque anterior (si lo hay) y añade el actual al final.
+    awk '/<!-- agent-memory -->/{skip=1} !skip{print} /<!-- \/agent-memory -->/{skip=0}' "$f" >"$tmp"
+    { sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$tmp"; printf '\n<!-- agent-memory -->\n'; cat "$RULES_SRC"; printf '<!-- /agent-memory -->\n'; } >"$f.new"
+    mv "$f.new" "$f"; rm -f "$tmp"
+    say "  ✓ reglas → $f"
+  done < <(rule_targets)
+}
+
+health() {
+  local secret code
+  secret="$(find_secret)"
+  code="$(curl -s -m 8 -o /dev/null -w '%{http_code}' "$URL/agentmemory/livez" || true)"
+  say "  servidor $URL: livez=$code"
+  if [[ -n $secret && $code == 200 ]]; then
+    code="$(curl -s -m 8 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $secret" "$URL/agentmemory/status" || true)"
+    say "  autenticación: status=$code ($([[ $code == 200 ]] && echo ok || echo FALLA))"
+  elif [[ -z $secret ]]; then
+    say "  autenticación: SIN secreto en este equipo"
+  fi
+  local pending; pending=$(find "$SPOOL" -maxdepth 1 -name '*.md' 2>/dev/null | wc -l)
+  say "  notas pendientes en el spool: $pending"
+}
+
+if [[ $MODE == check ]]; then
+  say "== agent-memory ($HOST)"
+  say "  agentmemory CLI: $(command -v agentmemory >/dev/null && agentmemory --version 2>/dev/null | head -1 || echo 'no instalado')"
+  for a in claude codex pi omp; do
+    command -v "$a" >/dev/null 2>&1 && say "  agente $a: $("$a" --version 2>/dev/null | head -1)"
+  done
+  while IFS= read -r f; do
+    grep -q '<!-- agent-memory -->' "$f" 2>/dev/null && say "  reglas ok: $f" || say "  reglas FALTAN: $f"
+  done < <(rule_targets)
+  health; exit 0
+fi
+
+if [[ $MODE == rules ]]; then upsert_rules; exit 0; fi
+
+say "== agent-memory-setup en $HOST → $URL"
+SECRET="$(find_secret)"
+[[ -n $SECRET ]] || { say "ERROR: no encuentro el secreto (AGENTMEMORY_SECRET, /run/secrets/agentmemory_secret o ~/.agentmemory/secret)" >&2; exit 1; }
+
+# 1) Respaldo único de las configuraciones que se van a tocar.
+BK="$HOME/.agent-memory-backup"
+if [[ ! -d $BK ]]; then
+  mkdir -p "$BK"; chmod 700 "$BK"
+  for f in "$HOME/.claude.json" "$HOME/.claude/settings.json" "$HOME/.codex/config.toml" "$HOME/.codex/hooks.json" \
+           "$HOME/.pi/agent/settings.json" "$HOME/.omp/agent/config.yml" "$ENV_FILE"; do
+    [[ -f $f ]] && cp -p "$f" "$BK/$(echo "$f" | tr '/' '_')"
+  done
+  say "  respaldo inicial en $BK"
+fi
+
+# 2) .env compartido: lo leen hooks, shim MCP y CLI en cualquier equipo.
+mkdir -p "$HOME/.agentmemory" "$SPOOL"; chmod 700 "$HOME/.agentmemory"
+umask 077
+tmp="$(mktemp)"
+{ [[ -f $ENV_FILE ]] && grep -v -E '^(AGENTMEMORY_URL|AGENTMEMORY_SECRET|AGENTMEMORY_FORCE_PROXY)=' "$ENV_FILE" || true
+  printf 'AGENTMEMORY_URL=%s\nAGENTMEMORY_SECRET=%s\nAGENTMEMORY_FORCE_PROXY=1\n' "$URL" "$SECRET"; } >"$tmp"
+mv "$tmp" "$ENV_FILE"; chmod 600 "$ENV_FILE"
+say "  ✓ $ENV_FILE"
+
+# 3) CLI fijado a una versión (los hooks usan rutas absolutas dentro del paquete).
+have="$(agentmemory --version 2>/dev/null | grep -o -E '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
+if [[ $have != "$AM_VERSION" ]]; then
+  say "  instalando @agentmemory/agentmemory@$AM_VERSION (tenía: ${have:-nada})"
+  if command -v bun >/dev/null 2>&1; then bun add -g "@agentmemory/agentmemory@$AM_VERSION" >/dev/null
+  elif command -v npm >/dev/null 2>&1; then NPM_CONFIG_PREFIX="${NPM_CONFIG_PREFIX:-$HOME/.npm-global}" npm install -g "@agentmemory/agentmemory@$AM_VERSION" >/dev/null
+  else say "ERROR: ni bun ni npm disponibles" >&2; exit 1; fi
+fi
+
+# 4) Conectar cada agente instalado (sin arrancar servidor local: el servidor es remoto).
+connect() { # agente-cli flag...
+  local name="$1" out; shift; out="$(mktemp)"
+  if AGENTMEMORY_URL="$URL" AGENTMEMORY_SECRET="$SECRET" agentmemory connect "$name" "$@" --force >"$out" 2>&1; then
+    say "  ✓ conectado: $name"
+  else
+    say "  ✗ falló conectar $name:"; sed 's/^/      /' "$out" | tail -5
+  fi
+  rm -f "$out"
+}
+command -v claude >/dev/null 2>&1 && connect claude-code --with-hooks
+command -v codex  >/dev/null 2>&1 && connect codex --with-hooks
+command -v pi     >/dev/null 2>&1 && connect pi --with-mcp
+command -v omp    >/dev/null 2>&1 && connect omp --with-mcp
+
+# 4b) `connect` deja la URL local (localhost) en los MCP de Claude y Codex: apuntarlos al servidor
+#     real y prohibir el almacén local silencioso (si no hay servidor, la regla manda al spool).
+python3 - "$URL" "$HOME" <<'PY'
+import json, os, re, sys
+url, home = sys.argv[1], sys.argv[2]
+p = os.path.join(home, ".claude.json")
+if os.path.exists(p):
+    d = json.load(open(p)); am = d.get("mcpServers", {}).get("agentmemory")
+    if am is not None:
+        e = am.setdefault("env", {}); e["AGENTMEMORY_URL"] = url; e["AGENTMEMORY_FORCE_PROXY"] = "1"
+        e.pop("AGENTMEMORY_SECRET", None)  # el secreto lo toma del .env/entorno, no del archivo
+        json.dump(d, open(p, "w"), indent=2)
+p = os.path.join(home, ".codex", "config.toml")
+if os.path.exists(p):
+    t = open(p).read()
+    m = re.search(r"(\[mcp_servers\.agentmemory\.env\]\n)((?:[^\[\n][^\n]*\n)*)", t)
+    if m:
+        body = re.sub(r"^AGENTMEMORY_URL\s*=.*\n?", "", m.group(2), flags=re.M)
+        body = re.sub(r"^AGENTMEMORY_(SECRET|FORCE_PROXY)\s*=.*\n?", "", body, flags=re.M)
+        body = f'AGENTMEMORY_URL = "{url}"\nAGENTMEMORY_FORCE_PROXY = "1"\n' + body
+        open(p, "w").write(t[:m.start()] + m.group(1) + body + t[m.end():])
+PY
+say "  ✓ MCP de Claude y Codex apuntan a $URL (sin almacén local)"
+
+# 4c) El entorno del agente necesita AGENTMEMORY_URL/SECRET (pi lo lee solo del entorno). Los wrappers de
+#     ~/.local/bin lo cargan: los dotfiles ya traen la línea; esto cubre repos viejos. Si algún agente no
+#     tiene wrapper parcheable (enlace a un binario nativo), se deja un bloque en ~/.bashrc como respaldo.
+need_rc=0
+for w in claude codex pi omp opencode; do
+  f="$HOME/.local/bin/$w"
+  [[ -e $f ]] || continue
+  if [[ -f $f && ! -L $f ]] && head -1 "$f" | grep -q 'bash' && grep -q '^set -euo pipefail$' "$f"; then
+    if ! grep -q 'agentmemory/.env' "$f"; then
+      sed -i '0,/^set -euo pipefail$/s||set -euo pipefail\n\n# Memoria unificada: URL y secreto de agentmemory en el entorno de cada agente.\nif [[ -r $HOME/.agentmemory/.env ]]; then set -a; . "$HOME/.agentmemory/.env"; set +a; fi|' "$f"
+      say "  ✓ wrapper $w carga ~/.agentmemory/.env"
+    fi
+  elif ! grep -q 'agentmemory/.env' "$f" 2>/dev/null; then
+    need_rc=1
+  fi
+done
+if [[ $need_rc == 1 ]]; then
+  rc="$HOME/.bashrc"; touch "$rc"
+  if ! grep -q '# agent-memory env' "$rc"; then
+    printf '\n# agent-memory env (lo necesitan los agentes sin wrapper, p. ej. pi)\nif [ -r "$HOME/.agentmemory/.env" ]; then set -a; . "$HOME/.agentmemory/.env"; set +a; fi\n# /agent-memory env\n' >>"$rc"
+    say "  ✓ ~/.bashrc exporta ~/.agentmemory/.env (agentes sin wrapper)"
+  fi
+fi
+
+# 5) Reglas de uso en cada agente.
+upsert_rules
+
+# 6) Estado final.
+health

@@ -7,6 +7,10 @@
     ".local/bin/codex",
     ".local/bin/pi",
     ".local/bin/omp",
-    ".local/bin/opencode"
+    ".local/bin/opencode",
+    ".local/bin/agent-memory-setup",
+    ".local/bin/agent-memory-flush",
+    ".local/bin/agent-update",
+    ".local/share/agent-memory/rules.md"
   ]
 }

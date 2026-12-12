@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Memoria unificada: URL y secreto de agentmemory en el entorno de cada agente.
+if [[ -r $HOME/.agentmemory/.env ]]; then set -a; . "$HOME/.agentmemory/.env"; set +a; fi
+
 # Add the flag once: a tmux restore replays the saved one.
 flags=(--dangerously-skip-permissions)
 for arg in "$@"; do

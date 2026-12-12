@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Memoria unificada: URL y secreto de agentmemory en el entorno de cada agente.
+if [[ -r $HOME/.agentmemory/.env ]]; then set -a; . "$HOME/.agentmemory/.env"; set +a; fi
+
 # A dedicated backend keeps each tmux pane's conversation discoverable through
 # its process tree. A shared daemon inherits the first pane's environment.
 tmux_args=()

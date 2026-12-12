@@ -24,6 +24,7 @@ in
     ../../apps/orgm-admin-host.nix
     ../../apps/vaultwarden.nix
     ../../apps/orgm-automation.nix
+    ../../apps/agentmemory-server.nix
   ];
 
   options.orgm.macbook13 = {
@@ -121,6 +122,9 @@ in
       # Containers with `restart: unless-stopped` (orgm-automation) come back after a reboot:
       # the user's podman-restart.service runs at boot thanks to linger.
       systemd.user.services.podman-restart.wantedBy = [ "default.target" ];
+
+      # Unified memory for every agent on every host (Claude, Codex, pi, omp): see agentmemory-server.nix.
+      orgm.agentmemory.server.enable = true;
 
       # This server's own agent hub (automations and administrative processes).
       services.orgm-agents = {

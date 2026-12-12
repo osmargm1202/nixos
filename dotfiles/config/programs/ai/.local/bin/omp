@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Memoria unificada: URL y secreto de agentmemory en el entorno de cada agente.
+if [[ -r $HOME/.agentmemory/.env ]]; then set -a; . "$HOME/.agentmemory/.env"; set +a; fi
+
 # Keep the terminal and stdin intact while adding tmux's session recorder.
 while IFS= read -r -u 3 candidate; do
   [[ $candidate -ef $0 ]] && continue
