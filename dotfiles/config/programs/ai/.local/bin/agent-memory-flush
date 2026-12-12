@@ -5,7 +5,7 @@
 #
 # Formato de una nota:  "# título" · "concepts: a, b" · "files: x, y" · línea en blanco · texto.
 set -uo pipefail
-export PATH="$HOME/.local/bin:$PATH:$HOME/.bun/bin:$HOME/.npm-global/bin"
+export PATH="$HOME/.local/bin:$HOME/.local/state/nix/profiles/agent-node/bin:$PATH:$HOME/.bun/bin:$HOME/.npm-global/bin"
 SPOOL="${AGENT_MEMORY_SPOOL:-$HOME/.agent-memory-spool}"
 ENV_FILE="$HOME/.agentmemory/.env"
 VERBOSE=0; [[ ${1:-} == -v ]] && VERBOSE=1

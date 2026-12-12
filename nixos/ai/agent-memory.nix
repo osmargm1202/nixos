@@ -22,7 +22,7 @@ let
     bash coreutils curl python3 gnugrep gnused gawk findutils procps util-linux tmux nodejs_22 bun
   ];
   # Los comandos viven en ~/.local/bin; la unidad falla en silencio si aún no se instalaron.
-  unitPath = "%h/.local/bin:%h/.bun/bin:%h/.npm-global/bin";
+  unitPath = "%h/.local/bin:%h/.local/state/nix/profiles/agent-node/bin:%h/.bun/bin:%h/.npm-global/bin";
 in
 {
   options.orgm.agentMemory = {

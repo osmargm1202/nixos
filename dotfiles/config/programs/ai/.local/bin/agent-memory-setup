@@ -22,7 +22,7 @@ SPOOL="$HOME/.agent-memory-spool"
 MODE=setup
 case "${1:-}" in --check) MODE=check ;; --rules) MODE=rules ;; "" ) ;; *) echo "uso: agent-memory-setup [--check|--rules]" >&2; exit 2 ;; esac
 
-export PATH="$HOME/.local/bin:$PATH:$HOME/.bun/bin:$HOME/.npm-global/bin"
+export PATH="$HOME/.local/bin:$HOME/.local/state/nix/profiles/agent-node/bin:$PATH:$HOME/.bun/bin:$HOME/.npm-global/bin"
 say() { printf '%s\n' "$*"; }
 
 find_secret() {

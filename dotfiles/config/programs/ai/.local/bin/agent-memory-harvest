@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""agent-memory-harvest — recorrido de sesiones viejas hacia la memoria unificada.
+
+  agent-memory-harvest digest [--months 6] [--out DIR]   resume las sesiones (sin salidas de herramientas, sin secretos)
+  agent-memory-harvest run    [--months 6] [--dry-run]   digest + lanza un agente nuevo con subagentes que escribe notas al spool
+  agent-memory-harvest finalize                          limpia secretos de las notas harvest-* y las sube (agent-memory-flush)
+  agent-memory-harvest scrub < texto                     filtra secretos de stdin (para probar el filtro)
+
+Qué lee (por equipo): ~/.claude/projects, ~/.codex/sessions, ~/.pi/agent/sessions, ~/.omp/agent/sessions.
+Qué conserva: mensajes del usuario y texto de respuesta del asistente. Descarta: razonamiento, llamadas y
+resultados de herramientas, contexto inyectado (AGENTS.md, environment_context, system-reminder).
+El agente solo tiene Read/Glob/Grep/Write (el spool) y Agent: sin shell. Las notas pasan por el filtro otra vez
+antes de subir. Nada se guarda en el servidor hasta `finalize` (o hasta que corra el timer de flush).
+"""
+import argparse, datetime as dt, hashlib, json, os, re, shutil, socket, subprocess, sys, textwrap
+from pathlib import Path
+
+HOME = Path.home()
+HOST = socket.gethostname()
+STATE = HOME / ".local/state/agent-memory-harvest"
+SPOOL = HOME / ".agent-memory-spool"
+CHUNK = 70_000          # caracteres por archivo que lee un subagente
+USER_MAX, ASSIST_MAX = 1500, 500
+
+# ---------------------------------------------------------------- filtro de secretos
+_SECRET_FILES = [HOME / ".agentmemory/secret", HOME / ".agentmemory/.env"]
+_literal = set()
+for _f in _SECRET_FILES:
+    try:
+        for _l in _f.read_text().splitlines():
+            _v = _l.split("=", 1)[-1].strip().strip("'\"")
+            if len(_v) >= 8 and not _v.startswith("http"):
+                _literal.add(_v)
+    except OSError:
+        pass
+
+PATTERNS = [
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S), "[LLAVE-PRIVADA]"),
+    (re.compile(r"AGE-SECRET-KEY-[A-Z0-9]+"), "[AGE-KEY]"),
+    (re.compile(r"\b(sk|rk|pk)[-_](?:live|test|ant|proj)?[-_A-Za-z0-9]{16,}"), "[API-KEY]"),
+    (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"), "[GH-TOKEN]"),
+    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), "[SLACK-TOKEN]"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "[AWS-KEY]"),
+    (re.compile(r"\btskey-[A-Za-z0-9-]{10,}"), "[TAILSCALE-KEY]"),
+    (re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}"), "[JWT]"),
+    (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{16,}"), "Bearer [TOKEN]"),
+    (re.compile(r"(?i)(://[^/\s:@]+:)[^@\s/]+@"), r"\1[CLAVE]@"),
+    (re.compile(r"(?i)\b((?:api[_-]?key|secret|token|passw(?:or)?d|passwd|pwd|clave|contrase(?:ñ|n)a)[\w-]*\s*[:=]\s*)(['\"]?)[^\s'\"]{4,}"), r"\1\2[SECRETO]"),
+    # "clave sudo temporal 1202", "contraseña 1234": redacta el token con dígitos que sigue
+    (re.compile(r"(?i)\b(clave|contrase(?:ñ|n)a|password|passwd|pwd)((?:\s+(?:de|del|sudo|root|temporal|nueva|ssh|wifi|\w{1,12}))*?)\s+(?=\S*\d)[^\s,;]{3,}"), r"\1\2 [SECRETO]"),
+    (re.compile(r"\b[A-Za-z0-9+/=_-]{48,}\b"), "[BLOB]"),
+    (re.compile(r"\b[0-9a-f]{40,}\b"), "[HEX]"),
+]
+
+
+def scrub(text: str) -> str:
+    for v in _literal:
+        text = text.replace(v, "[SECRETO]")
+    for rx, rep in PATTERNS:
+        text = rx.sub(rep, text)
+    return text
+
+
+# ---------------------------------------------------------------- lectura de sesiones
+INJECTED = ("<environment_context>", "# AGENTS.md", "<user_instructions>", "<INSTRUCTIONS>", "<permissions",
+            "<turn_aborted", "<command-name>", "<local-command", "Caveat:", "<system-reminder>", "<user-prompt-submit-hook>")
+SYS_REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
+PASTED = re.compile(r"</?pasted_content[^>]*>")
+
+
+def clean(t: str) -> str:
+    t = SYS_REMINDER.sub("", t)
+    t = PASTED.sub("", t).strip()
+    return t
+
+
+def blocks_text(content, kinds) -> str:
+    if isinstance(content, str):
+        return content
+    out = []
+    for b in content or []:
+        if isinstance(b, dict) and b.get("type") in kinds and isinstance(b.get("text"), str):
+            out.append(b["text"])
+    return "\n".join(out)
+
+
+def parse_ts(s):
+    try:
+        return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except Exception:
+        return None
+
+
+def read_jsonl(path):
+    with open(path, errors="replace") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                yield json.loads(line)
+            except Exception:
+                continue
+
+
+def session_claude(path):
+    cwd, msgs, first, last = None, [], None, None
+    for d in read_jsonl(path):
+        ts = parse_ts(d.get("timestamp", "")) if isinstance(d.get("timestamp"), str) else None
+        if ts:
+            first, last = first or ts, ts
+        cwd = cwd or d.get("cwd")
+        if d.get("isMeta") or d.get("isSidechain") and d.get("type") == "user":
+            continue
+        m = d.get("message")
+        if d.get("type") not in ("user", "assistant") or not isinstance(m, dict):
+            continue
+        role = d["type"]
+        txt = clean(blocks_text(m.get("content"), ("text",)))
+        if txt:
+            msgs.append((role, txt, ts))
+    return cwd, msgs, first, last
+
+
+def session_codex(path):
+    cwd, msgs, first, last = None, [], None, None
+    for d in read_jsonl(path):
+        ts = parse_ts(d.get("timestamp", "")) if isinstance(d.get("timestamp"), str) else None
+        if ts:
+            first, last = first or ts, ts
+        p = d.get("payload") if isinstance(d.get("payload"), dict) else {}
+        if d.get("type") == "session_meta":
+            cwd = p.get("cwd")
+        if d.get("type") == "response_item" and p.get("type") == "message" and p.get("role") in ("user", "assistant"):
+            txt = clean(blocks_text(p.get("content"), ("input_text", "output_text", "text")))
+            if txt:
+                msgs.append((p["role"], txt, ts))
+    return cwd, msgs, first, last
+
+
+def session_pi(path):
+    cwd, msgs, first, last = None, [], None, None
+    for d in read_jsonl(path):
+        ts = parse_ts(d.get("timestamp", "")) if isinstance(d.get("timestamp"), str) else None
+        if ts:
+            first, last = first or ts, ts
+        if d.get("type") == "session":
+            cwd = d.get("cwd")
+        m = d.get("message")
+        if d.get("type") == "message" and isinstance(m, dict) and m.get("role") in ("user", "assistant"):
+            txt = clean(blocks_text(m.get("content"), ("text",)))
+            if txt:
+                msgs.append((m["role"], txt, ts))
+    return cwd, msgs, first, last
+
+
+SOURCES = [
+    ("claude", HOME / ".claude/projects", "*/*.jsonl", session_claude),
+    ("codex", HOME / ".codex/sessions", "*/*/*/rollout-*.jsonl", session_codex),
+    ("pi", HOME / ".pi/agent/sessions", "*/*.jsonl", session_pi),
+    ("omp", HOME / ".omp/agent/sessions", "*/*.jsonl", session_pi),
+]
+
+
+def project_label(cwd):
+    if not cwd:
+        return "sin-proyecto"
+    p = Path(cwd)
+    try:
+        rel = p.relative_to(HOME)
+        return str(rel).replace("/", "-").strip(".") or "home"
+    except ValueError:
+        return str(p).strip("/").replace("/", "-") or "raiz"
+
+
+def clip(t, n):
+    t = re.sub(r"\n{3,}", "\n\n", t)
+    return t if len(t) <= n else t[: n - 1].rstrip() + "…"
+
+
+def build_digest(months, out: Path):
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=int(months * 30.5))
+    projects = {}   # label -> list[(date, text)]
+    seen = {}       # label -> hashes
+    stats = {"files": 0, "sessions": 0}
+    for agent, root, glob, fn in SOURCES:
+        if not root.is_dir():
+            continue
+        for path in sorted(root.glob(glob)):
+            try:
+                if dt.datetime.fromtimestamp(path.stat().st_mtime, dt.timezone.utc) < cutoff:
+                    continue
+            except OSError:
+                continue
+            stats["files"] += 1
+            cwd, msgs, first, last = fn(path)
+            if not msgs or (last and last < cutoff):
+                continue
+            label = project_label(cwd)
+            hs = seen.setdefault(label, set())
+            lines = []
+            for role, txt, ts in msgs:
+                if txt.startswith(INJECTED):
+                    continue
+                txt = scrub(clip(txt, USER_MAX if role == "user" else ASSIST_MAX))
+                h = hashlib.sha1(txt.encode()).hexdigest()
+                if h in hs:
+                    continue          # forks y reanudaciones repiten mensajes
+                hs.add(h)
+                tag = "USUARIO" if role == "user" else "ASISTENTE"
+                lines.append(f"[{tag} {ts:%Y-%m-%d %H:%M}] {txt}" if ts else f"[{tag}] {txt}")
+            if len([m for m in msgs if m[0] == "user"]) == 0 or not lines:
+                continue
+            stats["sessions"] += 1
+            head = f"### sesión {agent} {path.stem[-12:]} · {first:%Y-%m-%d} → {last:%Y-%m-%d} · cwd {cwd or '?'}"
+            projects.setdefault(label, []).append((first or cutoff, head + "\n" + "\n".join(lines)))
+
+    # empaquetado en archivos de ≤ CHUNK caracteres
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    os.chmod(out, 0o700)
+    big, small = [], []
+    for label, sess in projects.items():
+        sess.sort(key=lambda x: x[0])
+        (big if sum(len(s[1]) for s in sess) > CHUNK // 3 else small).append((label, sess))
+    index = []
+
+    def flush_chunk(name, label_list, body):
+        p = out / f"{name}.md"
+        p.write_text(f"# Host {HOST} · proyectos: {', '.join(label_list)}\n\n{body}")
+        os.chmod(p, 0o600)
+        index.append((p.name, ", ".join(label_list), len(body)))
+
+    for label, sess in sorted(big):
+        n, buf = 1, ""
+        for _, text in sess:
+            if buf and len(buf) + len(text) > CHUNK:
+                flush_chunk(f"{label}.{n:02d}", [label], buf); n, buf = n + 1, ""
+            while len(text) > CHUNK:      # una sesión enorme se corta por mensajes
+                cut = text.rfind("\n[", 0, CHUNK)
+                cut = cut if cut > 0 else CHUNK
+                flush_chunk(f"{label}.{n:02d}", [label], text[:cut]); n, text = n + 1, text[cut:].lstrip("\n")
+            buf += text + "\n\n"
+        if buf:
+            flush_chunk(f"{label}.{n:02d}", [label], buf)
+    n, buf, labels = 1, "", []
+    for label, sess in sorted(small):
+        block = f"## PROYECTO {label}\n" + "\n\n".join(s[1] for s in sess) + "\n\n"
+        if buf and len(buf) + len(block) > CHUNK:
+            flush_chunk(f"_varios.{n:02d}", labels, buf); n, buf, labels = n + 1, "", []
+        buf += block[:CHUNK]; labels.append(label)
+    if buf:
+        flush_chunk(f"_varios.{n:02d}", labels, buf)
+
+    tot = sum(i[2] for i in index)
+    idx = [f"# Índice del recorrido — {HOST} — últimos {months} meses ({dt.date.today()})",
+           f"Sesiones: {stats['sessions']} (archivos revisados {stats['files']}) · caracteres: {tot} · archivos: {len(index)}", "",
+           "| archivo | proyectos | caracteres |", "|---|---|---|"]
+    idx += [f"| {a} | {b} | {c} |" for a, b, c in index]
+    (out / "INDEX.md").write_text("\n".join(idx) + "\n")
+    return stats, index, tot
+
+
+# ---------------------------------------------------------------- agente
+PROMPT = """\
+Eres el coordinador del recorrido de memoria del equipo «{host}» ({today}). Objetivo: pasar a la memoria unificada
+lo duradero de los últimos {months} meses de trabajo con agentes (Claude, Codex, pi, omp) en este equipo.
+
+Entradas: {out}/INDEX.md y los archivos {out}/*.md (resúmenes de sesiones por proyecto: solo mensajes del usuario
+y respuestas del asistente, con fechas). No tienes shell: usa Read, Glob, Grep, Write y el lanzamiento de subagentes.
+
+Haz esto:
+1. Lee INDEX.md. Lanza un subagente por archivo (en tandas de hasta 4 en paralelo). A cada uno dale la ruta del
+   archivo, el host, y las «Reglas de notas» de abajo, y pídele que escriba sus notas él mismo en {spool}/ y que
+   te devuelva solo la cuenta de notas escritas y los temas.
+2. Cuando terminen todos, escribe una nota de resumen por proyecto grande (estado actual, decisiones vigentes,
+   pendientes abiertos) y una nota general del equipo, leyendo las notas que escribieron los subagentes.
+3. Responde con: archivos procesados, notas escritas, proyectos cubiertos, huecos.
+
+Reglas de notas (obligatorias, también para los subagentes):
+- Una nota = un hecho o decisión duradera: decisiones y su porqué; preferencias y reglas del dueño; estado real de
+  equipos y servicios (qué corre dónde, versiones, puertos, rutas); incidentes (causa, arreglo, verificación);
+  pendientes que siguen abiertos; convenciones del proyecto. 300–1200 caracteres cada una, en español.
+- NO guardes: contraseñas, llaves, tokens, contenido de .env (solo di dónde están: sops, Vaultwarden, ruta),
+  charla efímera, pasos de depuración que ya no importan, lo que se deduce del código o de git.
+- Si algo cambió con el tiempo, guarda el estado final y la fecha; si no sabes si sigue vigente, dilo en la nota.
+- Cada nota incluye host «{host}», proyecto y fecha absoluta (AAAA-MM-DD).
+- Archivo: {spool}/harvest-{host}-<proyecto>-<NN>.md con exactamente este formato:
+
+# Título corto
+concepts: palabra1, palabra2, palabra3
+files: ruta/uno, ruta/dos
+
+Texto de la nota.
+
+- Escribe solo en {spool}/ con nombres que empiecen por «harvest-». No modifiques nada más.
+- Si el volumen de un archivo es pobre en contenido duradero, escribe pocas notas: la calidad pesa más que la cantidad.
+"""
+
+
+def cmd_digest(a):
+    out = Path(a.out or STATE / "digest")
+    stats, index, tot = build_digest(a.months, out)
+    print(f"digest en {out}: {stats['sessions']} sesiones, {len(index)} archivos, {tot:,} caracteres (~{tot // 4:,} tokens de entrada)")
+    return out, tot
+
+
+def cmd_run(a):
+    out, tot = cmd_digest(a)
+    SPOOL.mkdir(mode=0o700, exist_ok=True)
+    prompt = PROMPT.format(host=HOST, today=dt.date.today(), months=a.months, out=out, spool=SPOOL)
+    (out / "PROMPT.txt").write_text(prompt)
+    if a.dry_run:
+        print(f"[dry-run] prompt en {out}/PROMPT.txt; no se lanzó el agente")
+        return 0
+    claude = shutil.which("claude")
+    if not claude:
+        sys.exit("falta `claude` en PATH (el recorrido usa subagentes de Claude Code)")
+    cmd = [claude, "-p", prompt, "--add-dir", str(out), "--add-dir", str(SPOOL),
+           "--allowedTools", f"Read Glob Grep Agent Write({SPOOL}/**)", "--permission-mode", "dontAsk",
+           "--no-session-persistence"]
+    if a.model:
+        cmd += ["--model", a.model]
+    log = STATE / f"run-{dt.datetime.now():%Y%m%dT%H%M%S}.log"
+    print(f"lanzando agente (log: {log}) …")
+    with open(log, "w") as fh:
+        rc = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, cwd=str(out)).returncode
+    print(f"agente terminó rc={rc}; resumen:\n" + log.read_text()[-1500:])
+    print("Revisa las notas con `ls ~/.agent-memory-spool/harvest-*` y sube con `agent-memory-harvest finalize`.")
+    return rc
+
+
+def cmd_finalize(a):
+    notes = sorted(SPOOL.glob("harvest-*.md"))
+    changed = 0
+    for n in notes:
+        t = n.read_text()
+        s = scrub(t)
+        if s != t:
+            n.write_text(s); changed += 1
+    print(f"{len(notes)} notas harvest en el spool; {changed} con secretos filtrados")
+    flush = shutil.which("agent-memory-flush") or str(HOME / ".local/bin/agent-memory-flush")
+    return subprocess.run([flush, "-v"]).returncode
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("digest", "run"):
+        s = sub.add_parser(name)
+        s.add_argument("--months", type=float, default=6)
+        s.add_argument("--out")
+        if name == "run":
+            s.add_argument("--dry-run", action="store_true")
+            s.add_argument("--model")
+    sub.add_parser("finalize")
+    sub.add_parser("scrub")
+    a = ap.parse_args()
+    STATE.mkdir(parents=True, exist_ok=True)
+    if a.cmd == "digest":
+        cmd_digest(a)
+    elif a.cmd == "run":
+        sys.exit(cmd_run(a))
+    elif a.cmd == "finalize":
+        sys.exit(cmd_finalize(a))
+    else:
+        sys.stdout.write(scrub(sys.stdin.read()))
+
+
+if __name__ == "__main__":
+    main()

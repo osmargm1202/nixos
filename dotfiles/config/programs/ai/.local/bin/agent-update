@@ -12,7 +12,7 @@
 # Las conversaciones se reanudan con `tmux-agent-resume` (claude --resume ID, codex resume ID,
 # pi/omp --session archivo): guarda el ID exacto de cada panel antes de cerrar el agente.
 set -uo pipefail
-export PATH="$HOME/.local/bin:$PATH:$HOME/.bun/bin:$HOME/.npm-global/bin"
+export PATH="$HOME/.local/bin:$HOME/.local/state/nix/profiles/agent-node/bin:$PATH:$HOME/.bun/bin:$HOME/.npm-global/bin"
 
 RESTART=none; DRY=0; QUIET=0; ONLY="claude,codex,pi,omp"
 while (($#)); do
