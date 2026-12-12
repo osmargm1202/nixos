@@ -9,7 +9,7 @@ local function bind_shell_actions(actions)
   local overrides = load_overrides and load_overrides() or {}
   local chords = {}
 
-  for _, profile in ipairs({ "base", "noctalia", "caelestia", "ml4w" }) do
+  for _, profile in ipairs({ "base", "noctalia", "caelestia", "ml4w", "hyde" }) do
     local keys = overrides[profile] or {}
     for _, action in ipairs(actions) do
       local chord = keys[action.name] or action.key
@@ -70,6 +70,8 @@ function M.setup(programs)
     { name = "switcher-prev", key = "ALT + SHIFT + Tab", fallback = "orgm-hyprland windows prev", base_handler = overview.toggle("orgm-hyprland windows prev") },
   })
   hl.bind(mainMod .. " + ALT + T", hl.dsp.exec_cmd("orgm-shell-preview appearance"))
+  hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("orgm-shell-preview action themes"))
+  hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd("orgm-shell-preview action import-themes"))
   hl.bind(mainMod .. " + CTRL + R", hl.dsp.layout("togglesplit"))
   hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("firefox-open-tab --new-tab --prompt"))
   hl.bind(mainMod .. " + CTRL + M", hl.dsp.exec_cmd("hypr-rofi-open-file-dir"))

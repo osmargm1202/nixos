@@ -27,8 +27,17 @@ se puede hacer clic en la vista.
 Si el plugin no está disponible o su dispatcher falla, ambos atajos conservan
 el selector Quickshell anterior. **Sway sigue usando su selector actual**:
 este plugin depende de las API internas de Hyprland y no funciona en Sway.
-HyprGlass e HyprWindowShade siguen sin instalarse. El desenfoque y las
-animaciones usan Hyprland; Win+Shift+Espacio alterna flotante/mosaico.
+El perfil personal instala HyprGlass 1.2.0 contra el mismo Hyprland 0.57.2.
+El modo gaming desactiva el efecto. Win+Shift+Espacio alterna flotante/mosaico.
+
+HyDE aparece en Win+Alt+F12. Win+Shift+T abre su selector de temas instalados
+y Win+Ctrl+T abre el importador oficial en Kitty. Win+P abre el selector de
+fondos con miniaturas. Win+V abre el historial de HyDE y Win+Shift+P
+captura una región, la copia y abre Swappy. La integración aplica
+los colores del tema a la barra y al lanzador, y conserva sus fondos por
+perfil. En Win+Alt+T → Iconos de Nautilus, «Seguir tema de HyDE» aplica
+el paquete de iconos que define el tema activo. El compositor, el dock y
+el resto de atajos son los del perfil ORGM.
 
 Para aplicar sin cambiar la generación NixOS, se puede compilar la receta
 contra el mismo `pkgs.hyprland` y dejar su salida como GC-root en

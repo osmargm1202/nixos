@@ -4,23 +4,30 @@
   pkg-config,
   pixman,
   libdrm,
-  src,
+  wayland,
+  wayland-scanner,
+  fetchFromGitHub,
 }:
 stdenv.mkDerivation {
   pname = "hyprglass";
-  version = "0.7.0";
+  version = "1.2.0";
 
-  inherit src;
-  # Release EventBus listeners when toggling this shared plugin off.
-  patches = [ ../ryoku/hyprglass-unload-listeners.patch ];
+  src = fetchFromGitHub {
+    owner = "hyprnux";
+    repo = "hyprglass";
+    rev = "56714382e7ee6a46826bc8586f6d68b662c60c8a";
+    hash = "sha256-yWfeuLNVhoLYDmrFrZ8YDoHSFObwvKoplwHvTulPWTs=";
+  };
 
   nativeBuildInputs = hyprland.nativeBuildInputs ++ [
     pkg-config
+    wayland-scanner
   ];
   buildInputs = hyprland.buildInputs ++ [
     hyprland
     pixman
     libdrm
+    wayland
   ];
 
   enableParallelBuilding = true;
@@ -28,7 +35,7 @@ stdenv.mkDerivation {
 
   buildPhase = ''
     runHook preBuild
-    make
+    make -j"$NIX_BUILD_CORES" HYPRGLASS_VERSION="$version"
     runHook postBuild
   '';
 

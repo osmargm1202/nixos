@@ -38,6 +38,9 @@ in
   environment.etc."orgm-hyprland/hyprfocus.so" = lib.mkIf personalSession {
     source = "${hyprlandPkgs.hyprlandPlugins.hyprfocus}/lib/libhyprfocus.so";
   };
+  environment.etc."orgm-hyprland/hyprglass.so" = lib.mkIf personalSession {
+    source = "${hyprlandPkgs.callPackage ./hyprglass.nix { hyprland = hyprlandPackage; }}/lib/hyprglass.so";
+  };
   environment.etc."orgm-hyprland/split-monitor-workspaces" = lib.mkIf personalSession {
     source = pkgs.fetchFromGitHub {
       owner = "zjeffer";
@@ -52,6 +55,9 @@ in
   };
   environment.etc."orgm-hyprland/ml4w-qt" = lib.mkIf personalSession {
     source = pkgs.qt6.qt5compat;
+  };
+  environment.etc."orgm-hyprland/hyde" = lib.mkIf personalSession {
+    source = import ./hyde-shell-hub.nix { inherit pkgs; };
   };
 
   services.xserver.enable = false;
@@ -299,6 +305,7 @@ in
     pkgs.noctalia
     pkgs.matugen
     pkgs.papirus-icon-theme
+    pkgs.kora-icon-theme
   ];
 
   security.pam.services.hyprlock = { };

@@ -1,0 +1,135 @@
+diff --git a/orgm_home/agent.py b/orgm_home/agent.py
+index eed1a96..a86c28e 100644
+--- a/orgm_home/agent.py
++++ b/orgm_home/agent.py
+@@ -1066,6 +1066,18 @@ class Controller:
+                     "orgm-home-touch",
+                 )
+                 return {"accepted": True}
++            if action in {"suspend", "hibernate"}:
++                # Applications stay running; logind decides whether the
++                # machine can sleep (hibernate also needs a usable swap).
++                method = {"suspend": "CanSuspend", "hibernate": "CanHibernate"}[action]
++                answer = (await command(
++                    "busctl", "--system", "call", "org.freedesktop.login1",
++                    "/org/freedesktop/login1", "org.freedesktop.login1.Manager", method,
++                )).strip()
++                if answer != 's "yes"':
++                    raise ControlError("Este equipo no puede " + ("suspenderse" if action == "suspend" else "hibernarse") + " ahora", 409)
++                await command("systemd-run", "--user", "--collect", "--on-active=1s", "--timer-property=AccuracySec=1s", "--unit=orgm-home-sleep", "systemctl", action)
++                return {"accepted": True}
+             if action in {"reboot", "poweroff"}:
+                 helper = shutil.which(f"orgm-home-{action}")
+                 if not helper:
+diff --git a/orgm_home/static/home.js b/orgm_home/static/home.js
+index 8057742..80eda65 100644
+--- a/orgm_home/static/home.js
++++ b/orgm_home/static/home.js
+@@ -414,6 +414,11 @@ $('#external-power').addEventListener('click',async()=>{
+   if(await act('display/external',{enabled},enabled?'Pantalla externa activada':'Señal externa apagada'))$('#power-menu').close();
+ });
+ $$('[data-power-action]').forEach(button=>button.addEventListener('click',()=>{$('#power-menu').close();$('#'+(button.dataset.powerAction==='poweroff'?'shutdown':'reboot')+'-confirm').showModal();}));
++const SLEEP={suspend:['¿Suspender Jarq?','Las aplicaciones siguen abiertas. Para despertarlo hay que pulsar el botón de encendido en Jarq.','Suspender','Suspendiendo Jarq'],hibernate:['¿Hibernar Jarq?','Se guarda el estado en disco y el equipo se apaga. Para volver hay que encenderlo en Jarq.','Hibernar','Hibernando Jarq']};
++let sleepAction='';
++$$('[data-sleep-action]').forEach(button=>button.addEventListener('click',()=>{sleepAction=button.dataset.sleepAction;const copy=SLEEP[sleepAction];$('#sleep-title').textContent=copy[0];$('#sleep-text').textContent=copy[1];$('#sleep-accept').textContent=copy[2];$('#power-menu').close();$('#sleep-confirm').showModal();}));
++$('#sleep-cancel').addEventListener('click',()=>$('#sleep-confirm').close());
++$('#sleep-accept').addEventListener('click',()=>{$('#sleep-confirm').close();if(SLEEP[sleepAction])act('admin/'+sleepAction,{},SLEEP[sleepAction][3]);});
+ $('#shutdown-cancel').addEventListener('click',()=>$('#shutdown-confirm').close());
+ $('#shutdown-accept').addEventListener('click',()=>{$('#shutdown-confirm').close();act('admin/poweroff',{},'Apagando Jarq');});
+ function endScreen(){
+diff --git a/orgm_home/templates/index.html b/orgm_home/templates/index.html
+index d6e0cf1..776541b 100644
+--- a/orgm_home/templates/index.html
++++ b/orgm_home/templates/index.html
+@@ -186,7 +186,8 @@
+     <button id="switcher-catalog" class="secondary"><svg><use href="#i-grid"/></svg>Abrir otra aplicación</button>
+   </dialog>
+   <dialog id="reboot-confirm"><h2>¿Reiniciar Jarq?</h2><p>Las aplicaciones se cerrarán y el equipo volverá al inicio.</p><div class="form-actions"><button id="reboot-cancel">Cancelar</button><button id="reboot-accept" class="primary">Reiniciar</button></div></dialog>
+-  <dialog id="power-menu" class="power-menu" aria-labelledby="power-title"><div class="settings-heading"><h2 id="power-title">Encendido</h2><button id="power-close" class="icon-button" aria-label="Cerrar encendido"><img src="{{ asset('icons/close.svg') }}" alt=""></button></div><div class="power-choices"><button id="external-power" disabled><img src="{{ asset('icons/display.svg') }}" alt=""><span id="external-power-label">Pantalla externa sin conexión</span></button><button data-power-action="poweroff"><img src="{{ asset('icons/power.svg') }}" alt=""><span>Apagar el equipo</span></button><button data-power-action="reboot"><img src="{{ asset('icons/reboot.svg') }}" alt=""><span>Reiniciar</span></button></div></dialog>
++  <dialog id="power-menu" class="power-menu" aria-labelledby="power-title"><div class="settings-heading"><h2 id="power-title">Encendido</h2><button id="power-close" class="icon-button" aria-label="Cerrar encendido"><img src="{{ asset('icons/close.svg') }}" alt=""></button></div><div class="power-choices"><button data-sleep-action="suspend"><img src="{{ asset('icons/display.svg') }}" alt=""><span>Suspender</span></button><button data-sleep-action="hibernate"><img src="{{ asset('icons/hide.svg') }}" alt=""><span>Hibernar</span></button><button id="external-power" disabled><img src="{{ asset('icons/display.svg') }}" alt=""><span id="external-power-label">Pantalla externa sin conexión</span></button><button data-power-action="poweroff"><img src="{{ asset('icons/power.svg') }}" alt=""><span>Apagar el equipo</span></button><button data-power-action="reboot"><img src="{{ asset('icons/reboot.svg') }}" alt=""><span>Reiniciar</span></button></div></dialog>
++  <dialog id="sleep-confirm" aria-labelledby="sleep-title"><h2 id="sleep-title"></h2><p id="sleep-text"></p><div class="form-actions"><button id="sleep-cancel">Cancelar</button><button id="sleep-accept" class="primary"></button></div></dialog>
+   <dialog id="shutdown-confirm" aria-labelledby="shutdown-title"><h2 id="shutdown-title">¿Apagar Jarq?</h2><p>Se cerrarán las aplicaciones y el equipo se apagará.</p><div class="form-actions"><button id="shutdown-cancel">Cancelar</button><button id="shutdown-accept" class="primary">Apagar</button></div></dialog>
+   <dialog id="revoke-confirm" aria-labelledby="revoke-title"><h2 id="revoke-title">¿Revocar acceso?</h2><p id="revoke-name"></p><div class="form-actions"><button id="revoke-cancel">Cancelar</button><button id="revoke-accept" class="primary">Revocar acceso</button></div></dialog>
+   <div id="feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+diff --git a/orgm_home/touch.py b/orgm_home/touch.py
+index 14a1ee8..6c50e26 100644
+--- a/orgm_home/touch.py
++++ b/orgm_home/touch.py
+@@ -58,6 +58,8 @@ def _control(action):
+         "restart-launcher": ("restart-launcher", {}),
+         "reboot": ("reboot", {}),
+         "poweroff": ("poweroff", {}),
++        "suspend": ("suspend", {}),
++        "hibernate": ("hibernate", {}),
+         "close": ("close", {}),
+         "wifi-open": ("wifi-open", {}),
+         "back": ("key", {"key": "back"}),
+diff --git a/orgm_home/touch/PowerPanel.qml b/orgm_home/touch/PowerPanel.qml
+index b62eb10..c0ee41f 100644
+--- a/orgm_home/touch/PowerPanel.qml
++++ b/orgm_home/touch/PowerPanel.qml
+@@ -7,9 +7,15 @@ Rectangle {
+     color: "#20293b"
+     radius: 16
+     onVisibleChanged: pending=""
++    readonly property var copy: ({
++        suspend:["¿Suspender Jarq?","Las aplicaciones siguen abiertas. Para despertarlo, pulsa el botón de encendido.","Suspender"],
++        hibernate:["¿Hibernar Jarq?","Se guarda el estado en disco y el equipo se apaga. Al encenderlo vuelve donde estaba.","Hibernar"],
++        poweroff:["¿Apagar Jarq?","Se cerrarán las aplicaciones y el equipo se apagará.","Apagar"],
++        reboot:["¿Reiniciar Jarq?","Se cerrarán las aplicaciones y Jarq volverá al inicio.","Reiniciar"]
++    })
+     function snapshot() {
+         var result={};
+-        for(var pair of [["poweroff",shutdown],["reboot",restart],["cancel",cancel],["confirm",confirm]]){
++        for(var pair of [["suspend",sleepNow],["hibernate",hibernateNow],["poweroff",shutdown],["reboot",restart],["cancel",cancel],["confirm",confirm]]){
+             var item=pair[1],pos=item.mapToItem(menu,0,0);
+             result[pair[0]]={x:pos.x,y:pos.y,width:item.width,height:item.height,visible:item.visible};
+         }
+@@ -27,19 +33,21 @@ Rectangle {
+         Text { anchors.centerIn:parent;text:parent.label;color:"#f2f5fc";font.pixelSize:17;font.bold:true }
+         MouseArea { id:hit;anchors.fill:parent;enabled:menu.controller.online;onClicked:parent.clicked() }
+     }
+-    Text { x:24;y:24;width:parent.width-96;text:!menu.pending?"Encendido":menu.pending==="poweroff"?"¿Apagar Jarq?":"¿Reiniciar Jarq?";color:"#f2f5fc";font.pixelSize:24;font.bold:true }
++    Text { x:24;y:24;width:parent.width-96;text:!menu.pending?"Encendido":menu.copy[menu.pending][0];color:"#f2f5fc";font.pixelSize:24;font.bold:true }
+     IconButton { anchors {right:parent.right;top:parent.top;margins:12} icon:"close";label:"Cerrar encendido";onClicked:menu.controller.closePower() }
+-    Column {
++    Grid {
+         visible:!menu.pending
+-        x:24;y:96;width:parent.width-48;spacing:16
+-        Action { id:shutdown;width:parent.width;label:"Apagar el equipo";onClicked:menu.pending="poweroff" }
+-        Action { id:restart;width:parent.width;label:"Reiniciar";onClicked:menu.pending="reboot" }
++        x:24;y:96;width:parent.width-48;columns:2;columnSpacing:16;rowSpacing:16
++        Action { id:sleepNow;width:(parent.width-16)/2;label:"Suspender";onClicked:menu.pending="suspend" }
++        Action { id:hibernateNow;width:(parent.width-16)/2;label:"Hibernar";onClicked:menu.pending="hibernate" }
++        Action { id:shutdown;width:(parent.width-16)/2;label:"Apagar";onClicked:menu.pending="poweroff" }
++        Action { id:restart;width:(parent.width-16)/2;label:"Reiniciar";onClicked:menu.pending="reboot" }
+     }
+-    Text { visible:!!menu.pending;x:24;y:92;width:parent.width-48;wrapMode:Text.WordWrap;text:menu.pending==="poweroff"?"Se cerrarán las aplicaciones y el equipo se apagará.":"Se cerrarán las aplicaciones y Jarq volverá al inicio.";color:"#b5c2d9";font.pixelSize:17 }
++    Text { visible:!!menu.pending;x:24;y:92;width:parent.width-48;wrapMode:Text.WordWrap;text:menu.pending?menu.copy[menu.pending][1]:"";color:"#b5c2d9";font.pixelSize:17 }
+     Row {
+         visible:!!menu.pending
+         x:24;y:204;width:parent.width-48;spacing:12
+         Action { id:cancel;width:(parent.width-12)/2;label:"Cancelar";onClicked:menu.controller.closePower() }
+-        Action { id:confirm;width:(parent.width-12)/2;label:menu.pending==="poweroff"?"Apagar":"Reiniciar";danger:true;onClicked:{var action=menu.pending;menu.controller.closePower();if(action==="poweroff" || action==="reboot")menu.controller.act(action);} }
++        Action { id:confirm;width:(parent.width-12)/2;label:menu.pending?menu.copy[menu.pending][2]:"";danger:true;onClicked:{var action=menu.pending;menu.controller.closePower();if(menu.copy[action])menu.controller.act(action);} }
+     }
+ }
+diff --git a/orgm_home/web.py b/orgm_home/web.py
+index 4f114d0..6f36e26 100644
+--- a/orgm_home/web.py
++++ b/orgm_home/web.py
+@@ -703,6 +703,14 @@ def create_app(settings=None, agent=None):
+     async def reboot():
+         return await client.call("reboot")
+ 
++    @app.post("/api/admin/suspend")
++    async def suspend():
++        return await client.call("suspend")
++
++    @app.post("/api/admin/hibernate")
++    async def hibernate():
++        return await client.call("hibernate")
++
+     @app.post("/api/admin/poweroff")
+     async def poweroff():
+         return await client.call("poweroff")

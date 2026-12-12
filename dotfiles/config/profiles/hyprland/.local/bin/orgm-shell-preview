@@ -37,6 +37,10 @@ profile_command() {
       program=( "$(command -v qs)" --config ml4w )
       test -r "$ml4w/quickshell/ml4w/shell.qml" && test -x "$ml4w/bin/awww-daemon" || return 1
       ;;
+    hyde)
+      program=( "$(command -v orgm-hyde)" start )
+      [[ -x /etc/orgm-hyprland/hyde/bin/awww || -x "$root/packages/hyde/bin/awww" ]] || return 1
+      ;;
   esac
   test -x "${program[0]}"
 }
@@ -172,6 +176,33 @@ appearance_effective() {
   printf '%s\n' "$mode"
 }
 
+apply_gtk_variant() {
+  local mode="$1" current family candidate data
+  local -a candidates data_dirs
+  current="$(gsettings get org.gnome.desktop.interface gtk-theme)"
+  current="${current#\'}"
+  current="${current%\'}"
+  family="${current%-dark}"
+  family="${family%-light}"
+  if [[ "$mode" == prefer-dark ]]; then
+    candidates=("$family-dark" Adwaita-dark)
+  else
+    candidates=("$family-light" "$family" Adwaita)
+  fi
+  IFS=: read -r -a data_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for candidate in "${candidates[@]}"; do
+    [[ -n "$candidate" && "$candidate" != */* ]] || continue
+    for data in "${XDG_DATA_HOME:-$HOME/.local/share}/themes" "$HOME/.themes" "${data_dirs[@]/%//themes}"; do
+      if [[ -r "$data/$candidate/gtk-3.0/gtk.css" ]]; then
+        if [[ "$current" != "$candidate" ]]; then
+          gsettings set org.gnome.desktop.interface gtk-theme "$candidate"
+        fi
+        return
+      fi
+    done
+  done
+}
+
 noctalia_appearance() (
   local variant="${1#prefer-}" shell_mode app_mode
   profile_command noctalia
@@ -226,45 +257,73 @@ icon_themes() {
 }
 
 icon_preference() {
-  local file="$state/$1/icon-theme" theme
+  local profile="$1" theme variant config
+  local -a fallback=()
+  local file="$state/$profile/icon-theme"
   if [[ -r "$file" ]]; then
     theme="$(<"$file")"
-    if icon_themes | grep -Fx -- "$theme" >/dev/null; then
+    if [[ "$theme" != auto ]] && icon_themes | grep -Fx -- "$theme" >/dev/null; then
       printf '%s\n' "$theme"
       return
     fi
   fi
-  for theme in ryoku-folders Papirus-Dark Adwaita; do
+  case "$profile" in
+    base) fallback=(ryoku-folders Papirus-Dark) ;;
+    ml4w) fallback=(kora) ;;
+    caelestia)
+      variant="${2:-}"
+      if [[ -z "$variant" ]]; then
+        variant="$(appearance_effective caelestia "$(appearance_preference caelestia)")"
+      fi
+      variant="${variant#prefer-}"
+      variant="${variant^}"
+      config="$state/caelestia/config/caelestia/cli.json"
+      theme=""
+      if [[ -r "$config" ]]; then
+        theme="$(jq -r --arg variant "$variant" '.theme[("iconTheme" + $variant)] // .theme.iconTheme // empty' "$config" 2>/dev/null)" || theme=""
+      fi
+      fallback=("$theme" "Papirus-$variant")
+      ;;
+    hyde)
+      if [[ -r "$state/hyde/theme-icon" ]]; then fallback=("$(<"$state/hyde/theme-icon")"); fi
+      ;;
+  esac
+  for theme in "${fallback[@]}"; do
     if icon_themes | grep -Fx -- "$theme" >/dev/null; then
       printf '%s\n' "$theme"
       return
     fi
   done
+  GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.interface icon-theme | tr -d "'"
 }
 
 apply_icon_preference() {
   local theme
-  theme="$(icon_preference "$1")"
+  theme="$(icon_preference "$@")"
   if [[ -n "$theme" ]]; then gsettings set org.gnome.desktop.interface icon-theme "$theme"; fi
 }
 
 choose_icons() {
-  local profile="$1" theme="${2:-menu}" current
+  local profile="$1" theme="${2:-menu}" current automatic='Predeterminado del perfil'
+  if [[ "$profile" == hyde ]]; then automatic='Seguir tema de HyDE'; fi
   if [[ "$theme" == menu ]]; then
     current="$(icon_preference "$profile")"
-    theme="$(icon_themes | rofi -dmenu -i -no-custom -p "Iconos de Nautilus (${current:-sistema})")" || return 0
+    theme="$(
+      { printf '%s\n' "$automatic"; icon_themes; } |
+        rofi -dmenu -i -no-custom -p "Iconos de Nautilus (${current:-sistema})"
+    )" || return 0
   fi
-  if ! icon_themes | grep -Fx -- "$theme" >/dev/null; then
+  if [[ "$theme" == "$automatic" || "$theme" == auto ]]; then
+    theme=auto
+  elif ! icon_themes | grep -Fx -- "$theme" >/dev/null; then
     report "El tema de iconos $theme no está instalado."
     return 1
   fi
   exec 9>"$XDG_RUNTIME_DIR/orgm-shell-preview.lock"
   flock 9
-  if [[ "$profile" == "$(current_mode)" ]]; then
-    gsettings set org.gnome.desktop.interface icon-theme "$theme"
-  fi
   mkdir -p "$state/$profile"
   printf '%s\n' "$theme" > "$state/$profile/icon-theme"
+  if [[ "$profile" == "$(current_mode)" ]]; then apply_icon_preference "$profile"; fi
 }
 
 appearance() {
@@ -286,8 +345,9 @@ appearance() {
     *) return 1 ;;
   esac
   effective="$(appearance_effective "$profile" "$mode")"
+  apply_gtk_variant "$effective"
   gsettings set org.gnome.desktop.interface color-scheme "$effective"
-  apply_icon_preference "$profile"
+  apply_icon_preference "$profile" "$effective"
   mkdir -p "$state/$profile"
   printf '%s\n' "$mode" > "$file"
   if [[ "$profile" == noctalia && "$(current_mode)" == noctalia ]]; then
@@ -372,9 +432,11 @@ start_profile() {
     export QS_ICON_THEME="${QS_ICON_THEME:-Papirus-Dark}"
     export XDG_DATA_DIRS="$root/packages/icon-theme/share:${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
   fi
-  profile_env "$profile"
-  mkdir -p "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
-  configure_profile "$profile"
+  if [[ "$profile" != hyde ]]; then
+    profile_env "$profile"
+    mkdir -p "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
+    configure_profile "$profile"
+  fi
 
   if [[ ! -f "$active_file" ]]; then
     for service in orgm-hyprland-waybar orgm-hyprland-dock orgm-desktop-widgets orgm-wayland-notifications; do
@@ -384,7 +446,8 @@ start_profile() {
   mapfile -t active < "$active_file"
   local suspended=()
   for service in "${active[@]}"; do
-    if [[ "$profile" == ml4w && "$service" == orgm-wayland-notifications.service ]]; then
+    if [[ "$profile" == ml4w && "$service" == orgm-wayland-notifications.service ]] ||
+       [[ "$profile" == hyde && ( "$service" == orgm-wayland-notifications.service || "$service" == orgm-hyprland-dock.service ) ]]; then
       systemctl --user start "$service"
     else
       suspended+=("$service")
@@ -418,7 +481,7 @@ start_profile() {
 shell_action() {
   local action="$1" fallback="${2:-}"
   if [[ "$action" == gaming ]]; then exec hypr-game-mode toggle; fi
-  if [[ "$action" == clipboard ]]; then exec orgm-hyprland-desktop clipboard; fi
+  if [[ "$action" == clipboard && "$(current_mode)" != hyde ]]; then exec orgm-hyprland-desktop clipboard; fi
   case "$(current_mode)" in
     noctalia)
       profile_command noctalia
@@ -469,6 +532,12 @@ shell_action() {
         lock) if [[ -r "$ml4w/hypr/hyprlock.conf" ]] && hyprlock --config "$ml4w/hypr/hyprlock.conf"; then return; fi ;;
       esac
       ;;
+    hyde)
+      case "$action" in
+        launcher|themes|import-themes|wallpaper|wallpaper-random|clipboard|screenshot|switcher|switcher-prev)
+          exec orgm-hyde "$action" ;;
+      esac
+      ;;
   esac
   if [[ "$action" == lock ]]; then exec hyprlock; fi
   if [[ -n "$fallback" ]]; then exec sh -c "$fallback"; fi
@@ -486,11 +555,12 @@ ml4w_rofi_config() {
 
 case "${1:-menu}" in
   menu) exec orgm-hyprland-desktop shells ;;
-  base|noctalia|caelestia|ml4w) switch_profile "$1" ;;
+  base|noctalia|caelestia|ml4w|hyde) switch_profile "$1" ;;
   run) start_profile "$2" ;;
   action) shell_action "$2" "${3:-}" ;;
   appearance) appearance "$(current_mode)" "${2:-menu}" ;;
   icons) choose_icons "$(current_mode)" "${2:-menu}" ;;
+  hyde-icons) if [[ "$(current_mode)" == hyde ]]; then apply_icon_preference hyde; fi ;;
   appearance-restore) appearance base ;;
   caffeine-ml4w) ml4w_caffeine "$2" ;;
   lock) shell_action lock ;;
@@ -508,5 +578,5 @@ case "${1:-menu}" in
       fi
     fi
     ;;
-  *) printf '%s\n' 'Uso: orgm-shell-preview [menu|base|noctalia|caelestia|ml4w]' >&2; exit 2 ;;
+  *) printf '%s\n' 'Uso: orgm-shell-preview [menu|base|noctalia|caelestia|ml4w|hyde]' >&2; exit 2 ;;
 esac

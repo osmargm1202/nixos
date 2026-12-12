@@ -1,6 +1,7 @@
 # Preserve the boot/Wi-Fi combination already running successfully on Jarq.
 # Kept separate from base.nix so the personal desktop's pending work is untouched.
 {
+  config,
   inputs,
   lib,
   pkgs,
@@ -28,6 +29,9 @@
       inherit (inputs.nixpkgs-zen70.legacyPackages.${prev.stdenv.hostPlatform.system}) aggregateModules;
     })
   ];
+  # Hibernate resumes from the swap partition. This role replaces
+  # boot.kernelParams below, so resume= has to be repeated there explicitly.
+  boot.resumeDevice = "/dev/disk/by-uuid/96b4b791-2d81-4a2e-b3bb-ba1d1e905382";
   # This role replaces the inherited parameters, including Plymouth's splash.
   # Keep the hardware workarounds and explicitly restore the graphical boot.
   boot.kernelParams = lib.mkForce [
@@ -41,6 +45,7 @@
     "intremap=off"
     "module_blacklist=i2c_designware_platform,i2c_designware_core"
     "lsm=landlock,yama,bpf"
+    "resume=${config.boot.resumeDevice}"
   ];
   orgm.jarq.wifi.experimental.enable = true;
   orgm.multimedia.exposure = "tailscale";

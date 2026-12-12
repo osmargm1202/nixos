@@ -22,6 +22,7 @@ let
       ./multimedia/audio-controls.patch
       ./multimedia/native-apps.patch
       ./multimedia/trusted-sessions.patch
+      ./multimedia/power-sleep.patch
     ];
     postPatch = (old.postPatch or "") + ''
       cp ${./multimedia/moonlight.webp} orgm_home/static/cards/moonlight.webp
@@ -429,9 +430,8 @@ in
       HandleLidSwitchDocked = "ignore";
       IdleAction = "ignore";
     };
-    systemd.targets.sleep.enable = false;
-    systemd.targets.suspend.enable = false;
-    systemd.targets.hibernate.enable = false;
+    # The touch/phone power menu offers Suspender and Hibernar. Only hybrid
+    # sleep stays off; logind still ignores lid and idle triggers (above).
     systemd.targets.hybrid-sleep.enable = false;
     programs.sway = {
       enable = true;
@@ -484,7 +484,11 @@ in
           action.id === "org.freedesktop.login1.reboot" ||
           action.id === "org.freedesktop.login1.reboot-multiple-sessions" ||
           action.id === "org.freedesktop.login1.power-off" ||
-          action.id === "org.freedesktop.login1.power-off-multiple-sessions"
+          action.id === "org.freedesktop.login1.power-off-multiple-sessions" ||
+          action.id === "org.freedesktop.login1.suspend" ||
+          action.id === "org.freedesktop.login1.suspend-multiple-sessions" ||
+          action.id === "org.freedesktop.login1.hibernate" ||
+          action.id === "org.freedesktop.login1.hibernate-multiple-sessions"
         )) return polkit.Result.YES;
       });
     '';

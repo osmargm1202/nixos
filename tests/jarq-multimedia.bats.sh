@@ -36,7 +36,8 @@ nix eval --impure --raw --expr '
   assert c.orgm.user.programs == [];
   assert !c.orgm.osk.enable;
   assert c.services.logind.settings.Login.HandleLidSwitch == "ignore";
-  assert !c.systemd.targets.suspend.enable;
+  assert (c.systemd.targets.suspend.enable or true) && (c.systemd.targets.hibernate.enable or true) && (c.systemd.targets.sleep.enable or true);
+  assert !c.systemd.targets.hybrid-sleep.enable;
   assert c.services.pipewire.enable && c.services.flatpak.enable;
   assert c.systemd.services.orgm-home.environment.ORGM_BIND == "127.0.0.1";
   assert c.systemd.services.orgm-home.serviceConfig.User == "media";
@@ -49,6 +50,8 @@ nix eval --impure --raw --expr '
   assert c.services.nginx.recommendedGzipSettings;
   assert c.services.nginx.virtualHosts."home.or-gm.com".locations."/static/".alias != null;
   assert lib.hasInfix "org.freedesktop.login1.power-off" c.security.polkit.extraConfig;
+  assert lib.hasInfix "org.freedesktop.login1.suspend" c.security.polkit.extraConfig;
+  assert lib.hasInfix "org.freedesktop.login1.hibernate" c.security.polkit.extraConfig;
   assert c.orgm.multimedia.exposure == "tailscale";
   assert c.services.nginx.virtualHosts."home.or-gm.com".listen == [
     { addr = "0.0.0.0"; port = 80; ssl = false; proxyProtocol = false; extraParameters = []; }

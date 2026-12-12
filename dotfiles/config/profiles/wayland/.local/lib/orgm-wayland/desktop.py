@@ -523,6 +523,12 @@ def shell_picker():
         ('caelestia', 'Caelestia', previews/'caelestia.webp'),
         ('ml4w', 'ML4W', previews/'ml4w.webp'),
     ]
+    hyde_preview = Path('/etc/orgm-hyprland/hyde/preview.png')
+    if not hyde_preview.is_file():
+        data = Path(os.environ.get('XDG_DATA_HOME', home/'.local/share'))
+        hyde_preview = data/'orgm-shell-trials/packages/hyde/preview.png'
+    if hyde_preview.is_file():
+        items.append(('hyde', 'HyDE', hyde_preview))
     handled, selection = SWAY['graphical_selection'](catalog(
         'shells', current=current,
         items=[dict(path=key, name=name, url=preview.as_uri()) for key, name, preview in items],

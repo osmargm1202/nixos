@@ -27,8 +27,19 @@ if hl.plugin and hl.plugin.scrolloverview then
   })
 end
 
-if hl.plugin and hl.plugin.hyprglass then
-  local hg = hl.plugin.hyprglass
+local glass_path = "/etc/orgm-hyprland/hyprglass.so"
+local glass_file = io.open(glass_path, "rb")
+if not glass_file then
+  local state = os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")
+  glass_path = state .. "/orgm-hyprland-tools/hyprglass/lib/hyprglass.so"
+  glass_file = io.open(glass_path, "rb")
+end
+if glass_file then
+  glass_file:close()
+  hl.plugin.load(glass_path)
+end
+local hg = hl.plugin and hl.plugin.hyprglass
+if hg then
   hg.config({
     enabled = visual_effects,
     manage_window_blur = visual_effects,
@@ -36,7 +47,17 @@ if hl.plugin and hl.plugin.hyprglass then
     default_preset = "glass",
     layers = { enabled = visual_effects },
   })
-  -- A manually loaded Glass plugin owns blur; otherwise use stock Hyprland.
+  hg.preset("glass", {
+    blur_strength = 1.2,
+    refraction_strength = 10.0,
+    fresnel_strength = 0.72,
+    specular_strength = 1.05,
+    bevel_strength = 0.65,
+    bevel_size = 4.0,
+    focus_light = 0.55,
+    dark = { brightness = 1.03, adaptive_dim = 0.12 },
+  })
+  -- Use the plugin only on layers whose transparent areas are intentional.
   hg.layer("waybar", { preset = "glass", mask_threshold = 0.1 })
   hg.layer("rofi", { preset = "glass", mask_threshold = 0.1 })
   hg.layer("nwg-dock", { preset = "glass", mask_threshold = 0.1 })
@@ -97,7 +118,7 @@ hl.config({
       color = "rgba(00000070)",
     },
     blur = {
-      enabled = visual_effects and not (hl.plugin and hl.plugin.hyprglass),
+      enabled = visual_effects and not hg,
     },
   },
 

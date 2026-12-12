@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""HyDE panel, launcher and official themes inside the ORGM compositor."""
+import json
+import os
+from pathlib import Path
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+
+HOME = Path.home()
+DATA = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share"))
+HOST_DATA = Path(os.environ.get("ORGM_HYDE_HOST_DATA", DATA))
+ASSETS = Path("/etc/orgm-hyprland/hyde")
+if not ASSETS.is_dir():
+    ASSETS = Path(os.environ.get("ORGM_HYDE_ASSETS", DATA / "orgm-shell-trials/packages/hyde"))
+STATE = Path(os.environ.get("ORGM_HYDE_STATE",
+                           Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "orgm-shell-trials/hyde"))
+MODE = Path(os.environ["XDG_RUNTIME_DIR"]) / "orgm-shell-preview.mode"
+THEMES = STATE / "themes"
+DEFAULT = "HyDE"
+ROFI = STATE / "rofi"
+WALLPAPER_EXTENSIONS = {".png", ".webp", ".jpg", ".jpeg", ".gif", ".avif"}
+NATIVE_ENV = dict(os.environ, ORGM_HYDE_STATE=str(STATE), ORGM_HYDE_ASSETS=str(ASSETS),
+                  ORGM_HYDE_HOST_DATA=str(HOST_DATA),
+                  ORGM_HYDE_HOST_CACHE=os.environ.get("ORGM_HYDE_HOST_CACHE",
+                                                     str(Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")))),
+                  HYDE_THEME="")
+WALLPAPER_ENV = dict(os.environ, XDG_CACHE_HOME=str(STATE / "cache"))
+
+
+def run(*args, **options):
+    return subprocess.run(args, check=True, **options)
+
+
+def read(path, fallback):
+    return path.read_text().strip() if path.is_file() else fallback
+
+
+def save(path, value):
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as handle:
+        handle.write(value)
+    Path(handle.name).replace(path)
+
+
+def prepare_native():
+    home = STATE / "home"
+    config = STATE / "config"
+    (config / "hyde").mkdir(parents=True, exist_ok=True)
+    home.mkdir(exist_ok=True)
+    for link, target in ((config / "hyde/themes", THEMES), (home / ".config", config)):
+        if not link.exists():
+            link.symlink_to(target, target_is_directory=True)
+    (home / ".local/share").mkdir(parents=True, exist_ok=True)
+    (STATE / "data").mkdir(exist_ok=True)
+    wallbash = STATE / "data/wallbash"
+    if not wallbash.exists():
+        wallbash.symlink_to(ASSETS / "share/wallbash", target_is_directory=True)
+    seed = THEMES / DEFAULT / "wallpapers"
+    seed.mkdir(parents=True, exist_ok=True)
+    if not (seed / "Tokyo Pink.png").exists():
+        shutil.copyfile(ASSETS / "default.png", seed / "Tokyo Pink.png")
+    ROFI.mkdir(exist_ok=True)
+    for style in ("selector", "clipboard", "style_1"):
+        template = ASSETS / f"share/hyde/rofi/themes/{style}.rasi"
+        assets = template.read_text().replace('@theme "theme.rasi"', f'@theme "{ROFI}/theme.rasi"')
+        assets = assets.replace("~/.cache/hyde/wall.", f"{ROFI}/wall.")
+        save(ROFI / template.name, assets)
+    for theme in THEMES.iterdir():
+        if not theme.is_dir():
+            continue
+        current = theme / "wall.set"
+        if not current.exists():
+            current.unlink(missing_ok=True)
+            current.symlink_to(wallpapers(theme.name)[0])
+
+
+def native(action, *args, terminal=False):
+    cmd = (str(ASSETS / "bin/hyde-native"), action, *args)
+    if terminal:
+        cmd = ("kitty", "--title", "Catálogo de temas de HyDE", *cmd)
+    env = dict(NATIVE_ENV, HYDE_THEME=read(STATE / "theme", DEFAULT))
+    if terminal:
+        for variable in ("TMUX", "TMUX_PANE"):
+            env.pop(variable, None)
+    os.execvpe(cmd[0], cmd, env)
+
+
+def awww(action, *args, **options):
+    return run(ASSETS / "bin/awww", action, "--namespace", "orgm-hyde", *args, env=WALLPAPER_ENV, **options)
+
+
+def wallpapers(name):
+    images = sorted((THEMES / name / "wallpapers").glob("*"))
+    return [image for image in images if image.is_file() and image.suffix.lower() in WALLPAPER_EXTENSIONS] or [ASSETS / "default.png"]
+
+
+def set_wallpaper(image):
+    with tempfile.TemporaryDirectory(dir=ROFI) as staging:
+        for style, geometry in (("thmb", ("-thumbnail", "960x540")),
+                                ("blur", ("-thumbnail", "480x270", "-blur", "0x12")),
+                                ("quad", ("-thumbnail", "480x480^", "-gravity", "center", "-extent", "480x480"))):
+            output = Path(staging) / f"wall.{style}"
+            run(ASSETS / "bin/magick", f"{image}[0]", *geometry, f"png:{output}")
+        awww("img", image, "--transition-type", "fade")
+        for output in Path(staging).iterdir():
+            output.replace(ROFI / output.name)
+    current = image.parent.parent / "wall.set"
+    if image.parent.name == "wallpapers" and image.parent.parent.parent == THEMES:
+        current.unlink(missing_ok=True)
+        current.symlink_to(image)
+    save(STATE / "wallpaper", str(image))
+
+
+def colors(path, default):
+    if not path.is_file():
+        return default.read_text()
+    # Official theme files begin with the destination and a legacy script hook.
+    # Import the color definitions as data.
+    return path.read_text().partition("\n")[2]
+
+
+def apply_theme_icons(name):
+    icons = HOST_DATA / "icons"
+    icons.mkdir(parents=True, exist_ok=True)
+    for index in (STATE / "home/.local/share/icons").glob("*/index.theme"):
+        if index.is_file():
+            link = icons / index.parent.name
+            try:
+                link.symlink_to(index.parent, target_is_directory=True)
+            except FileExistsError:
+                pass
+    config = read(THEMES / name / "hypr.theme", "")
+    match = re.search(r"^[ \t]*\$ICON[-_]THEME[ \t]*=[ \t]*(.+?)[ \t]*$", config, re.MULTILINE)
+    theme = match[1].strip("\"'") if match else ""
+    save(STATE / "theme-icon", theme if theme and Path(theme).name == theme else "")
+    run("orgm-shell-preview", "hyde-icons", env=dict(os.environ, XDG_DATA_HOME=str(HOST_DATA),
+                                                     XDG_STATE_HOME=str(STATE.parent.parent)))
+
+
+def apply_theme(name):
+    theme = THEMES / name
+    palette = colors(theme / "waybar.theme", ASSETS / "waybar/default.css")
+    save(STATE / "waybar.css", f'@import "{ASSETS}/waybar/styles/defaults.css";\n'
+         "@define-color wb-color @main-fg;\n@define-color wb-act-color @wb-act-fg;\n"
+         "@define-color wb-hvr-color @wb-hvr-fg;\n" + palette)
+    palette = colors(theme / "rofi.theme", ASSETS / "default.rasi")
+    save(ROFI / "theme.rasi", palette)
+    apply_theme_icons(name)
+
+
+def select_theme(name):
+    if not (THEMES / name).is_dir() or Path(name).name != name:
+        raise ValueError("Tema no instalado.")
+    if read(MODE, "base") != "hyde":
+        return
+    last = (THEMES / name / "wall.set").resolve()
+    images = wallpapers(name)
+    set_wallpaper(last if last in images else images[0])
+    apply_theme(name)
+    save(STATE / "theme", name)
+
+
+def start():
+    (STATE / "cache").mkdir(exist_ok=True)
+    name = read(STATE / "theme", DEFAULT)
+    apply_theme(name)
+    config = {
+        "layer": "top", "position": "top", "reload_style_on_change": True,
+        "modules-left": ["group/leaf-inverse"], "modules-center": ["group/pill"],
+        "modules-right": ["group/leaf"],
+        "group/leaf-inverse": {"orientation": "inherit", "modules": ["custom/hyde", "hyprland/workspaces"]},
+        "group/pill": {"orientation": "inherit", "modules": ["clock"]},
+        "group/leaf": {"orientation": "inherit",
+                       "modules": ["cpu", "memory", "pulseaudio", "network", "battery", "tray"]},
+        "custom/hyde": {"format": "HyDE", "on-click": "orgm-shell-preview action themes"},
+        "clock": {"format": "{:%H:%M}"},
+        "cpu": {"format": "{usage}% CPU"},
+        "memory": {"format": "{percentage}% RAM"},
+        "pulseaudio": {"format": "{volume}% VOL", "on-click": "pavucontrol"},
+        "network": {"format-wifi": "{essid}", "format-ethernet": "Ethernet", "format-disconnected": "Sin red",
+                    "on-click": "kitty -- nmtui"},
+    }
+    save(STATE / "waybar.json", json.dumps(config))
+    with subprocess.Popen((ASSETS / "bin/awww-daemon", "--namespace", "orgm-hyde"),
+                          env=WALLPAPER_ENV) as background:
+        try:
+            for _ in range(30):
+                ready = subprocess.run((ASSETS / "bin/awww", "query", "--namespace", "orgm-hyde"),
+                                       env=WALLPAPER_ENV, capture_output=True)
+                if ready.returncode == 0 and ready.stdout.strip():
+                    break
+                if background.poll() is not None:
+                    raise RuntimeError("El servicio de fondos de HyDE terminó al iniciar.")
+                time.sleep(0.1)
+            images = wallpapers(name)
+            last = Path(read(STATE / "wallpaper", ""))
+            set_wallpaper(last if last in images else images[0])
+            # Multiple bars share output names. A private config also keeps HyDE's
+            # CSS reloads scoped to this process.
+            run("waybar", "-c", STATE / "waybar.json", "-s", STATE / "waybar.css")
+        finally:
+            background.terminate()
+
+
+def main(action, *args):
+    THEMES.mkdir(parents=True, exist_ok=True)
+    prepare_native()
+    if action == "start":
+        start()
+    elif action in {"themes", "wallpaper", "clipboard", "screenshot"}:
+        native(action)
+    elif action == "import-themes":
+        native("import", "--select", terminal=True)
+    elif action == "refresh-themes":
+        if read(MODE, "base") == "hyde":
+            apply_theme_icons(read(STATE / "theme", DEFAULT))
+    elif action == "select-theme":
+        select_theme(args[0])
+    elif action == "select-wallpaper":
+        image = Path(args[0])
+        if read(MODE, "base") == "hyde" and image in wallpapers(read(STATE / "theme", DEFAULT)):
+            set_wallpaper(image)
+    elif action == "wallpaper-random":
+        set_wallpaper(random.choice(wallpapers(read(STATE / "theme", DEFAULT))))
+    elif action in {"launcher", "switcher", "switcher-prev"}:
+        mode = "drun" if action == "launcher" else "window"
+        os.execvp("rofi", ("rofi", "-show", mode, "-show-icons", "-theme", str(ROFI / "style_1.rasi")))
+
+
+if __name__ == "__main__":
+    try:
+        main(*sys.argv[1:])
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+        print(f"HyDE: {error}", file=sys.stderr)
+        if sys.argv[1] != "start":
+            subprocess.run(("notify-send", "HyDE", str(error)), check=False)
+        sys.exit(1)

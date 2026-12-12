@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Run on lenovo: give a collaborator read-only access to ONE machine's topic.
+# Usage: share-topic <topic> <collaborator-user>   (prompts for the new password)
+set -euo pipefail
+topic="${1:?topic (machine name)}"; user="${2:?collaborator user}"
+ntfy() { sudo podman exec -i agent-push-ntfy ntfy "$@"; }
+ntfy user list 2>/dev/null | grep -q "^user $user " || ntfy user add --role=user "$user"
+ntfy access "$user" "$topic" read-only
+ntfy access "$user"
+printf 'Subscribe at https://ntfy.or-gm.com/%s (Tailscale required)\n' "$topic"
