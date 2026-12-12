@@ -102,18 +102,30 @@ done
 command -v tmux >/dev/null 2>&1 && tmux list-sessions >/dev/null 2>&1 || { say "· sin tmux activo: nada que relanzar"; exit 0; }
 command -v tmux-agent-resume >/dev/null 2>&1 || { say "✗ falta tmux-agent-resume"; exit 1; }
 
-agent_in_pane() { # pid de la shell del panel → nombre del agente que corre debajo (o vacío)
-  local pid="$1" kid cmd
-  for kid in $(pgrep -P "$pid" 2>/dev/null) ; do
-    cmd="$(ps -o args= -p "$kid" 2>/dev/null)"
-    case "$cmd" in
-      *claude-code*|*"/claude "*|claude*) echo "claude $kid"; return ;;
-      *codex*) echo "codex $kid"; return ;;
-      *pi-coding-agent*|pi\ *|*/pi\ *) echo "pi $kid"; return ;;
-      *oh-my-pi*|omp*|*/omp\ *) echo "omp $kid"; return ;;
-    esac
-    local deeper; deeper="$(agent_in_pane "$kid")"; [[ -n $deeper ]] && { echo "$deeper"; return; }
-  done
+# Agente que corre bajo la shell de un panel (el más cercano): recorre el árbol de procesos con UNA foto de `ps`,
+# sin subshells recursivos, y salta este mismo script ($$): si se ejecuta dentro de un panel tmux, su propio
+# árbol no debe contarse (antes eso provocaba una recursión infinita de procesos).
+PS_SNAP=""
+agent_in_pane() { # pid de la shell del panel → "nombre pid" del agente (o nada)
+  awk -v root="$1" -v me="$$" '
+    { pid=$1; ppid=$2; $1=""; $2=""; args[pid]=substr($0,3); kids[ppid]=kids[ppid] " " pid }
+    END {
+      n=1; q[1]=root; head=1
+      while (head<=n) {
+        cur=q[head++]; split(kids[cur], k, " ")
+        for (i=1; i in k; i++) {
+          c=k[i]; if (c==me || (c in seen)) continue; seen[c]=1
+          a=args[c]; split(a, w, " "); bin=w[1]; sub(/.*\//, "", bin)
+          name=""
+          if (bin=="claude" || a ~ /claude-code/) name="claude"
+          else if (bin=="codex" || a ~ /codex-linux/) name="codex"
+          else if (bin=="pi" || a ~ /pi-coding-agent/) name="pi"
+          else if (bin=="omp" || a ~ /oh-my-pi/) name="omp"
+          if (name!="") { print name, c; exit }
+          q[++n]=c
+        }
+      }
+    }' <<<"$PS_SNAP"
 }
 
 # Época desde la que está instalada la versión actual de cada agente. Se guarda al verla por primera vez
@@ -140,6 +152,7 @@ SNAP="$HOME/.local/share/tmux/resurrect/last"; [[ -e $SNAP ]] || SNAP="$HOME/.tm
 [[ -e $SNAP ]] || { say "✗ no hay snapshot de resurrect"; exit 1; }
 
 targets=()
+PS_SNAP="$(ps -eo pid=,ppid=,args= 2>/dev/null)"
 while IFS=$'\t' read -r pane panepid; do
   read -r name apid < <(agent_in_pane "$panepid" || true) || true
   [[ -n ${name:-} ]] || continue

@@ -318,7 +318,7 @@ def cmd_run(a):
     if not claude:
         sys.exit("falta `claude` en PATH (el recorrido usa subagentes de Claude Code)")
     cmd = [claude, "-p", prompt, "--add-dir", str(out), "--add-dir", str(SPOOL),
-           "--allowedTools", f"Read Glob Grep Agent Edit({SPOOL}/**)", "--permission-mode", "dontAsk",
+           "--allowedTools", "Read Glob Grep Agent Write Edit", "--permission-mode", "acceptEdits",
            "--no-session-persistence"]
     if a.model:
         cmd += ["--model", a.model]
