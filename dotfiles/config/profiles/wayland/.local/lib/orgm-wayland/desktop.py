@@ -217,6 +217,18 @@ def audio():
         run('pavucontrol')
 
 
+def clipboard_image_type(data):
+    if data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'image/png'
+    if data.startswith(b'\xff\xd8\xff'):
+        return 'image/jpeg'
+    if data.startswith((b'GIF87a', b'GIF89a')):
+        return 'image/gif'
+    if data.startswith(b'RIFF') and data[8:12] == b'WEBP':
+        return 'image/webp'
+    return ''
+
+
 def clipboard_items(directory):
     result = run('cliphist', 'list', capture_output=True, text=True, errors='replace')
     items = []
@@ -230,7 +242,7 @@ def clipboard_items(directory):
             image_count += 1
             data = run('cliphist', 'decode', input=key.encode(), capture_output=True).stdout
             # Decode only images; never render clipboard text as HTML or QML.
-            if data.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff', b'GIF8', b'RIFF')):
+            if clipboard_image_type(data):
                 image = directory/(key+'.image')
                 image.write_bytes(data)
                 image.chmod(0o600)
@@ -247,8 +259,9 @@ def copy_clipboard(key):
         raise ValueError('Entrada del portapapeles no válida')
     data = run('cliphist', 'decode', input=key.encode(), capture_output=True).stdout
     args = ['wl-copy']
-    if data.startswith(b'\x89PNG\r\n\x1a\n'):
-        args += ['--type', 'image/png']
+    image_type = clipboard_image_type(data)
+    if image_type:
+        args += ['--type', image_type]
     run(*args, input=data)
 
 
@@ -497,7 +510,6 @@ def windows(direction=1):
 def shell_picker():
     home = Path.home()
     config = Path(os.environ.get('XDG_CONFIG_HOME', home/'.config'))
-    state = Path(os.environ.get('XDG_STATE_HOME', home/'.local/state'))/'orgm-shell-trials'
     runtime = Path(os.environ['XDG_RUNTIME_DIR'])
     previews = config/'quickshell/orgm-wallpapers/shell-previews'
     wallpaper = (runtime/'hypr-current-wallpaper').resolve()
@@ -509,24 +521,15 @@ def shell_picker():
         ('base', 'ORGM', wallpaper),
         ('noctalia', 'Noctalia', previews/'noctalia.webp'),
         ('caelestia', 'Caelestia', previews/'caelestia.webp'),
-        ('caelestia-hud', 'Caelestia Desktop HUD', previews/'caelestia-hud.webp'),
         ('ml4w', 'ML4W', previews/'ml4w.webp'),
     ]
-    split = (state/'split-workspaces').is_file()
-    actions = [
-        {'path': 'split-off' if split else 'split-on',
-         'name': 'Desactivar espacios por monitor' if split else 'Activar espacios por monitor'},
-        {'path': 'review', 'name': 'Dependencias de Shell Hub'},
-    ]
     handled, selection = SWAY['graphical_selection'](catalog(
-        'shells', current=current, actions=actions,
+        'shells', current=current,
         items=[dict(path=key, name=name, url=preview.as_uri()) for key, name, preview in items],
     ))
     if not handled:
         raise RuntimeError('Quickshell no pudo abrir el selector de escritorios')
-    if selection == 'review':
-        run('kitty', '--hold', 'orgm-shell-preview', 'review')
-    elif selection in ({key for key, _, _ in items} | {'split-on', 'split-off'}):
+    if selection in {key for key, _, _ in items}:
         run('orgm-shell-preview', selection)
 
 

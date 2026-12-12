@@ -35,14 +35,15 @@ def main():
                 # Restore the user's wallpaper and game state before its
                 # consumers start. These optional workflows must not block login.
                 declared_wallpaper = Path('/etc/orgm-hyprland/skwd-wall').exists()
-                wallpaper = [['orgm-skwd-wallpaper', 'restore']]
-                if not declared_wallpaper:
-                    wallpaper.insert(0, ['hypr-wallpaper', 'restore'])
-                for command in (*wallpaper, ['hypr-game-mode', 'sync'], ['hypr-display-targets', 'ensure']):
+                skwd = ['orgm-skwd-wallpaper', 'restore']
+                game_mode = ['hypr-game-mode', 'sync']
+                legacy = ['hypr-wallpaper', 'restore']
+                wallpaper = (game_mode, skwd, ['orgm-shell-preview', 'appearance-restore']) if declared_wallpaper else (legacy, skwd, game_mode)
+                for command in (*wallpaper, ['hypr-display-targets', 'ensure']):
                     try:
                         result = subprocess.run(command, check=False)
-                        if declared_wallpaper and command == wallpaper[0] and result.returncode:
-                            subprocess.run(['hypr-wallpaper', 'restore'], check=False)
+                        if declared_wallpaper and command == skwd and result.returncode:
+                            subprocess.run(legacy, check=False)
                     except OSError as error:
                         print('orgm-hyprland-session:', error, file=sys.stderr)
                 subprocess.run(['systemctl', '--user', 'start', 'orgm-hyprland-session.target'], check=True)

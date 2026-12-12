@@ -10,8 +10,8 @@ if focus_plugin then
   if hl.get_config("plugin.hyprfocus.keyboard_focus_animation") ~= nil then
     hl.config({ plugin = { hyprfocus = {
       enable = visual_effects,
-      keyboard_focus_animation = "shrink",
-      mouse_focus_animation = "shrink",
+      keyboard_focus_animation = "flash",
+      mouse_focus_animation = "flash",
     } } })
   end
 end
@@ -86,7 +86,7 @@ hl.config({
 
   decoration = {
     rounding = game_mode and 0 or 8,
-    rounding_power = game_mode and 0 or 2,
+    rounding_power = 2,
     active_opacity = game_mode and 1.0 or 0.97,
     inactive_opacity = game_mode and 1.0 or 0.91,
     fullscreen_opacity = 1.0,

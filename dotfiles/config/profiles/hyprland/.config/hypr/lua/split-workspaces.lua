@@ -10,7 +10,12 @@ function M.load()
     declared:close()
     package.path = package.path .. ";/etc/orgm-hyprland/?/init.lua;/etc/orgm-hyprland/?.lua"
     local split = require("split-monitor-workspaces")
-    split.setup({ workspace_count = 10 })
+    local options = { workspace_count = 10 }
+    local primary = hl.get_config("cursor.default_monitor")
+    if type(primary) == "string" and primary ~= "" and primary ~= "[[EMPTY]]" then
+      options.monitor_priority = { primary }
+    end
+    split.setup(options)
     return split
   end
 

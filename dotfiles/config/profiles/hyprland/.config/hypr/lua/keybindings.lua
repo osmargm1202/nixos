@@ -1,6 +1,35 @@
 local overview = require("lua.overview")
 local M = {}
 
+local function bind_shell_actions(actions)
+  local home = os.getenv("HOME") or ""
+  local config = os.getenv("XDG_CONFIG_HOME") or home .. "/.config"
+  local runtime = os.getenv("XDG_RUNTIME_DIR")
+  local load_overrides = loadfile(config .. "/hypr/shell-keys.lua")
+  local overrides = load_overrides and load_overrides() or {}
+  local chords = {}
+
+  for _, profile in ipairs({ "base", "noctalia", "caelestia", "ml4w" }) do
+    local keys = overrides[profile] or {}
+    for _, action in ipairs(actions) do
+      local chord = keys[action.name] or action.key
+      chords[chord] = chords[chord] or {}
+      local fallback = "'" .. action.fallback:gsub("'", "'\\''") .. "'"
+      local command = "orgm-shell-preview action " .. action.name .. " " .. fallback
+      chords[chord][profile] = profile == "base" and action.base_handler or function() hl.exec_cmd(command) end
+    end
+  end
+
+  for chord, commands in pairs(chords) do
+    hl.bind(chord, function()
+      local active = runtime and io.open(runtime .. "/orgm-shell-preview.mode", "r")
+      local profile = active and active:read("*l") or "base"
+      if active then active:close() end
+      if commands[profile] then commands[profile]() end
+    end)
+  end
+end
+
 
 function M.setup(programs)
   local mainMod = "SUPER"
@@ -12,12 +41,7 @@ function M.setup(programs)
 
   -- Help / launchers.
   hl.bind(mainMod .. " + ALT + Y", hl.dsp.exec_cmd("orgm-send-youtube"))
-  local declared_wallpaper = io.open("/etc/orgm-hyprland/skwd-wall", "r")
-  if declared_wallpaper then
-    declared_wallpaper:close()
-  else
-    hl.bind(mainMod .. " + ALT + F12", hl.dsp.exec_cmd("orgm-shell-preview"))
-  end
+  hl.bind(mainMod .. " + ALT + F12", hl.dsp.exec_cmd("orgm-shell-preview"))
   hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("hypr-keybindings-help"))
   hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("kitty"))
   hl.bind(mainMod .. " + SHIFT + Return", hl.dsp.exec_cmd("kitty-servidores"))
@@ -33,8 +57,19 @@ function M.setup(programs)
   hl.bind(mainMod .. " + Z", hl.dsp.exec_cmd("woomer"))
 
   -- Launchers and control center.
-  hl.bind(mainMod .. " + Space", hl.dsp.exec_cmd(program("app_launcher", "hypr-app-launcher")))
-  hl.bind(mainMod .. " + ALT + Space", hl.dsp.exec_cmd(program("control_center", "hypr-main-menu")))
+  bind_shell_actions({
+    { name = "launcher", key = mainMod .. " + Space", fallback = program("app_launcher", "hypr-app-launcher") },
+    { name = "control", key = mainMod .. " + ALT + Space", fallback = program("control_center", "hypr-main-menu") },
+    { name = "clipboard", key = mainMod .. " + V", fallback = "orgm-hyprland clipboard" },
+    { name = "wallpaper", key = mainMod .. " + P", fallback = "orgm-hyprland wallpaper-pick" },
+    { name = "wallpaper-random", key = mainMod .. " + ALT + W", fallback = "orgm-hyprland wallpaper-random" },
+    { name = "screenshot", key = mainMod .. " + SHIFT + P", fallback = "orgm-hyprland screenshot region" },
+    { name = "gaming", key = mainMod .. " + ALT + G", fallback = "hypr-game-mode toggle" },
+    { name = "caffeine", key = mainMod .. " + ALT + C", fallback = "orgm-hyprland-desktop control-action caffeine" },
+    { name = "switcher", key = "ALT + Tab", fallback = "orgm-hyprland windows", base_handler = overview.toggle("orgm-hyprland windows") },
+    { name = "switcher-prev", key = "ALT + SHIFT + Tab", fallback = "orgm-hyprland windows prev", base_handler = overview.toggle("orgm-hyprland windows prev") },
+  })
+  hl.bind(mainMod .. " + ALT + T", hl.dsp.exec_cmd("orgm-shell-preview appearance"))
   hl.bind(mainMod .. " + CTRL + R", hl.dsp.layout("togglesplit"))
   hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("firefox-open-tab --new-tab --prompt"))
   hl.bind(mainMod .. " + CTRL + M", hl.dsp.exec_cmd("hypr-rofi-open-file-dir"))
@@ -47,7 +82,6 @@ function M.setup(programs)
   hl.bind(mainMod .. " + CTRL + P", hl.dsp.exec_cmd(program("power_menu", "wlogout_uniqe")))
   hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(program("lock", "hypr-lock")))
   hl.bind(mainMod .. " + ALT + L", hl.dsp.exec_cmd(program("lock", "hyprlock")))
-  hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("orgm-hyprland clipboard"))
   hl.bind(mainMod .. " + F10", hl.dsp.exec_cmd("kitty --class pulsemixer -e pulsemixer"))
   hl.bind("CTRL + Space", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"))
 
@@ -72,19 +106,11 @@ function M.setup(programs)
   hl.bind("Print", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
   hl.bind("CTRL + Print", hl.dsp.exec_cmd("orgm-hyprland screenshot full"))
   hl.bind("ALT + Print", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
-  -- Same shortcut on every compositor, for keyboards without a Print key.
-  hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
-
-  hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("orgm-hyprland wallpaper-pick"))
-  hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("orgm-hyprland wallpaper-random"))
-
   hl.bind(mainMod .. " + CTRL + O", hl.dsp.exec_cmd("orgm-osk toggle"))
 
   -- Window/session controls.
-  hl.bind(mainMod .. " + Tab", overview.toggle("orgm-hyprland windows"))
+  hl.bind(mainMod .. " + Tab", hl.dsp.focus({ last = true }))
   overview.bind_navigation(mainMod)
-  hl.bind("ALT + Tab", overview.toggle("orgm-hyprland windows"))
-  hl.bind("ALT + SHIFT + Tab", overview.toggle("orgm-hyprland windows prev"))
   hl.bind(mainMod .. " + Q", hl.dsp.window.close())
   hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exec_cmd("hypr-kill-windows"))
   hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exit())

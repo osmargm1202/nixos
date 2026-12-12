@@ -1,117 +1,427 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PATH="$(dirname "$0"):$PATH"
 
 root="${XDG_DATA_HOME:-$HOME/.local/share}/orgm-shell-trials"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/orgm-shell-trials"
 unit=orgm-shell-preview.service
 active_file="${XDG_RUNTIME_DIR:?}/orgm-shell-preview.active"
 mode_file="$XDG_RUNTIME_DIR/orgm-shell-preview.mode"
+switching="$XDG_RUNTIME_DIR/orgm-shell-preview.switching"
 
-case "${1:-menu}" in
-  menu) exec orgm-hyprland-desktop shells ;;
-  base)
-    if systemctl --user --quiet is-active "$unit"; then
-      systemctl --user stop "$unit"
-    fi
-    ;;
-  noctalia|caelestia|caelestia-hud|ml4w)
-    test -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" || { printf '%s\n' 'Abre esta prueba desde Hyprland.' >&2; exit 1; }
-    if [[ "$1" == ml4w ]]; then
-      test -f "$state/shell-hub/config/shell-hub/profiles/ml4w/config/quickshell/ml4w/shell.qml"
-    elif [[ "$1" == caelestia-hud ]]; then
-      test -x "$state/$1/launch"
+ml4w=/etc/orgm-hyprland/ml4w
+ml4w_qt=/etc/orgm-hyprland/ml4w-qt
+[[ -d "$ml4w" ]] || ml4w="$root/packages/ml4w"
+[[ -d "$ml4w_qt" ]] || ml4w_qt="$root/packages/ml4w-qt5compat"
+
+report() {
+  printf '%s\n' "$*" >&2
+  notify-send -a 'Perfiles de Hyprland' 'Perfiles de Hyprland' "$*" || true
+}
+
+profile_env() {
+  export XDG_CONFIG_HOME="$state/$1/config" XDG_STATE_HOME="$state/$1/state" XDG_CACHE_HOME="$state/$1/cache"
+}
+
+profile_command() {
+  case "$1" in
+    noctalia)
+      binary="$(command -v noctalia || printf '%s' "$root/packages/noctalia/bin/noctalia")"
+      program=( "$binary" )
+      ;;
+    caelestia)
+      binary="$(command -v orgm-caelestia-shell || printf '%s' "$root/packages/caelestia-orgm/bin/orgm-caelestia-shell")"
+      program=( "$binary" )
+      ;;
+    ml4w)
+      program=( "$(command -v qs)" --config ml4w )
+      test -r "$ml4w/quickshell/ml4w/shell.qml" && test -x "$ml4w/bin/awww-daemon" || return 1
+      ;;
+  esac
+  test -x "${program[0]}"
+}
+
+configure_profile() {
+  case "$1" in
+    noctalia)
+      mkdir -p "$XDG_CONFIG_HOME/noctalia"
+      # Retire the previously generated Skwd integration, preserving GUI settings.
+      rm -f "$XDG_CONFIG_HOME/noctalia/90-orgm-skwd.toml"
+      cat > "$XDG_CONFIG_HOME/noctalia/90-orgm-shell.toml" <<'TOML'
+[shell]
+launch_apps_as_systemd_services = true
+
+[theme]
+sync_color_scheme = false
+TOML
+      ;;
+    caelestia)
+      local config="$XDG_CONFIG_HOME/caelestia/shell.json" temporary
+      if [[ -f "$config" ]] && jq -e '
+        .background.externalWallpaperCommand == "env -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME orgm-skwd-wallpaper open"
+      ' "$config" >/dev/null; then
+        temporary="$(mktemp "$config.XXXXXX")"
+        jq '.background |= (.wallpaperEnabled = true | del(.externalWallpaperCommand))' "$config" > "$temporary"
+        mv "$temporary" "$config"
+        local scheme="$XDG_STATE_HOME/caelestia/scheme.json"
+        if [[ -f "$scheme" ]] && jq -e '.name == "Skwd Wall"' "$scheme" >/dev/null; then
+          mv -n "$scheme" "$scheme.skwd-backup"
+        fi
+      fi
+      ;;
+    ml4w)
+      local profile_dir="$XDG_CONFIG_HOME/ml4w" host_home="$HOME" entry name
+      export ORGM_ML4W_PRIMARY="$(hyprctl -j getoption cursor:default_monitor | jq -r '.str // empty' 2>/dev/null || true)"
+      export HOME="$state/ml4w"
+      export PATH="$ml4w/bin:$PATH"
+      export QML_IMPORT_PATH="$ml4w_qt/lib/qt-6/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+      if [[ ! -e "$HOME/.config" ]]; then ln -s "$XDG_CONFIG_HOME" "$HOME/.config"; fi
+      if [[ -d "$host_home/Pictures" && ! -e "$HOME/Pictures" ]]; then ln -s "$host_home/Pictures" "$HOME/Pictures"; fi
+      if [[ -L "$profile_dir" ]]; then
+        # Migrate the previous symlink while keeping its existing defaults as the seed.
+        local seed staged
+        seed="$(readlink -f "$profile_dir")"
+        staged="$(mktemp -d "$XDG_CONFIG_HOME/.ml4w.XXXXXX")"
+        cp -RL "${seed:-$ml4w/ml4w}"/{settings,colors} "$staged/"
+        chmod -R u+w "$staged"
+        rm "$profile_dir"
+        mv -T "$staged" "$profile_dir"
+      fi
+      mkdir -p "$profile_dir"
+      for entry in "$ml4w/ml4w/"*; do
+        name="${entry##*/}"
+        case "$name" in
+          settings|colors)
+            if [[ ! -e "$profile_dir/$name" ]]; then
+              cp -RL "$entry" "$profile_dir/$name"
+              chmod -R u+w "$profile_dir/$name"
+            fi
+            ;;
+          *)
+            if [[ ! -e "$profile_dir/$name" || -L "$profile_dir/$name" ]]; then
+              ln -sfn "$entry" "$profile_dir/$name"
+            fi
+            ;;
+        esac
+      done
+      mkdir -p "$XDG_CONFIG_HOME/quickshell"
+      local settings_dir="$HOME/.local/share/ml4w-dotfiles-settings"
+      local settings_profile="$XDG_CONFIG_HOME/ml4w-dotfiles-settings/com.ml4w.dotfiles"
+      mkdir -p "$settings_dir" "$settings_profile"
+      for entry in quickshell utils.sh; do
+        if [[ ! -e "$settings_dir/$entry" || -L "$settings_dir/$entry" ]]; then
+          ln -sfn "$ml4w/settings/$entry" "$settings_dir/$entry"
+        fi
+      done
+      if [[ ! -e "$settings_dir/colors" ]]; then ln -s "$profile_dir/colors" "$settings_dir/colors"; fi
+      if [[ ! -e "$settings_profile/settings.json" || -L "$settings_profile/settings.json" ]]; then
+        ln -sfn "$ml4w/settings/profile/settings.json" "$settings_profile/settings.json"
+      fi
+      if [[ ! -e "$XDG_CONFIG_HOME/matugen" ]]; then ln -s "$ml4w/matugen" "$XDG_CONFIG_HOME/matugen"; fi
+      if [[ ! -e "$XDG_CONFIG_HOME/rofi" ]]; then ln -s "$ml4w/rofi" "$XDG_CONFIG_HOME/rofi"; fi
+      if [[ ! -e "$XDG_CONFIG_HOME/quickshell/ml4w" || -L "$XDG_CONFIG_HOME/quickshell/ml4w" ]]; then
+        ln -sfn "$ml4w/quickshell/ml4w" "$XDG_CONFIG_HOME/quickshell/ml4w"
+      fi
+      ;;
+  esac
+}
+
+current_mode() {
+  if [[ -r "$mode_file" ]]; then cat "$mode_file"; else printf 'base\n'; fi
+}
+
+appearance_preference() {
+  local file="$state/$1/appearance"
+  if [[ -r "$file" ]]; then cat "$file"; else printf '%s\n' prefer-dark; fi
+}
+
+appearance_effective() {
+  local profile="$1" mode="$2"
+  if [[ "$mode" == default && "$profile" != base ]]; then
+    mode="$(appearance_preference base)"
+  fi
+  if [[ "$mode" == default ]]; then
+    if [[ "$(gsettings get org.gnome.desktop.interface gtk-theme)" == *"-dark'" ]]; then
+      mode=prefer-dark
     else
-      test -d "$root/packages/$1" || { printf 'Paquete de %s no preparado.\n' "$1" >&2; exit 1; }
+      mode=prefer-light
     fi
-    "$0" base
-    exec systemd-run --user --collect --unit="$unit" \
+  fi
+  printf '%s\n' "$mode"
+}
+
+noctalia_appearance() (
+  local variant="${1#prefer-}" shell_mode app_mode
+  profile_command noctalia
+  profile_env noctalia
+  shell_mode="$("${program[@]}" msg config-get theme.shell_mode)" || return
+  app_mode="$("${program[@]}" msg config-get theme.mode)" || return
+  if [[ "$app_mode" != "'$variant'" ]]; then
+    "${program[@]}" msg theme-mode-set "$variant" >/dev/null
+  fi
+  if [[ "$shell_mode" != "'follow'" ]]; then
+    "${program[@]}" msg config-set theme.shell_mode "'follow'" >/dev/null
+  fi
+)
+
+watch_noctalia_appearance() {
+  local host_config="$1" settings="$XDG_STATE_HOME/noctalia/settings.toml"
+  local previous="" contents="" preference="" variant native_mode native_shell
+  while true; do
+    if [[ -r "$settings" ]]; then contents="$(<"$settings")"; fi
+    if [[ -z "$preference" || "$contents" != "$previous" ]]; then
+      if native_mode="$("${program[@]}" msg config-get theme.mode 2>/dev/null)" &&
+        native_shell="$("${program[@]}" msg config-get theme.shell_mode 2>/dev/null)"; then
+        if [[ "$native_mode" == "'auto'" || "$native_shell" == "'auto'" ||
+          ( -z "$preference" && "$(appearance_preference noctalia)" == default ) ]]; then
+          variant="$(XDG_CONFIG_HOME="$host_config" appearance_effective noctalia "$(appearance_preference noctalia)")"
+          noctalia_appearance "$variant" || true
+        fi
+        preference="$(appearance_preference noctalia)"
+        previous="$contents"
+      fi
+    fi
+    sleep 1
+  done
+}
+
+appearance() {
+  local profile="$1" mode="${2:-}" file="$state/$1/appearance" effective
+  if [[ "$mode" == menu ]]; then
+    mode="$(printf '%s\n' Oscuro Claro Sistema | rofi -dmenu -i -p 'Apariencia de las aplicaciones')" || return 0
+    case "$mode" in
+      Oscuro) mode=prefer-dark ;;
+      Claro) mode=prefer-light ;;
+      Sistema) mode=default ;;
+      *) return ;;
+    esac
+  elif [[ -z "$mode" ]]; then
+    mode="$(appearance_preference "$profile")"
+  fi
+  case "$mode" in
+    prefer-dark|prefer-light|default) ;;
+    *) return 1 ;;
+  esac
+  effective="$(appearance_effective "$profile" "$mode")"
+  gsettings set org.gnome.desktop.interface color-scheme "$effective"
+  mkdir -p "$state/$profile"
+  printf '%s\n' "$mode" > "$file"
+  if [[ "$profile" == noctalia && "$(current_mode)" == noctalia ]]; then
+    noctalia_appearance "$effective"
+  fi
+}
+
+ml4w_caffeine() {
+  local inhibitor=orgm-ml4w-caffeine.service
+  if [[ "$1" == status ]]; then
+    if systemctl --user --quiet is-active "$inhibitor"; then
+      printf '%s\n' activated
+    else
+      printf '%s\n' deactivated
+    fi
+    return
+  fi
+  [[ "$1" == toggle ]] || return 64
+  exec 8>"$XDG_RUNTIME_DIR/orgm-ml4w-caffeine.lock"
+  flock 8
+  [[ "$(current_mode)" == ml4w ]] || return 1
+  if systemctl --user --quiet is-active "$inhibitor"; then
+    systemctl --user stop "$inhibitor"
+    notify-send 'Cafeína desactivada' 'Se reanudó la política de inactividad.' || true
+  else
+    systemd-run --user --collect --unit="$inhibitor" \
+      --property=Type=exec --property=PartOf=orgm-shell-preview.service \
+      systemd-inhibit --what=idle --mode=block --who='ML4W Caffeine' \
+      --why='Mantener la pantalla activa' sleep infinity
+    notify-send 'Cafeína activada' 'La pantalla permanecerá activa.' || true
+  fi
+}
+
+switch_profile() {
+  local requested="$1"
+  [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] || { report 'Abre el selector desde Hyprland.'; return 1; }
+  exec 9>"$XDG_RUNTIME_DIR/orgm-shell-preview.lock"
+  flock 9
+  if hyprctl -j locked | jq -e '.locked == true' >/dev/null 2>&1; then
+    report 'Desbloquea la sesión antes de cambiar de perfil.'
+    return 1
+  fi
+  if [[ "$requested" == "$(current_mode)" ]]; then
+    if [[ "$requested" == base ]]; then "$0" restore; fi
+    return
+  fi
+  if [[ "$requested" != base ]] && ! profile_command "$requested"; then
+    report "El perfil $requested no está instalado."
+    return 1
+  fi
+  touch "$switching"
+  trap 'rm -f "$switching"; "$0" restore' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  if systemctl --user --quiet is-active "$unit"; then
+    systemctl --user stop "$unit"
+  fi
+  rm -f "$switching"
+  if [[ "$requested" != base ]]; then
+    orgm-skwd-wallpaper suspend
+    hypr-wallpaper hide
+    appearance "$requested"
+    systemd-run --user --collect --unit="$unit" \
+      --property=Type=exec --property=TimeoutStopSec=2s \
       --property=PartOf=orgm-hyprland-session.target \
       --property="ExecStopPost=$0 restore" \
       --setenv=HYPRLAND_INSTANCE_SIGNATURE="$HYPRLAND_INSTANCE_SIGNATURE" \
       --setenv=WAYLAND_DISPLAY="${WAYLAND_DISPLAY:?}" \
       --setenv=XDG_CURRENT_DESKTOP=Hyprland \
-      "$0" run "$1"
-    ;;
-  run)
-    case "$2" in
-      noctalia) program=( "$root/packages/noctalia/bin/noctalia" ) ;;
-      caelestia) program=( "$root/packages/caelestia/bin/caelestia-shell" ) ;;
-      caelestia-hud) program=( "$state/$2/launch" ) ;;
-      ml4w)
-        files="$state/shell-hub/config/shell-hub/profiles/ml4w/config"
-        program=( "$(command -v qs)" --path "$files/quickshell/ml4w/shell.qml" )
-        ;;
-      *) exit 2 ;;
-    esac
-    active=()
-    services=(orgm-hyprland-waybar orgm-hyprland-dock orgm-desktop-widgets)
-    if [[ "$2" != ml4w ]]; then services+=(orgm-wayland-notifications); fi
-    for service in "${services[@]}"; do
-      if systemctl --user --quiet is-active "$service.service"; then active+=("$service.service"); fi
-    done
-    printf '%s\n' "${active[@]}" >"$active_file"
-    if (( ${#active[@]} )); then systemctl --user stop "${active[@]}"; fi
-    test -x "${program[0]}"
-    export XDG_CONFIG_HOME="$state/$2/config" XDG_STATE_HOME="$state/$2/state" XDG_CACHE_HOME="$state/$2/cache"
-    mkdir -p "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
-    if [[ "$2" == ml4w ]]; then
-      export HOME="$state/ml4w"
-      export QML_IMPORT_PATH="$root/packages/ml4w-qt5compat/lib/qt-6/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
-      ln -sfn "$XDG_CONFIG_HOME" "$HOME/.config"
-      ln -sfn "$files/ml4w" "$XDG_CONFIG_HOME/ml4w"
+      "$0" run "$requested"
+  else
+    "$0" restore
+  fi
+  trap - EXIT
+}
+
+start_profile() {
+  local profile="$1" service host_config="${XDG_CONFIG_HOME:-$HOME/.config}"
+  profile_command "$profile"
+  export ORGM_HYPR_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+  if [[ "$profile" == caelestia || "$profile" == ml4w ]]; then
+    export QS_ICON_THEME="${QS_ICON_THEME:-Papirus-Dark}"
+    export XDG_DATA_DIRS="$root/packages/icon-theme/share:${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  fi
+  profile_env "$profile"
+  mkdir -p "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
+  configure_profile "$profile"
+
+  if [[ ! -f "$active_file" ]]; then
+    for service in orgm-hyprland-waybar orgm-hyprland-dock orgm-desktop-widgets orgm-wayland-notifications; do
+      if systemctl --user --quiet is-active "$service.service"; then printf '%s.service\n' "$service"; fi
+    done > "$active_file"
+  fi
+  mapfile -t active < "$active_file"
+  local suspended=()
+  for service in "${active[@]}"; do
+    if [[ "$profile" == ml4w && "$service" == orgm-wayland-notifications.service ]]; then
+      systemctl --user start "$service"
+    else
+      suspended+=("$service")
     fi
-    printf '%s\n' "$2" >"$mode_file"
-    "${program[@]}" &
-    child=$!
-    wait "$child"
-    ;;
-  lock)
-    mode=
-    if [[ -f "$mode_file" ]] && systemctl --user --quiet is-active "$unit"; then
-      read -r mode <"$mode_file" || true
-    fi
-    case "$mode" in
-      noctalia) "$root/packages/noctalia/bin/noctalia" msg session lock && exit 0 ;;
-      caelestia) "$root/packages/caelestia/bin/caelestia-shell" ipc call lock lock && exit 0 ;;
-      caelestia-hud) qs --path "$state/$mode/shell/shell.qml" ipc call lock lock && exit 0 ;;
-      ml4w)
-        locker="$state/shell-hub/config/shell-hub/profiles/ml4w/config/hypr/hyprlock.conf"
-        if [[ -r "$locker" ]]; then hyprlock --config "$locker" && exit 0; fi
-        ;;
-    esac
-    exec hyprlock
-    ;;
+  done
+  (( ${#suspended[@]} == 0 )) || systemctl --user stop "${suspended[@]}"
+  if [[ "$profile" == ml4w ]]; then
+    awww-daemon &
+    qs --path "$ml4w/quickshell/hypr-app-switcher" &
+    ml4w-dock start &
+    PROFILE=com.ml4w.dotfiles qs -n --path "$HOME/.local/share/ml4w-dotfiles-settings/quickshell" &
+    # Awww restores its private cache. Seed any fresh outputs with ML4W's default.
+    (
+      local attempt outputs line
+      for attempt in {1..30}; do
+        if outputs="$(awww query --json 2>/dev/null)" && jq -e 'any(.[][]; .name != null)' <<< "$outputs" >/dev/null; then
+          while IFS= read -r line; do
+            awww img "$HOME/.config/ml4w/wallpapers/default.jpg" -o "$line" --transition-type none
+          done < <(jq -r '.[][] | select(.displaying.color != null) | .name' <<< "$outputs")
+          break
+        fi
+        sleep .1
+      done
+    ) &
+  fi
+  if [[ "$profile" == noctalia ]]; then watch_noctalia_appearance "$host_config" & fi
+  printf '%s\n' "$profile" > "$mode_file"
+  exec "${program[@]}"
+}
+
+shell_action() {
+  local action="$1" fallback="${2:-}"
+  if [[ "$action" == gaming ]]; then exec hypr-game-mode toggle; fi
+  if [[ "$action" == clipboard ]]; then exec orgm-hyprland-desktop clipboard; fi
+  case "$(current_mode)" in
+    noctalia)
+      profile_command noctalia
+      profile_env noctalia
+      case "$action" in
+        launcher) exec "${program[@]}" msg panel-toggle launcher ;;
+        control) exec "${program[@]}" msg panel-toggle control-center ;;
+        caffeine) exec "${program[@]}" msg caffeine-toggle ;;
+        wallpaper) exec "${program[@]}" msg panel-toggle wallpaper ;;
+        wallpaper-random) exec "${program[@]}" msg wallpaper-random ;;
+        screenshot) exec "${program[@]}" msg screenshot-region ;;
+        switcher) exec "${program[@]}" msg window-switcher hold ;;
+        switcher-prev) exec "${program[@]}" msg window-switcher hold reverse ;;
+        lock) if "${program[@]}" msg session lock; then return; fi ;;
+      esac
+      ;;
+    caelestia)
+      profile_command caelestia
+      case "$action" in
+        launcher) exec "${program[@]}" ipc call drawers toggle launcher ;;
+        control) exec "${program[@]}" ipc call drawers toggle dashboard ;;
+        caffeine) exec "${program[@]}" ipc call idleInhibitor toggle ;;
+        wallpaper) exec "${program[@]}" ipc call launcher openWallpapers ;;
+        wallpaper-random) exec "${program[@]}" ipc call wallpaper random ;;
+        screenshot) exec "${program[@]}" ipc call picker open ;;
+        switcher|switcher-prev) exec "${program[@]}" ipc call launcher openWindows ;;
+        lock) if "${program[@]}" ipc call lock lock; then return; fi ;;
+      esac
+      ;;
+    ml4w)
+      case "$action" in
+        launcher)
+          exec rofi -show drun -replace -i -config "$(ml4w_rofi_config config)"
+          ;;
+        control) profile_env ml4w; exec qs --config ml4w ipc call sidebar toggle ;;
+        caffeine) ml4w_caffeine toggle; return ;;
+        wallpaper|wallpaper-random|screenshot|switcher|switcher-prev)
+          profile_env ml4w
+          export HOME="$state/ml4w" PATH="$ml4w/bin:$PATH"
+          case "$action" in
+            wallpaper) exec "$HOME/.config/ml4w/scripts/ml4w-wallpaper-app" ;;
+            wallpaper-random) exec "$HOME/.config/ml4w/scripts/ml4w-wallpaper-app" --random ;;
+            screenshot) cd "$HOME"; exec "$HOME/.config/ml4w/scripts/ml4w-screenshot" ;;
+            switcher) exec qs --path "$ml4w/quickshell/hypr-app-switcher" ipc call app-switcher next ;;
+            switcher-prev) exec qs --path "$ml4w/quickshell/hypr-app-switcher" ipc call app-switcher prev ;;
+          esac
+          ;;
+        lock) if [[ -r "$ml4w/hypr/hyprlock.conf" ]] && hyprlock --config "$ml4w/hypr/hyprlock.conf"; then return; fi ;;
+      esac
+      ;;
+  esac
+  if [[ "$action" == lock ]]; then exec hyprlock; fi
+  if [[ -n "$fallback" ]]; then exec sh -c "$fallback"; fi
+}
+
+ml4w_rofi_config() {
+  local source="$1" target="$XDG_RUNTIME_DIR/orgm-ml4w-$1.rasi"
+  # Keep the real HOME and import ML4W's theme explicitly.
+  sed -e "s|~/.config/ml4w/settings/|$state/ml4w/config/ml4w/settings/|g" \
+      -e "s|~/.config/rofi/|$ml4w/rofi/|g" \
+      -e '\|^@import "~/.cache/ml4w/|d' \
+      "$ml4w/rofi/$source.rasi" > "$target"
+  printf '%s\n' "$target"
+}
+
+case "${1:-menu}" in
+  menu) exec orgm-hyprland-desktop shells ;;
+  base|noctalia|caelestia|ml4w) switch_profile "$1" ;;
+  run) start_profile "$2" ;;
+  action) shell_action "$2" "${3:-}" ;;
+  appearance) appearance "$(current_mode)" "${2:-menu}" ;;
+  appearance-restore) appearance base ;;
+  caffeine-ml4w) ml4w_caffeine "$2" ;;
+  lock) shell_action lock ;;
   restore)
     rm -f "$mode_file"
-    if [[ -f "$active_file" ]]; then
-      mapfile -t active <"$active_file"
-      rm -f "$active_file"
-      if [[ -n "${active[0]:-}" ]] && systemctl --user --quiet is-active orgm-hyprland-session.target; then
-        systemctl --user start "${active[@]}"
+    if [[ ! -e "$switching" ]] && systemctl --user --quiet is-active orgm-hyprland-session.target; then
+      if [[ -f "$active_file" ]]; then
+        mapfile -t active < "$active_file"
+        rm -f "$active_file"
+        if (( ${#active[@]} )); then systemctl --user start "${active[@]}"; fi
+      fi
+      appearance base
+      if ! orgm-skwd-wallpaper restore || ! systemctl --user --quiet is-active orgm-skwd-wallpaper.service; then
+        hypr-wallpaper restore
       fi
     fi
     ;;
-  split-on|split-off)
-    test -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" || exit 1
-    mkdir -p "$state"
-    if [[ "$1" == split-on ]]; then
-      test -r "$root/plugins/split-monitor-workspaces/init.lua"
-      touch "$state/split-workspaces"
-    else
-      rm -f "$state/split-workspaces"
-    fi
-    hyprctl reload
-    ;;
-  review)
-    hub="$root/shell-hub/bin/shell-hub"
-    isolate="$state/shell-hub"
-    ids=(noctalia caelestia ml4w hyprdesk hyde)
-    env HOME="$isolate" XDG_CONFIG_HOME="$isolate/config" XDG_DATA_HOME="$isolate/data" \
-      XDG_STATE_HOME="$isolate/state" XDG_CACHE_HOME="$isolate/cache" \
-      "$hub" deps "${ids[@]}" --distro nixos
-    ;;
-  *)
-    printf '%s\n' 'Uso: orgm-shell-preview [menu|base|noctalia|caelestia|caelestia-hud|ml4w|split-on|split-off|review]' >&2
-    exit 2
-    ;;
+  *) printf '%s\n' 'Uso: orgm-shell-preview [menu|base|noctalia|caelestia|ml4w]' >&2; exit 2 ;;
 esac

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/hypr"
+state_dir="${ORGM_HYPR_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}}/hypr"
 state_file="$state_dir/game-mode"
 lock_file="$state_dir/game-mode.lock"
 wallpaper_bin="${HYPR_WALLPAPER_BIN:-$HOME/.local/bin/hypr-wallpaper}"
@@ -31,6 +31,12 @@ refresh_waybar() {
 }
 
 apply_wallpaper_state() {
+  local shell_mode="${XDG_RUNTIME_DIR:-/run/user/$UID}/orgm-shell-preview.mode"
+  if [[ -s "$shell_mode" && "$(<"$shell_mode")" != base ]]; then return 0; fi
+  if systemctl --user --quiet is-active orgm-skwd-wallpaper.service; then
+    "$wallpaper_bin" hide 9>&-
+    return
+  fi
   case "$1" in
     # Keep the transaction lock in this process, never in wallpaper daemons.
     activated) "$wallpaper_bin" hide 9>&- ;;
@@ -156,7 +162,7 @@ case "${1:-}" in
       on) next=activated ;;
       off) next=deactivated ;;
     esac
-    apply_state "$previous" "$next"
+    if [[ "$previous" != "$next" ]]; then apply_state "$previous" "$next"; fi
     ;;
   sync)
     exec 9>"$lock_file"

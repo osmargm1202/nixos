@@ -17,6 +17,8 @@ let
     hyprland = hyprlandPackage;
     inherit (hyprlandPkgs.hyprlandPlugins) mkHyprlandPlugin;
   };
+  # On Osmar, ScrollOverview crashes the 0.57.2 renderer during physical login.
+  disableScrollOverview = personalSession && config.networking.hostName == "osmar";
   dockPackage = import ./nwg-dock.nix { inherit pkgs inputs; };
   waybarPackage = import ./waybar.nix { inherit pkgs; };
   multiDesktop = config.orgm.multiDesktop.enable or false;
@@ -29,9 +31,10 @@ in
     ./desktop-session.nix
     { options.orgm.hyprland.personalSession = lib.mkEnableOption "ORGM Hyprland with per-monitor workspaces and Skwd Wall"; }
   ];
-  environment.etc."scrolloverview.so" = lib.mkIf config.programs.hyprland.enable {
+  environment.etc."scrolloverview.so" = lib.mkIf (config.programs.hyprland.enable && !disableScrollOverview) {
     source = "${scrollOverviewPackage}/lib/libscrolloverview.so";
   };
+  environment.etc."orgm-hyprland/disable-scrolloverview" = lib.mkIf disableScrollOverview { text = ""; };
   environment.etc."orgm-hyprland/hyprfocus.so" = lib.mkIf personalSession {
     source = "${hyprlandPkgs.hyprlandPlugins.hyprfocus}/lib/libhyprfocus.so";
   };
@@ -44,6 +47,12 @@ in
     };
   };
   environment.etc."orgm-hyprland/skwd-wall" = lib.mkIf personalSession { text = ""; };
+  environment.etc."orgm-hyprland/ml4w" = lib.mkIf personalSession {
+    source = import ./ml4w-shell-hub.nix { inherit pkgs; };
+  };
+  environment.etc."orgm-hyprland/ml4w-qt" = lib.mkIf personalSession {
+    source = pkgs.qt6.qt5compat;
+  };
 
   services.xserver.enable = false;
   services.displayManager.defaultSession = "hyprland";
@@ -284,7 +293,13 @@ in
     dockPackage
     pulsemixer
     (if multiDesktop then lib.hiPrio waybarPackage else waybarPackage)
-  ] ++ lib.optional personalSession inputs.skwd-wall.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  ] ++ lib.optionals personalSession [
+    inputs.skwd-wall.packages.${pkgs.stdenv.hostPlatform.system}.default
+    (import ./caelestia-orgm.nix { inherit pkgs; })
+    pkgs.noctalia
+    pkgs.matugen
+    pkgs.papirus-icon-theme
+  ];
 
   security.pam.services.hyprlock = { };
 

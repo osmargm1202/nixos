@@ -38,6 +38,13 @@ wait_ready() {
   return 1
 }
 
+hide_legacy_wallpaper() {
+  if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] &&
+    skwd-helm current --json | jq -e '.outputs | any(.[]; .connected and (.path // "") != "")' >/dev/null; then
+    hypr-wallpaper hide
+  fi
+}
+
 case "${1:-open}" in
   --available) command -v skwd-wall-v2 >/dev/null && command -v skwd-walld >/dev/null ;;
   restore)
@@ -53,10 +60,15 @@ case "${1:-open}" in
           if [[ -f "$wallpaper" ]]; then skwd-helm apply "$wallpaper"; fi
         fi
       fi
+      hide_legacy_wallpaper
     fi
     ;;
   stop)
     rm -f "$enabled"
+    "$0" suspend
+    if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then hypr-wallpaper restore; fi
+    ;;
+  suspend)
     if systemctl --user --quiet is-active orgm-skwd-wallpaper.service; then
       systemctl --user stop orgm-skwd-wallpaper.service
     fi
@@ -71,6 +83,7 @@ case "${1:-open}" in
     wait_ready
     mkdir -p "$state"
     touch "$enabled"
+    hide_legacy_wallpaper
     exec skwd-wall-v2
     ;;
   *) exit 2 ;;

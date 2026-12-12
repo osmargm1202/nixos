@@ -11,6 +11,10 @@ end
 
 function M.register()
   if registered_path then return registered_path end
+  local config = os.getenv("XDG_CONFIG_HOME")
+  if not config or config == "" then config = (os.getenv("HOME") or "") .. "/.config" end
+  if readable("/etc/orgm-hyprland/disable-scrolloverview")
+      or readable(config .. "/hypr/disable-scrolloverview") then return nil end
   if not (hl.plugin and type(hl.plugin.load) == "function") then return nil end
   local state = os.getenv("XDG_STATE_HOME")
   if not state or state == "" then state = (os.getenv("HOME") or "") .. "/.local/state" end
