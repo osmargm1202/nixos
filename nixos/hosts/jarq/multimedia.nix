@@ -7,7 +7,13 @@
   ...
 }:
 {
-  imports = [ ../../apps/bomba.nix ./multimedia-wifi.nix ./home-assistant.nix ./waydroid.nix ];
+  imports = [ ../../apps/bomba.nix ./multimedia-wifi.nix ./home-assistant.nix ];
+
+  # Remove the forwarding table created outside NixOS by the old Android TV service.
+  networking.nftables.extraDeletions = ''
+    table ip orgm-androidtv
+    delete table ip orgm-androidtv
+  '';
   orgm.bomba = {
     enable = true;
     proxy = true;
