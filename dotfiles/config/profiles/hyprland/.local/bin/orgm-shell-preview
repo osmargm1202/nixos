@@ -56,13 +56,35 @@ sync_color_scheme = false
 TOML
       ;;
     caelestia)
-      local config="$XDG_CONFIG_HOME/caelestia/shell.json" temporary
+      local config="$XDG_CONFIG_HOME/caelestia/shell.json" temporary migrate_wallpaper=false
       if [[ -f "$config" ]] && jq -e '
         .background.externalWallpaperCommand == "env -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME orgm-skwd-wallpaper open"
       ' "$config" >/dev/null; then
-        temporary="$(mktemp "$config.XXXXXX")"
-        jq '.background |= (.wallpaperEnabled = true | del(.externalWallpaperCommand))' "$config" > "$temporary"
+        migrate_wallpaper=true
+      fi
+      mkdir -p "$(dirname "$config")"
+      temporary="$(mktemp "$config.XXXXXX")"
+      if ! jq --argjson migrate "$migrate_wallpaper" '
+        if $migrate then
+          .background |= (.wallpaperEnabled = true | del(.externalWallpaperCommand))
+        else . end
+        | .bar.entries //= ([
+            "logo", "workspaces", "github", "spacer", "activeWindow", "dock",
+            "spacer", "tray", "clock", "statusIcons", "power"
+          ] | map({id: ., enabled: true}))
+        | .launcher.favouriteApps //= ["firefox", "org.gnome.Nautilus", "kitty"]
+      ' <(if [[ -f "$config" ]]; then cat "$config"; else printf '{}\n'; fi) > "$temporary" ||
+        [[ ! -s "$temporary" ]]; then
+        rm -f "$temporary"
+        report 'No se pudo leer la configuración de Caelestia.'
+        return 1
+      fi
+      if cmp -s "$temporary" "$config"; then
+        rm -f "$temporary"
+      else
         mv "$temporary" "$config"
+      fi
+      if [[ "$migrate_wallpaper" == true ]]; then
         local scheme="$XDG_STATE_HOME/caelestia/scheme.json"
         if [[ -f "$scheme" ]] && jq -e '.name == "Skwd Wall"' "$scheme" >/dev/null; then
           mv -n "$scheme" "$scheme.skwd-backup"
@@ -185,14 +207,75 @@ watch_noctalia_appearance() {
   done
 }
 
+icon_themes() {
+  local data entry
+  local -a data_dirs
+  IFS=: read -r -a data_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for data in "${XDG_DATA_HOME:-$HOME/.local/share}" "${data_dirs[@]}" "$HOME/.icons"; do
+    [[ -n "$data" ]] || continue
+    [[ "$data" == "$HOME/.icons" ]] || data="$data/icons"
+    for entry in "$data"/*/index.theme; do
+      [[ -r "$entry" ]] || continue
+      entry="${entry%/index.theme}"
+      case "${entry##*/}" in
+        default|hicolor) ;;
+        *) printf '%s\n' "${entry##*/}" ;;
+      esac
+    done
+  done | sort -u
+}
+
+icon_preference() {
+  local file="$state/$1/icon-theme" theme
+  if [[ -r "$file" ]]; then
+    theme="$(<"$file")"
+    if icon_themes | grep -Fx -- "$theme" >/dev/null; then
+      printf '%s\n' "$theme"
+      return
+    fi
+  fi
+  for theme in ryoku-folders Papirus-Dark Adwaita; do
+    if icon_themes | grep -Fx -- "$theme" >/dev/null; then
+      printf '%s\n' "$theme"
+      return
+    fi
+  done
+}
+
+apply_icon_preference() {
+  local theme
+  theme="$(icon_preference "$1")"
+  if [[ -n "$theme" ]]; then gsettings set org.gnome.desktop.interface icon-theme "$theme"; fi
+}
+
+choose_icons() {
+  local profile="$1" theme="${2:-menu}" current
+  if [[ "$theme" == menu ]]; then
+    current="$(icon_preference "$profile")"
+    theme="$(icon_themes | rofi -dmenu -i -no-custom -p "Iconos de Nautilus (${current:-sistema})")" || return 0
+  fi
+  if ! icon_themes | grep -Fx -- "$theme" >/dev/null; then
+    report "El tema de iconos $theme no está instalado."
+    return 1
+  fi
+  exec 9>"$XDG_RUNTIME_DIR/orgm-shell-preview.lock"
+  flock 9
+  if [[ "$profile" == "$(current_mode)" ]]; then
+    gsettings set org.gnome.desktop.interface icon-theme "$theme"
+  fi
+  mkdir -p "$state/$profile"
+  printf '%s\n' "$theme" > "$state/$profile/icon-theme"
+}
+
 appearance() {
   local profile="$1" mode="${2:-}" file="$state/$1/appearance" effective
   if [[ "$mode" == menu ]]; then
-    mode="$(printf '%s\n' Oscuro Claro Sistema | rofi -dmenu -i -p 'Apariencia de las aplicaciones')" || return 0
+    mode="$(printf '%s\n' Oscuro Claro Sistema 'Iconos de Nautilus' | rofi -dmenu -i -no-custom -p 'Apariencia de las aplicaciones')" || return 0
     case "$mode" in
       Oscuro) mode=prefer-dark ;;
       Claro) mode=prefer-light ;;
       Sistema) mode=default ;;
+      'Iconos de Nautilus') choose_icons "$profile"; return ;;
       *) return ;;
     esac
   elif [[ -z "$mode" ]]; then
@@ -204,6 +287,7 @@ appearance() {
   esac
   effective="$(appearance_effective "$profile" "$mode")"
   gsettings set org.gnome.desktop.interface color-scheme "$effective"
+  apply_icon_preference "$profile"
   mkdir -p "$state/$profile"
   printf '%s\n' "$mode" > "$file"
   if [[ "$profile" == noctalia && "$(current_mode)" == noctalia ]]; then
@@ -406,6 +490,7 @@ case "${1:-menu}" in
   run) start_profile "$2" ;;
   action) shell_action "$2" "${3:-}" ;;
   appearance) appearance "$(current_mode)" "${2:-menu}" ;;
+  icons) choose_icons "$(current_mode)" "${2:-menu}" ;;
   appearance-restore) appearance base ;;
   caffeine-ml4w) ml4w_caffeine "$2" ;;
   lock) shell_action lock ;;
