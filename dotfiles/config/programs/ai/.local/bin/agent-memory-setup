@@ -145,7 +145,8 @@ if os.path.exists(p):
     d = json.load(open(p)); am = d.get("mcpServers", {}).get("agentmemory")
     if am is not None:
         e = am.setdefault("env", {}); e["AGENTMEMORY_URL"] = url; e["AGENTMEMORY_FORCE_PROXY"] = "1"
-        e.pop("AGENTMEMORY_SECRET", None)  # el secreto lo toma del .env/entorno, no del archivo
+        e.pop("AGENTMEMORY_SECRET", None)  # el secreto lo toma el lanzador desde ~/.agentmemory/.env
+        am["command"] = os.path.join(home, ".local/bin/agent-memory-mcp"); am["args"] = []
         json.dump(d, open(p, "w"), indent=2)
 p = os.path.join(home, ".codex", "config.toml")
 if os.path.exists(p):
@@ -155,7 +156,10 @@ if os.path.exists(p):
         body = re.sub(r"^AGENTMEMORY_URL\s*=.*\n?", "", m.group(2), flags=re.M)
         body = re.sub(r"^AGENTMEMORY_(SECRET|FORCE_PROXY)\s*=.*\n?", "", body, flags=re.M)
         body = f'AGENTMEMORY_URL = "{url}"\nAGENTMEMORY_FORCE_PROXY = "1"\n' + body
-        open(p, "w").write(t[:m.start()] + m.group(1) + body + t[m.end():])
+        t = t[:m.start()] + m.group(1) + body + t[m.end():]
+        launcher = os.path.join(home, ".local/bin/agent-memory-mcp")
+        t = re.sub(r'(\[mcp_servers\.agentmemory\]\ncommand = )"[^"]*"\nargs = \[[^\]]*\]', lambda x: x.group(1) + '"' + launcher + '"\nargs = []', t)
+        open(p, "w").write(t)
 PY
 say "  ✓ MCP de Claude y Codex apuntan a $URL (sin almacén local)"
 

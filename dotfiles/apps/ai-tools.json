@@ -11,6 +11,7 @@
     ".local/bin/agent-memory-setup",
     ".local/bin/agent-memory-flush",
     ".local/bin/agent-memory-harvest",
+    ".local/bin/agent-memory-mcp",
     ".local/bin/agent-update",
     ".local/share/agent-memory/rules.md"
   ]

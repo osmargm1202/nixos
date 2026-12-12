@@ -3,7 +3,7 @@
 # relanza las conversaciones abiertas en tmux con su mismo ID.
 #
 #   agent-update                       actualiza lo que haya instalado
-#   agent-update --restart-sessions    además relanza los paneles tmux cuyo agente cambió de versión
+#   agent-update --restart-sessions    además relanza los paneles tmux abiertos con una versión anterior a la instalada
 #   agent-update --restart-all         relanza todos los paneles tmux con un agente (aunque no cambió)
 #   agent-update --only claude,codex   limita a esos agentes
 #   agent-update --dry-run             solo muestra qué haría
@@ -54,28 +54,36 @@ real_bin() {
 }
 # Actualiza con el mismo gestor que la instaló (bun o el npm de ese mismo node), para no crear duplicados.
 update_one() {
-  local a="$1" pkg real dir; pkg="$(pkg_of "$a")"; real="$(real_bin "$a")"
+  local a="$1" tag="${2:-latest}" pkg real dir; pkg="$(pkg_of "$a")"; real="$(real_bin "$a")"
   local extra=(); [[ $a == pi ]] && extra=(--ignore-scripts)
   if [[ $(readlink -f "$real" 2>/dev/null) == */.bun/install/* ]] && command -v bun >/dev/null 2>&1; then
-    bun add -g "${extra[@]}" "$pkg@latest" >"$STATE/$a.log" 2>&1
+    bun add -g "${extra[@]}" "$pkg@$tag" >"$STATE/$a.log" 2>&1
   else
     dir="$(dirname "$real")"
     local npm_bin="$dir/npm"; [[ -x $npm_bin ]] || npm_bin="$(command -v npm || true)"
-    if [[ -n $npm_bin ]]; then PATH="$dir:$PATH" "$npm_bin" install -g "${extra[@]}" "$pkg@latest" >"$STATE/$a.log" 2>&1
-    elif command -v bun >/dev/null 2>&1; then bun add -g "${extra[@]}" "$pkg@latest" >"$STATE/$a.log" 2>&1
+    if [[ -n $npm_bin ]]; then PATH="$dir:$PATH" "$npm_bin" install -g "${extra[@]}" "$pkg@$tag" >"$STATE/$a.log" 2>&1
+    elif command -v bun >/dev/null 2>&1; then bun add -g "${extra[@]}" "$pkg@$tag" >"$STATE/$a.log" 2>&1
     else echo "ni bun ni npm" >"$STATE/$a.log"; return 1; fi
   fi
 }
 
+FAILED=0
 declare -A BEFORE AFTER CHANGED
 IFS=, read -ra AGENTS <<<"$ONLY"
 for a in "${AGENTS[@]}"; do
   command -v "$a" >/dev/null 2>&1 || { say "· $a: no instalado, se omite"; continue; }
   BEFORE[$a]="$(version_of "$a")"
-  if [[ $DRY == 1 ]]; then say "· $a: ${BEFORE[$a]} (dry-run: se actualizaría $(pkg_of "$a")@latest vía $(real_bin "$a"))"; continue; fi
+  if [[ $DRY == 1 ]]; then say "· $a: ${BEFORE[$a]} (dry-run: se actualizaría $(pkg_of "$a")@latest vía $(real_bin "$a"))"; DRYSEEN=1; continue; fi
   if update_one "$a"; then
     AFTER[$a]="$(version_of "$a")"
-    if [[ ${BEFORE[$a]} != "${AFTER[$a]}" ]]; then CHANGED[$a]=1; say "✓ $a: ${BEFORE[$a]} → ${AFTER[$a]}"
+    if [[ -z ${AFTER[$a]} && -n ${BEFORE[$a]} ]]; then
+      # La versión nueva no arranca (p. ej. exige un bun/node más nuevo): vuelve a la anterior.
+      motivo="$("$(real_bin "$a")" --version 2>&1 | head -1)"
+      UPDATE_PIN=1 update_one "$a" "${BEFORE[$a]}" || true
+      AFTER[$a]="$(version_of "$a")"
+      say "✗ $a: la versión nueva no arranca (${motivo:-sin salida}); se volvió a ${AFTER[$a]:-?}"
+      FAILED=1
+    elif [[ ${BEFORE[$a]} != "${AFTER[$a]}" ]]; then CHANGED[$a]=1; say "✓ $a: ${BEFORE[$a]} → ${AFTER[$a]}"
     else say "· $a: ${BEFORE[$a]} (ya estaba al día)"; fi
   else
     say "✗ $a: falló la actualización (ver $STATE/$a.log)"
@@ -87,7 +95,8 @@ done
   for a in "${!BEFORE[@]}"; do printf ',"%s":{"before":"%s","after":"%s"}' "$a" "${BEFORE[$a]}" "${AFTER[$a]:-${BEFORE[$a]}}"; done
   printf '}\n'; } >"$STATE/last.json"
 
-[[ $DRY == 1 || $RESTART == none ]] && exit 0
+[[ $RESTART == none ]] && exit 0
+[[ $DRY == 1 && $RESTART == none ]] && exit 0
 
 # --- Relanzar conversaciones tmux con el mismo ID --------------------------------------------
 command -v tmux >/dev/null 2>&1 && tmux list-sessions >/dev/null 2>&1 || { say "· sin tmux activo: nada que relanzar"; exit 0; }
@@ -107,6 +116,24 @@ agent_in_pane() { # pid de la shell del panel → nombre del agente que corre de
   done
 }
 
+# Época desde la que está instalada la versión actual de cada agente. Se guarda al verla por primera vez
+# (o al cambiarla aquí), para que un panel abierto ANTES de esa fecha cuente como obsoleto aunque la
+# actualización haya ocurrido en una pasada anterior (o a mano).
+LEDGER="$STATE/ledger"; mkdir -p "$LEDGER"
+installed_epoch() {
+  local a="$1" cur ver ep real f
+  cur="$(version_of "$a")"
+  if [[ -n ${CHANGED[$a]:-} ]]; then date +%s >"$LEDGER/$a.ep"; printf '%s' "$cur" >"$LEDGER/$a.ver"; fi
+  ver="$(cat "$LEDGER/$a.ver" 2>/dev/null || true)"
+  if [[ $ver == "$cur" && -s $LEDGER/$a.ep ]]; then cat "$LEDGER/$a.ep"; return; fi
+  real="$(readlink -f "$(real_bin "$a")" 2>/dev/null || true)"; f="$real"
+  while [[ -n $f && $f != / ]]; do [[ -f $f/package.json ]] && { real="$f/package.json"; break; }; f="$(dirname "$f")"; done
+  ep="$(stat -c %Y "$real" 2>/dev/null || date +%s)"
+  printf '%s' "$ep" >"$LEDGER/$a.ep"; printf '%s' "$cur" >"$LEDGER/$a.ver"; echo "$ep"
+}
+proc_epoch() { date -d "$(ps -o lstart= -p "$1" 2>/dev/null)" +%s 2>/dev/null || echo 0; }
+declare -A EPOCH
+
 say "→ guardando IDs de las conversaciones abiertas"
 tmux-session save >/dev/null 2>&1 || say "  (tmux-session save no disponible; se usa el último guardado)"
 SNAP="$HOME/.local/share/tmux/resurrect/last"; [[ -e $SNAP ]] || SNAP="$HOME/.tmux/resurrect/last"
@@ -116,10 +143,14 @@ targets=()
 while IFS=$'\t' read -r pane panepid; do
   read -r name apid < <(agent_in_pane "$panepid" || true) || true
   [[ -n ${name:-} ]] || continue
-  if [[ $RESTART == all || -n ${CHANGED[$name]:-} ]]; then targets+=("$pane $name $apid"); fi
+  [[ -n ${EPOCH[$name]:-} ]] || EPOCH[$name]="$(installed_epoch "$name")"
+  if [[ $RESTART == all || -n ${CHANGED[$name]:-} || $(proc_epoch "$apid") -lt ${EPOCH[$name]} ]]; then
+    targets+=("$pane $name $apid"); say "  · $name en $pane: abierto antes de la versión instalada → se relanza"
+  fi
 done < <(tmux list-panes -a -F '#{pane_id}	#{pane_pid}')
 
-((${#targets[@]})) || { say "· ningún panel necesita relanzarse"; exit 0; }
+((${#targets[@]})) || { say "· ningún panel abierto está desactualizado"; exit 0; }
+[[ $DRY == 1 ]] && { say "[dry-run] se relanzarían ${#targets[@]} panel(es): ${targets[*]}"; exit 0; }
 for t in "${targets[@]}"; do read -r pane name apid <<<"$t"; say "→ cerrando $name en $pane (pid $apid)"; kill -TERM "$apid" 2>/dev/null || true; done
 
 # Espera a que cada panel vuelva a su shell y entonces repone el agente con su ID.

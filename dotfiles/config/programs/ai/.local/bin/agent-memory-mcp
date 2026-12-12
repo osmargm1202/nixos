@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# agent-memory-mcp — arranca el MCP de agentmemory leyendo URL y secreto de ~/.agentmemory/.env.
+# Así el MCP funciona aunque el agente se haya abierto sin el entorno (daemon de Codex, escritorio, systemd).
+set -euo pipefail
+export PATH="$HOME/.local/bin:$HOME/.local/state/nix/profiles/agent-node/bin:$PATH:$HOME/.bun/bin:$HOME/.npm-global/bin"
+if [[ -r $HOME/.agentmemory/.env ]]; then set -a; . "$HOME/.agentmemory/.env"; set +a; fi
+export AGENTMEMORY_FORCE_PROXY="${AGENTMEMORY_FORCE_PROXY:-1}"
+exec npx -y @agentmemory/mcp "$@"
