@@ -4,6 +4,7 @@
   agent-memory-harvest digest [--months 6] [--out DIR]   resume las sesiones (sin salidas de herramientas, sin secretos)
   agent-memory-harvest run    [--months 6] [--dry-run]   digest + lanza un agente nuevo con subagentes que escribe notas al spool
   agent-memory-harvest finalize                          limpia secretos de las notas harvest-* y las sube (agent-memory-flush)
+  agent-memory-harvest import-engram [--db F] [--host H] [--dry-run]   pasa las observaciones de Engram a la memoria (idempotente)
   agent-memory-harvest scrub < texto                     filtra secretos de stdin (para probar el filtro)
 
 Qué lee (por equipo): ~/.claude/projects, ~/.codex/sessions, ~/.pi/agent/sessions, ~/.omp/agent/sessions.
@@ -344,6 +345,68 @@ def cmd_finalize(a):
     return subprocess.run([flush, "-v"]).returncode
 
 
+def cmd_import_engram(a):
+    import sqlite3, time, urllib.request, urllib.error
+    db = Path(a.db or HOME / ".engram/engram.db")
+    host = a.host or HOST
+    if not db.exists():
+        sys.exit(f"no existe {db}")
+    env = {}
+    try:
+        for l in (HOME / ".agentmemory/.env").read_text().splitlines():
+            if "=" in l and not l.startswith("#"):
+                k, v = l.split("=", 1); env[k.strip()] = v.strip().strip("'\"")
+    except OSError:
+        sys.exit("falta ~/.agentmemory/.env")
+    url, secret = env.get("AGENTMEMORY_URL"), env.get("AGENTMEMORY_SECRET")
+    if not url or not secret:
+        sys.exit("~/.agentmemory/.env sin URL o secreto")
+    ledger = STATE / f"engram-{host}.done"
+    done = set(ledger.read_text().split()) if ledger.exists() else set()
+    c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    rows = c.execute("select sync_id,type,title,content,project,topic_key,created_at from observations "
+                     "where deleted_at is null order by created_at").fetchall()
+    sent = skipped = failed = 0
+    seen_hash = set()
+    for sync_id, typ, title, content, project, topic, created in rows:
+        key = str(sync_id)
+        tx = lambda v: v.decode("utf-8", "replace") if isinstance(v, bytes) else ("" if v is None else str(v))
+        title, content, project, topic, typ = tx(title), tx(content).strip(), tx(project), tx(topic), tx(typ)
+        if key in done or len(content) < 40:
+            skipped += 1; continue
+        h = hashlib.sha1((title + content).encode()).hexdigest()
+        if h in seen_hash:
+            skipped += 1; continue
+        seen_hash.add(h)
+        head = f"Host {host}, proyecto {project or 'sin-proyecto'}, {str(created)[:10]}, tipo {typ} (migrado de Engram)."
+        body = scrub(f"{head}\n{content}")
+        concepts = [x for x in {host, project or "", typ or "", "engram", *(re.split(r"[/_ -]+", topic)[:3] if topic else [])} if x]
+        payload = json.dumps({"title": scrub((title or typ or "nota"))[:140], "content": body[:6000], "concepts": concepts,
+                              "type": {"decision": "decision", "bugfix": "bug", "architecture": "architecture",
+                                       "preference": "preference", "pattern": "pattern"}.get(typ, "fact")}).encode()
+        if a.dry_run:
+            sent += 1; continue
+        req = urllib.request.Request(url.rstrip("/") + "/agentmemory/remember", data=payload, method="POST",
+                                     headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                ok = r.status < 300
+        except Exception as e:
+            ok = False
+        if ok:
+            sent += 1; done.add(key)
+            if sent % 50 == 0:
+                ledger.write_text("\n".join(sorted(done)))
+        else:
+            failed += 1
+            if failed > 5:
+                break
+    if not a.dry_run:
+        ledger.write_text("\n".join(sorted(done)))
+    print(f"engram {host}: {'a subir' if a.dry_run else 'subidas'} {sent}, omitidas {skipped}, fallidas {failed} (de {len(rows)})")
+    return 1 if failed else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -355,6 +418,8 @@ def main():
             s.add_argument("--dry-run", action="store_true")
             s.add_argument("--model")
     sub.add_parser("finalize")
+    ie = sub.add_parser("import-engram")
+    ie.add_argument("--db"); ie.add_argument("--host"); ie.add_argument("--dry-run", action="store_true")
     sub.add_parser("scrub")
     a = ap.parse_args()
     STATE.mkdir(parents=True, exist_ok=True)
@@ -364,6 +429,8 @@ def main():
         sys.exit(cmd_run(a))
     elif a.cmd == "finalize":
         sys.exit(cmd_finalize(a))
+    elif a.cmd == "import-engram":
+        sys.exit(cmd_import_engram(a))
     else:
         sys.stdout.write(scrub(sys.stdin.read()))
 
