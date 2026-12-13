@@ -14,3 +14,10 @@ hl.on("hyprland.start", function()
     hl.exec_cmd(cmd)
   end
 end)
+
+hl.on("monitor.added", function(monitor)
+  local name = monitor.name
+  if name and name:match("^[%w_-]+$") then
+    hl.exec_cmd("orgm-hyde wallpaper-restore " .. name)
+  end
+end)

@@ -99,6 +99,25 @@ def wallpapers(name):
     return [image for image in images if image.is_file() and image.suffix.lower() in WALLPAPER_EXTENSIONS] or [ASSETS / "default.png"]
 
 
+def restore_wallpaper(output):
+    # A returning monitor can be visible to Hyprland before awww has bound it.
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline and read(MODE, "base") == "hyde":
+        image = Path(read(STATE / "wallpaper", ""))
+        if not image.is_file():
+            return
+        try:
+            status = awww("query", "--json", capture_output=True, timeout=1)
+            outputs = json.loads(status.stdout).get("orgm-hyde", [])
+            if any(monitor["name"] == output for monitor in outputs):
+                # awww can remember the old path even when the surface lost its buffer.
+                awww("img", image, "--outputs", output, "--transition-type", "none", timeout=5)
+                return
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, json.JSONDecodeError):
+            pass
+        time.sleep(0.2)
+
+
 def set_wallpaper(image):
     with tempfile.TemporaryDirectory(dir=ROFI) as staging:
         for style, geometry in (("thmb", ("-thumbnail", "960x540")),
@@ -208,6 +227,9 @@ def start():
 
 
 def main(action, *args):
+    if action == "wallpaper-restore":
+        restore_wallpaper(args[0])
+        return
     THEMES.mkdir(parents=True, exist_ok=True)
     prepare_native()
     if action == "start":
