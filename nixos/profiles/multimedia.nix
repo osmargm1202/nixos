@@ -692,6 +692,11 @@ in
           RestartSec = 3;
           TimeoutStopSec = 10;
           UMask = "0077";
+          # UxPlay never drains its two Avahi system-bus connections, so
+          # dbus-broker queues ~3.6 KB/s for it. At 512 MiB the whole `media`
+          # uid is refused new bus connections, which broke the power menu
+          # (busctl/systemctl suspend) after ~34 h. Recycle it well before.
+          RuntimeMaxSec = "12h";
         };
       };
     };

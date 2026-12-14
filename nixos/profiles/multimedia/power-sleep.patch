@@ -1,8 +1,8 @@
 diff --git a/orgm_home/agent.py b/orgm_home/agent.py
-index eed1a96..a86c28e 100644
+index eed1a96..6a83664 100644
 --- a/orgm_home/agent.py
 +++ b/orgm_home/agent.py
-@@ -1066,6 +1066,18 @@ class Controller:
+@@ -1066,6 +1066,21 @@ class Controller:
                      "orgm-home-touch",
                  )
                  return {"accepted": True}
@@ -10,6 +10,9 @@ index eed1a96..a86c28e 100644
 +                # Applications stay running; logind decides whether the
 +                # machine can sleep (hibernate also needs a usable swap).
 +                method = {"suspend": "CanSuspend", "hibernate": "CanHibernate"}[action]
++                if action == "hibernate" and not any(arg.startswith("resume=") for arg in Path("/proc/cmdline").read_text().split()):
++                    # Without resume= the saved image is never read at boot.
++                    raise ControlError("Reinicia Jarq una vez para activar la hibernación", 409)
 +                answer = (await command(
 +                    "busctl", "--system", "call", "org.freedesktop.login1",
 +                    "/org/freedesktop/login1", "org.freedesktop.login1.Manager", method,
