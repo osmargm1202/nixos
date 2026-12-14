@@ -8,24 +8,11 @@ from pathlib import Path
 import subprocess
 import tomllib
 
+from wonder_layout import RASTER_HEIGHT, RASTER_WIDTH, led_frame, sample_led_colors
 
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
 VIDEO_SUFFIXES = {".avi", ".m4v", ".mkv", ".mov", ".mp4", ".webm"}
-COLUMNS = 18
-ROWS = 7
-LED_COUNT = 128
-
-
-def grid_to_leds(frame):
-    if len(frame) != COLUMNS * ROWS * 3:
-        raise ValueError(f"Expected an RGB grid with {COLUMNS}×{ROWS} cells")
-    # The physical LED ordering is approximate. Index 1 is the first cell.
-    pixels = bytearray()
-    for index in range(LED_COUNT):
-        offset = min(max(0, index - 1), COLUMNS * ROWS - 1) * 3
-        pixels.extend((index, *frame[offset:offset + 3]))
-    return bytes(pixels)
 
 
 @dataclass(frozen=True)
@@ -65,9 +52,9 @@ def text_path(file):
         return None
 
 
-def awww_wallpaper(hub, output, namespace=""):
+def awww_wallpaper(cache, output, namespace=""):
     matches = []
-    for file in (hub / "cache/awww").glob(f"*/{output}"):
+    for file in (cache / "awww").glob(f"*/{output}"):
         try:
             fields = file.read_text().split("\0")
             if len(fields) >= 4 and fields[0] == namespace:
@@ -90,9 +77,11 @@ def wallpaper_path(mode, output):
         current = directory / "current"
         return str(current) if current.is_file() else text_path(directory / "path.txt")
     if mode == "hyde":
-        return awww_wallpaper(hub, output, "orgm-hyde") or text_path(hub / "wallpaper")
+        return awww_wallpaper(hub / "cache", output, "orgm-hyde") or text_path(hub / "wallpaper")
     if mode == "ml4w":
-        return awww_wallpaper(hub, output)
+        return awww_wallpaper(hub / "cache", output)
+    if mode == "minflair":
+        return awww_wallpaper(hub / ".cache", output, "orgm-minflair")
     if mode == "base":
         try:
             outputs = json.loads(command("skwd-helm", "current", "--json")).get("outputs", [])
@@ -139,11 +128,11 @@ def current_wallpaper():
 def wallpaper_pixels(wallpaper):
     width, height = wallpaper.width, wallpaper.height
     # Use the central crop shown on the display, then average the region for
-    # each position in the LED grid. The first second of video is skipped to
+    # each physical key. The first second of video is skipped to
     # avoid the black frames present at the start of some wallpaper loops.
     filters = (
         rf"crop=w=min(iw\,ih*{width}/{height}):h=min(ih\,iw*{height}/{width}):exact=1,"
-        f"scale={COLUMNS}:{ROWS}:flags=area,format=rgb24"
+        f"scale={RASTER_WIDTH}:{RASTER_HEIGHT}:flags=area,format=rgb24"
     )
     decoder = os.environ.get("WONDER_FFMPEG", "ffmpeg")
     seeks = (1, 0) if wallpaper.path.suffix.lower() in VIDEO_SUFFIXES else (0,)
@@ -158,6 +147,6 @@ def wallpaper_pixels(wallpaper):
             ).stdout
         except (OSError, subprocess.SubprocessError):
             continue
-        if len(frame) == COLUMNS * ROWS * 3:
-            return grid_to_leds(frame)
+        if len(frame) == RASTER_WIDTH * RASTER_HEIGHT * 3:
+            return led_frame(sample_led_colors(frame, RASTER_WIDTH, RASTER_HEIGHT))
     return None

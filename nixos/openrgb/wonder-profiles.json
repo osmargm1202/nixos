@@ -1,10 +1,17 @@
 {
   "appTheme": "icons",
   "applications": [
-    {"name": "WhatsApp", "match": ["whatsapp", "web.whatsapp.com"], "color": "#25D366", "icon": ["whatsapp"]},
-    {"name": "Outlook", "match": ["outlook", "outlook.live.com", "outlook.office.com", "outlook.office365.com"], "color": "#0078D4", "icon": ["ms-outlook", "outlook-hotmail"]},
-    {"name": "Teams", "match": ["teams", "teams.microsoft.com", "teams.live.com"], "color": "#8758FF", "icon": ["microsoft-teams", "teams"]},
-    {"name": "Discord", "match": ["discord", "discordcanary", "discordptb", "vesktop"], "color": "#5865F2", "icon": ["discord", "com.discordapp.Discord"]},
+    {
+      "name": "WhatsApp",
+      "match": ["whatsapp", "web.whatsapp.com"],
+      "mode": "image",
+      "color": "#25D366",
+      "icon": ["whatsapp"],
+      "image": "images/whatsapp.png"
+    },
+    {"name": "Outlook", "match": ["outlook", "outlook.live.com", "outlook.office.com", "outlook.office365.com"], "mode": "image", "color": "#0078D4", "icon": ["ms-outlook", "outlook-hotmail"], "image": "images/outlook.png"},
+    {"name": "Teams", "match": ["teams", "teams.microsoft.com", "teams.live.com"], "mode": "image", "color": "#8758FF", "icon": ["microsoft-teams", "teams"], "image": "images/teams.png"},
+    {"name": "Discord", "match": ["discord", "discordcanary", "discordptb", "vesktop"], "mode": "image", "color": "#5865F2", "icon": ["discord", "com.discordapp.Discord"], "image": "images/discord.png"},
     {
       "name": "Dota",
       "match": ["dota2", "steam_app_570"],
@@ -19,7 +26,15 @@
         ]
       }
     },
-    {"name": "Firefox", "match": ["firefox"], "color": "rainbow", "icon": ["firefox", "org.mozilla.firefox"]},
-    {"name": "Kitty", "match": ["kitty"], "color": "#FF8000", "icon": ["kitty"]}
+    {"name": "Firefox", "match": ["firefox"], "mode": "image", "color": "rainbow", "icon": ["firefox", "org.mozilla.firefox"], "image": "images/firefox.png"},
+    {"name": "Kitty", "match": ["kitty"], "mode": "image", "color": "#FF8000", "icon": ["kitty"], "image": "images/kitty.png"},
+    {"name": "Steam", "match": ["steam", "com.valvesoftware.Steam"], "mode": "image", "color": "#245478", "image": "images/steam.png"},
+    {"name": "btop", "match": ["btop"], "mode": "image", "color": "#FF2020", "image": "images/btop.png"},
+    {"name": "Gmail", "match": ["gmail", "gmail.com", "mail.google.com"], "mode": "image", "color": "#EA4335", "image": "images/gmail.png"},
+    {"name": "Spotify", "match": ["spotify", "com.spotify.Client", "open.spotify.com"], "mode": "image", "color": "#1ED760", "image": "images/spotify.png"},
+    {"name": "ChatGPT", "match": ["chatgpt", "chatgpt.com", "chat.openai.com"], "mode": "image", "color": "#10A37F", "image": "images/chatgpt.png"},
+    {"name": "Codex", "match": ["codex", "kitty-codex"], "mode": "image", "color": "#10A37F", "image": "images/chatgpt.png"},
+    {"name": "Claude Code", "match": ["claude-code"], "mode": "image", "color": "#D97757", "image": "images/claude.png"},
+    {"name": "Claude", "match": ["claude", "claude.ai"], "mode": "image", "color": "#D97757", "image": "images/claude.png"}
   ]
 }

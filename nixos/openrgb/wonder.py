@@ -13,7 +13,9 @@ import subprocess
 import sys
 import time
 
-from wonder_wallpaper import current_wallpaper, grid_to_leds, wallpaper_pixels
+from wonder_layout import KEY_LEDS, LED_COUNT, led_frame, sample_led_colors
+from wonder_terminal import terminal_program
+from wonder_wallpaper import current_wallpaper, wallpaper_pixels
 
 
 HID_SET_FEATURE = 0xC0414806  # Linux HIDIOCSFEATURE(65)
@@ -25,19 +27,6 @@ WALLPAPER_PERIOD = 1.0
 RGB_LITERAL = re.compile(r"#[0-9a-fA-F]{6}")
 CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
-# Provisional HFD LED map, aligned with the matrix used by the typing-block
-# artwork. Physical indices can differ among keyboards using this protocol.
-KEY_LEDS = {
-    **{f"f{i}": i + 1 for i in range(1, 13)},
-    **{key: i for i, key in enumerate("1234567890", 20)},
-    **{key: i for i, key in enumerate("qwertyuiop", 38)},
-    **{key: i for i, key in enumerate("asdfghjkl", 56)},
-    **{key: i for i, key in enumerate("zxcvbnm", 74)},
-    "esc": 1, "~": 19,
-    "tab": 37, "capslock": 55, "left_shift": 73, "left_ctrl": 91, "left_alt": 93,
-    "backslash": 67, "enter": 85, "backspace": 103, "space": 94,
-    "left": 99, "down": 100, "up": 101, "right": 102, "home": 117, "end": 120,
-}
 
 
 def find_keyboard():
@@ -95,11 +84,11 @@ class Wonder:
 def pixels_for(color, now):
     if color == "rainbow":
         palette = [
-            tuple(round(255 * part) for part in colorsys.hsv_to_rgb((now / 8 + i / 128) % 1, 1, 1))
-            for i in range(128)
+            tuple(round(255 * part) for part in colorsys.hsv_to_rgb((now / 8 + i / LED_COUNT) % 1, 1, 1))
+            for i in range(LED_COUNT)
         ]
     else:
-        palette = [bytes.fromhex(color[1:])] * 128
+        palette = [bytes.fromhex(color[1:])] * LED_COUNT
     return b"".join(bytes((i, *rgb)) for i, rgb in enumerate(palette))
 
 
@@ -111,7 +100,16 @@ def hyprland_focus(signature):
         conn.sendall(b"j/activewindow")
         with conn.makefile("rb") as response:
             window = json.load(response)
-    return [window.get("class"), window.get("initialClass")]
+    return window_identities(window, window.get("class"), window.get("initialClass"))
+
+
+def window_identities(window, *classes):
+    identities = list(classes)
+    if any((identity or "").lower() == "kitty" for identity in classes):
+        program = terminal_program(window.get("pid"), window.get("title") or window.get("name"))
+        if program:
+            identities.insert(0, program)
+    return identities
 
 
 def run(*command):
@@ -134,12 +132,12 @@ def focused_app():
         if desktop == "hyprland":
             return hyprland_focus(os.environ["HYPRLAND_INSTANCE_SIGNATURE"])
         if desktop == "niri":
-            window = json.loads(run("niri", "msg", "--json", "focused-window"))
-            return [(window or {}).get("app_id")]
+            window = json.loads(run("niri", "msg", "--json", "focused-window")) or {}
+            return window_identities(window, window.get("app_id"))
         if desktop in {"sway", "i3"}:
             command = "swaymsg" if desktop == "sway" else "i3-msg"
             window = tree_focus(json.loads(run(command, "-t", "get_tree")))
-            return [window.get("app_id"), (window.get("window_properties") or {}).get("class")]
+            return window_identities(window, window.get("app_id"), (window.get("window_properties") or {}).get("class"))
         if desktop == "gnome":
             reply = run("gdbus", "call", "--session", "--dest", "org.gnome.Shell",
                         "--object-path", "/org/orgm/DesktopMenus",
@@ -154,33 +152,59 @@ def focused_app():
 
 
 def app_color(rules, identities):
-    for rule in rules:
-        for identity in filter(None, identities):
+    for identity in filter(None, identities):
+        for rule in rules:
             for match in rule["match"]:
                 if re.search(r"(?<![a-z0-9])" + re.escape(match) + r"(?![a-z0-9])", identity.lower()):
                     return rule["name"], rule["color"]
     return None, None
 
 
-def load_app_icons(default_file, config):
-    if config.get("appTheme") != "icons":
-        return {}
+def load_app_art(default_file):
     override = CONFIG_HOME / "openrgb/wonder-icons.json"
     source = override if override.is_file() else default_file
     try:
-        icons = json.loads(source.read_text())["icons"]
-        return {name: decode_app_icon(icon) for name, icon in icons.items()}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        print(f"Could not read Wonder icon theme: {error}", flush=True)
+        return json.loads(source.read_text())
+    except (OSError, ValueError) as error:
+        print(f"Could not read Wonder artwork: {error}", flush=True)
         return {}
 
 
+def application_visual(config, rule, artwork):
+    mode = rule.get("mode")
+    if mode is None:
+        if "keyProfile" in rule:
+            mode = "keys"
+        else:
+            mode = "logo" if config.get("appTheme") == "icons" else "color"
+    if mode == "keys":
+        return mode, key_profile_pixels(rule)
+    if mode == "color":
+        return mode, None
+
+    section = {"logo": "icons", "image": "images"}.get(mode)
+    if section is None:
+        raise ValueError(f"{rule['name']}: unknown Wonder mode {mode!r}")
+    try:
+        entry = artwork.get(section, {}).get(rule["name"])
+        if entry is not None:
+            return mode, decode_app_icon(entry)
+        if mode == "image":
+            print(f"Wonder {rule['name']}: no compiled image, using the configured color", flush=True)
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        print(f"Could not read Wonder {mode} for {rule['name']}: {error}", flush=True)
+    return "color", None
+
+
 def decode_app_icon(icon):
+    if "ledRgb" in icon:
+        return led_frame(bytes.fromhex(icon["ledRgb"]))
     if "typingLeds" not in icon:
-        return grid_to_leds(bytes.fromhex(icon["rgb"]))
+        # Accept older locally generated icon themes.
+        return led_frame(sample_led_colors(bytes.fromhex(icon["rgb"]), 18, 7))
     data = bytes.fromhex(icon["typingLeds"])
     points = tuple(tuple(data[i:i + 6]) for i in range(0, len(data), 6))
-    if not points or any(len(point) != 6 or point[0] >= 128 for point in points):
+    if not points or any(len(point) != 6 or point[0] >= LED_COUNT for point in points):
         raise ValueError("Invalid Wonder typing-block LED map")
     return points
 
@@ -223,13 +247,12 @@ def main():
         rules_path = override
     config = json.loads(rules_path.read_text())
     rules = config["applications"]
-    icons = load_app_icons(default_icons, config)
-    key_profiles = {}
+    artwork = load_app_art(default_icons)
+    visuals = {}
     for rule in rules:
         if rule["color"] != "rainbow" and not RGB_LITERAL.fullmatch(rule["color"]):
             raise ValueError(f"Invalid Wonder color for {rule['name']}")
-        if "keyProfile" in rule:
-            key_profiles[rule["name"]] = key_profile_pixels(rule)
+        visuals[rule["name"]] = application_visual(config, rule, artwork)
     keyboard = None
     previous = None
     next_focus = 0
@@ -237,8 +260,7 @@ def main():
     background = None
     wallpaper = None
     color = None
-    icon = None
-    key_profile = None
+    art = None
     signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
     idle_marker = RUNTIME / "hypr" / signature / "wonder-rgb.idle" if signature else None
     idle = False
@@ -274,8 +296,7 @@ def main():
             if not idle and now >= next_focus:
                 next_focus = now + FOCUS_PERIOD
                 name, color = app_color(rules, focused_app())
-                icon = icons.get(name)
-                key_profile = key_profiles.get(name)
+                mode, art = visuals.get(name, ("", None))
                 if color is None:
                     if now >= next_wallpaper:
                         next_wallpaper = now + WALLPAPER_PERIOD
@@ -287,14 +308,13 @@ def main():
                     name = f"wallpaper ({wallpaper.output}): {wallpaper.path.name}" if wallpaper else "onboard profile"
                 target = name, color
                 if target != previous:
-                    mode = "key profile" if key_profile is not None else "icon" if icon is not None else color or ""
                     print(f"Wonder lighting: {name} {mode}", flush=True)
                     previous = target
             if idle:
                 # Keep sending black frames so the onboard profile stays suppressed.
                 pixels = dark_frame
             else:
-                pixels = (key_profile or app_pixels(color, icon, now)) if color else background
+                pixels = app_pixels(color, art, now) if color else background
             if pixels is not None:
                 try:
                     keyboard.live(pixels)
