@@ -35,6 +35,8 @@ in
     } // lib.optionalAttrs (spec ? busName) {
       Type = "dbus";
       BusName = spec.busName;
+    } // lib.optionalAttrs (spec ? preStart) {
+      ExecStartPre = spec.preStart;
     };
   }) (lib.filterAttrs (name: _: !multiDesktop || !(builtins.elem name [
     "orgm-hyprland-notifications" "orgm-desktop-widgets"
@@ -47,7 +49,13 @@ in
     # Installing the agent only exposes its vendor unit; our compositor-owned
     # target must start it too, so pkexec can request a graphical password.
     hyprpolkitagent = { description = "Hyprland graphical authentication"; command = "${pkgs.hyprpolkitagent}/libexec/hyprpolkitagent"; };
-    orgm-hyprland-idle = { description = "Idle screen lock"; command = "${pkgs.hypridle}/bin/hypridle"; };
+    orgm-hyprland-idle = {
+      description = "Idle screen lock";
+      command = "${pkgs.hypridle}/bin/hypridle";
+      preStart = pkgs.writeShellScript "orgm-hyprland-clear-rgb-idle" ''
+        ${pkgs.coreutils}/bin/rm -f "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/wonder-rgb.idle"
+      '';
+    };
     orgm-hyprland-clipboard = { description = "Clipboard history"; command = "${pkgs.wl-clipboard}/bin/wl-paste --watch ${pkgs.cliphist}/bin/cliphist store"; };
   } // lib.optionalAttrs (builtins.elem config.networking.hostName [ "orgm" "osmar" ]) {
     orgm-hyprland-media-idle = { description = "Idle clock and media inhibitor"; command = "${home}/.local/bin/orgm-idle-clock daemon"; };

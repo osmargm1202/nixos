@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${1:-}" in
+  switch|boot)
+    action="$1"
+    shift
+    exec /run/current-system/sw/bin/nh os "$action" \
+      "$HOME/Hobby/nixos" --hostname osmar \
+      --elevation-strategy /run/current-system/sw/bin/run0 "$@"
+    ;;
+  build)
+    shift
+    exec /run/current-system/sw/bin/nh os build "$HOME/Hobby/nixos" --hostname osmar "$@"
+    ;;
+  eval)
+    shift
+    exec /run/current-system/sw/bin/nix eval "$@"
+    ;;
+  *)
+    printf '%s\n' 'Uso: orgm-nh {switch|boot|build|eval} [opciones]'
+    [[ "${1:-}" == -h || "${1:-}" == --help ]]
+    ;;
+esac

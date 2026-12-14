@@ -17,6 +17,17 @@ ROWS = 7
 LED_COUNT = 128
 
 
+def grid_to_leds(frame):
+    if len(frame) != COLUMNS * ROWS * 3:
+        raise ValueError(f"Expected an RGB grid with {COLUMNS}×{ROWS} cells")
+    # The physical LED ordering is approximate. Index 1 is the first cell.
+    pixels = bytearray()
+    for index in range(LED_COUNT):
+        offset = min(max(0, index - 1), COLUMNS * ROWS - 1) * 3
+        pixels.extend((index, *frame[offset:offset + 3]))
+    return bytes(pixels)
+
+
 @dataclass(frozen=True)
 class Wallpaper:
     path: Path
@@ -148,12 +159,5 @@ def wallpaper_pixels(wallpaper):
         except (OSError, subprocess.SubprocessError):
             continue
         if len(frame) == COLUMNS * ROWS * 3:
-            # Firmware indices are provisionally interpreted in row order.
-            # Index 1 is the first grid position. Fill unused packet entries
-            # with edge colors so the packet always contains 128 LED slots.
-            pixels = bytearray()
-            for index in range(LED_COUNT):
-                offset = min(max(0, index - 1), COLUMNS * ROWS - 1) * 3
-                pixels.extend((index, *frame[offset:offset + 3]))
-            return bytes(pixels)
+            return grid_to_leds(frame)
     return None

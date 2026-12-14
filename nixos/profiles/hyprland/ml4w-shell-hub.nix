@@ -42,7 +42,9 @@ pkgs.runCommand "ml4w-shell-hub-profile" { nativeBuildInputs = [ pkgs.patch pkgs
   cp -r dotfiles/.config/quickshell "$out/quickshell/ml4w"
   # The shared Hyprland layout adds a 5 px top gap after the layer's reserved zone.
   substituteInPlace "$out/quickshell/ml4w/StatusbarApp/StatusbarWindow.qml" \
-    --replace-fail 'readonly property int windowGap: 16' 'readonly property int windowGap: 5'
+    --replace-fail 'readonly property int windowGap: 16' 'readonly property int windowGap: 5' \
+    --replace-fail '    WlrLayershell.layer: WlrLayer.Top' '    WlrLayershell.namespace: "ml4w-statusbar"
+    WlrLayershell.layer: WlrLayer.Top'
   cp -r dotfiles/.config/{ml4w,rofi} "$out/"
   cp dotfiles/.config/hypr/{hyprlock,colors}.conf "$out/hypr/"
   cp dotfiles/.config/hypr/scripts/screenshot.sh "$out/ml4w/scripts/ml4w-screenshot"
@@ -58,6 +60,8 @@ pkgs.runCommand "ml4w-shell-hub-profile" { nativeBuildInputs = [ pkgs.patch pkgs
     --replace-fail '~/.config/hypr/scripts/launcher.sh' 'rofi -show drun -replace -i -config ~/.config/rofi/config.rasi' \
     --replace-fail '~/.config/ml4w-dock/colors.json' '~/.config/ml4w/colors/colors.json'
   substituteInPlace "$out/dock/DockApp/DockWindow.qml" \
+    --replace-fail '    WlrLayershell.layer: WlrLayer.Top' '    WlrLayershell.namespace: "ml4w-dock"
+    WlrLayershell.layer: WlrLayer.Top' \
     --replace-fail 'const monitors = Hyprland.monitors.values' 'const primary = Quickshell.env("ORGM_ML4W_PRIMARY");
         const preferred = screens.find(screen => screen.name === primary);
         if (preferred) return preferred;
@@ -77,6 +81,8 @@ pkgs.runCommand "ml4w-shell-hub-profile" { nativeBuildInputs = [ pkgs.patch pkgs
                         return icon || Quickshell.iconPath("application-x-executable", true);
                     }'
   substituteInPlace "$out/quickshell/ml4w/SidebarApp/SidebarWindow.qml" \
+    --replace-fail '    WlrLayershell.layer: WlrLayer.Overlay' '    WlrLayershell.namespace: "ml4w-sidebar"
+    WlrLayershell.layer: WlrLayer.Overlay' \
     --replace-fail 'command: ["bash", "-c", "test -f ~/.config/ml4w/settings/gamemode-enabled && echo 0 || echo 1"]' 'id: gameStateProc
                                     command: ["hypr-game-mode", "status"]' \
     --replace-fail 'gamemodeSwitch.checked = (this.text.trim() === "0")' 'gamemodeSwitch.checked = (this.text.trim() === "activated")' \

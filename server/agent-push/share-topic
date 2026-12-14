@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Run on lenovo: give a collaborator read-only access to ONE machine's topic.
-# Usage: share-topic <topic> <collaborator-user>   (prompts for the new password)
+# Usage: share-topic <topic> <collaborator-user>
+# A new user gets a random password, printed once on stdout (line "PASSWORD=...").
 set -euo pipefail
 topic="${1:?topic (machine name)}"; user="${2:?collaborator user}"
-ntfy() { sudo podman exec -i agent-push-ntfy ntfy "$@"; }
-ntfy user list 2>/dev/null | grep -q "^user $user " || ntfy user add --role=user "$user"
-ntfy access "$user" "$topic" read-only
-ntfy access "$user"
-printf 'Subscribe at https://ntfy.or-gm.com/%s (Tailscale required)\n' "$topic"
+ntfy() { sudo podman exec -i "${@:1:0}" agent-push-ntfy ntfy "$@"; }
+if ! ntfy user list 2>/dev/null | grep -q "^user $user "; then
+  pw="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)"
+  sudo podman exec -e NTFY_PASSWORD="$pw" agent-push-ntfy ntfy user add --role=user "$user" >&2
+  printf 'PASSWORD=%s\n' "$pw"
+fi
+ntfy access "$user" "$topic" read-only >&2
+ntfy access "$user" >&2
+printf 'Subscribe at https://ntfy.or-gm.com/%s (Tailscale required)\n' "$topic" >&2

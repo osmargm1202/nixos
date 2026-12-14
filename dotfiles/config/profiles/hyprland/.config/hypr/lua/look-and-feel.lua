@@ -57,11 +57,23 @@ if hg then
     focus_light = 0.55,
     dark = { brightness = 1.03, adaptive_dim = 0.12 },
   })
-  -- Use the plugin only on layers whose transparent areas are intentional.
+  -- Share the layer allowlist across the shells; wallpapers stay outside it.
+  -- ORGM and HyDE
   hg.layer("waybar", { preset = "glass", mask_threshold = 0.1 })
   hg.layer("rofi", { preset = "glass", mask_threshold = 0.1 })
   hg.layer("nwg-dock", { preset = "glass", mask_threshold = 0.1 })
   hg.layer("nwg-dock-hyprland", { preset = "glass", mask_threshold = 0.1 })
+  -- Noctalia
+  hg.layer("noctalia-bar-default", { mask_threshold = 0.1 })
+  hg.layer("noctalia-panel", { mask_threshold = 0.15 })
+  hg.layer("noctalia-attached-panel", { mask_threshold = 0.15 })
+  hg.layer("noctalia-dock", { mask_threshold = 0.15 })
+  -- Caelestia draws its bar and panels together on one fullscreen surface.
+  hg.layer("caelestia-drawers", { mask_mode = "contour", mask_threshold = 0.15 })
+  -- ML4W
+  hg.layer("ml4w-statusbar", { mask_mode = "alpha", mask_threshold = 0.15 })
+  hg.layer("ml4w-sidebar", { mask_mode = "alpha", mask_threshold = 0.15 })
+  hg.layer("ml4w-dock", { mask_mode = "alpha", mask_threshold = 0.15 })
 end
 
 hl.config({

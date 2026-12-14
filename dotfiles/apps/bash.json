@@ -6,6 +6,7 @@
     ".blerc",
     ".config/bash",
     ".local/bin/external-lid-inhibit",
+    ".local/bin/orgm-nh",
     ".local/bin/timer"
   ]
 }

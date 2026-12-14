@@ -1,11 +1,25 @@
 {
+  "appTheme": "icons",
   "applications": [
-    {"name": "WhatsApp", "match": ["whatsapp", "web.whatsapp.com"], "color": "#25D366"},
-    {"name": "Outlook", "match": ["outlook", "outlook.live.com", "outlook.office.com", "outlook.office365.com"], "color": "#0078D4"},
-    {"name": "Teams", "match": ["teams", "teams.microsoft.com", "teams.live.com"], "color": "#8758FF"},
-    {"name": "Discord", "match": ["discord", "discordcanary", "discordptb", "vesktop"], "color": "#5865F2"},
-    {"name": "Dota", "match": ["dota", "dota2", "steam_app_570"], "color": "#FF2020"},
-    {"name": "Firefox", "match": ["firefox"], "color": "rainbow"},
-    {"name": "Kitty", "match": ["kitty"], "color": "#FF8000"}
+    {"name": "WhatsApp", "match": ["whatsapp", "web.whatsapp.com"], "color": "#25D366", "icon": ["whatsapp"]},
+    {"name": "Outlook", "match": ["outlook", "outlook.live.com", "outlook.office.com", "outlook.office365.com"], "color": "#0078D4", "icon": ["ms-outlook", "outlook-hotmail"]},
+    {"name": "Teams", "match": ["teams", "teams.microsoft.com", "teams.live.com"], "color": "#8758FF", "icon": ["microsoft-teams", "teams"]},
+    {"name": "Discord", "match": ["discord", "discordcanary", "discordptb", "vesktop"], "color": "#5865F2", "icon": ["discord", "com.discordapp.Discord"]},
+    {
+      "name": "Dota",
+      "match": ["dota2", "steam_app_570"],
+      "color": "#FF2020",
+      "icon": ["dota2", "steam_icon_570"],
+      "keyProfile": {
+        "background": "#404040",
+        "keys": [
+          "esc", "~", "1", "2", "3", "4", "tab", "capslock", "left_shift", "left_ctrl", "left_alt",
+          "q", "w", "e", "r", "t", "a", "s", "d", "f", "g", "l", "backslash",
+          "f1", "f2", "f3", "f4", "f5", "f9", "up", "left", "down", "right", "enter", "backspace"
+        ]
+      }
+    },
+    {"name": "Firefox", "match": ["firefox"], "color": "rainbow", "icon": ["firefox", "org.mozilla.firefox"]},
+    {"name": "Kitty", "match": ["kitty"], "color": "#FF8000", "icon": ["kitty"]}
   ]
 }
