@@ -123,8 +123,43 @@ class ConfiguredRuntimeTests(unittest.TestCase):
 
 
 class FakeDevice:
+    name = "Logitech G213"
+
     def __init__(self, led_count=5):
         self.leds = [object() for _ in range(led_count)]
+
+
+class KeyboardConnectionTests(unittest.TestCase):
+    @patch.object(lg213, "request_rescan")
+    @patch.object(lg213, "OpenRGBClient")
+    def test_waits_for_usb_then_rescans_and_connects(self, client, rescan):
+        notifier = lg213.G213Notifier([])
+        notifier.sync_keyboard(())
+        client.assert_not_called()
+        rescan.assert_not_called()
+
+        client.return_value.devices = []
+        ports = (Path("0003:046D:C336.0001"),)
+        notifier.sync_keyboard(ports)
+        notifier.sync_keyboard(ports)
+        rescan.assert_called_once_with()
+        self.assertIsNone(notifier.device)
+
+        keyboard = FakeDevice()
+        client.return_value.devices = [keyboard]
+        notifier.sync_keyboard(ports)
+        self.assertIs(notifier.device, keyboard)
+
+        notifier.sync_keyboard(())
+        self.assertIsNone(notifier.device)
+        rescan.assert_called_once_with()
+
+        ports = (Path("0003:046D:C336.0002"),)
+        notifier.sync_keyboard(ports)
+        self.assertEqual(rescan.call_count, 2)
+        self.assertIsNone(notifier.device)
+        notifier.sync_keyboard(ports)
+        self.assertIs(notifier.device, keyboard)
 
 
 class G213NotifierTests(unittest.TestCase):

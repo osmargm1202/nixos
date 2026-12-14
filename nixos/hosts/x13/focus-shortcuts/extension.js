@@ -18,6 +18,7 @@ export default class FocusShortcuts extends Extension {
         this._clipboard = Gio.DBusExportedObject.wrapJSObject(
             '<node><interface name="org.orgm.DesktopMenus">' +
             '<method name="ShowClipboard"><arg type="b" direction="out"/></method>' +
+            '<method name="GetFocusedApps"><arg type="s" direction="out"/></method>' +
             '</interface></node>', this);
         this._clipboard.export(Gio.DBus.session, '/org/orgm/DesktopMenus');
         const settings = this.getSettings();
@@ -59,6 +60,16 @@ export default class FocusShortcuts extends Extension {
             return false;
         indicator.menu.open();
         return true;
+    }
+
+    GetFocusedApps() {
+        if (Main.sessionMode.isLocked || Main.sessionMode.isGreeter)
+            return '[]';
+        const window = global.display.focus_window;
+        if (!window)
+            return '[]';
+        const app = Shell.WindowTracker.get_default().get_window_app(window);
+        return JSON.stringify([app?.get_id(), window.get_wm_class()].filter(Boolean));
     }
 
     disable() {

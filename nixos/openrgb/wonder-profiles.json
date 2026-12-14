@@ -1,0 +1,11 @@
+{
+  "applications": [
+    {"name": "WhatsApp", "match": ["whatsapp", "web.whatsapp.com"], "color": "#25D366"},
+    {"name": "Outlook", "match": ["outlook", "outlook.live.com", "outlook.office.com", "outlook.office365.com"], "color": "#0078D4"},
+    {"name": "Teams", "match": ["teams", "teams.microsoft.com", "teams.live.com"], "color": "#8758FF"},
+    {"name": "Discord", "match": ["discord", "discordcanary", "discordptb", "vesktop"], "color": "#5865F2"},
+    {"name": "Dota", "match": ["dota", "dota2", "steam_app_570"], "color": "#FF2020"},
+    {"name": "Firefox", "match": ["firefox"], "color": "rainbow"},
+    {"name": "Kitty", "match": ["kitty"], "color": "#FF8000"}
+  ]
+}

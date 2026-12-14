@@ -10,6 +10,8 @@ let
     else browserDesktop;
   programs = config.orgm.user.programs or [ ];
   programEnabled = name: builtins.elem name programs;
+  openrgbEnabled = config.services.hardware.openrgb.enable;
+  keyboardLighting = programEnabled "openrgb" && openrgbEnabled && hostName != "lenovo";
   ryokuEnabled = profileName == "ryoku" && (config.programs.ryoku.enable or false);
   # Policy for every desktop: background services run without tray icons.
   retireTrays = true;
@@ -75,6 +77,13 @@ in {
     users.users.${userName}.linger = lib.mkIf backgroundSyncthing true;
     environment.systemPackages = [ dotPackage ] ++ lib.optionals (programEnabled "tmux") [
       pkgs.tmuxPlugins.resurrect pkgs.tmuxPlugins.continuum
+    ];
+    services.udev.packages = lib.optionals keyboardLighting [
+      (pkgs.writeTextFile {
+        name = "orgm-wonder-rgb-udev";
+        destination = "/lib/udev/rules.d/70-orgm-wonder-rgb.rules";
+        text = builtins.readFile ./openrgb/70-orgm-wonder-rgb.rules;
+      })
     ];
     environment.etc."orgm-dot/context.json".text = contextJSON;
     systemd.services.display-manager = {
@@ -204,8 +213,7 @@ in {
         };
       };
 
-      # Lenovo has no G213; avoid starting a detector that can only exit.
-      systemd.user.services.openrgb-notify = lib.mkIf (programEnabled "openrgb" && hostName != "lenovo" && !builtins.elem profileName [ "ryoku" "sway" ]) {
+      systemd.user.services.openrgb-notify = lib.mkIf keyboardLighting {
         Unit.Description = "Blink G213 keyboard zones on app notifications";
         Service = {
           ExecStart = "${lg213PythonEnv}/bin/python3 %h/.config/openrgb/lg213/main.py";
@@ -214,6 +222,21 @@ in {
           RestartSec = 10;
         };
         Install.WantedBy = [ "default.target" ];
+      };
+
+      systemd.user.services.wonder-rgb = lib.mkIf keyboardLighting {
+        Unit = {
+          Description = "Wonder keyboard lighting for the focused application";
+          PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session-pre.target" ];
+        };
+        Service = {
+          ExecStart = "${pkgs.python3}/bin/python3 ${./openrgb}/wonder.py ${./openrgb}/wonder-profiles.json";
+          Environment = "WONDER_FFMPEG=${lib.getExe pkgs.ffmpeg}";
+          Restart = "on-failure";
+          RestartSec = 3;
+        };
+        Install.WantedBy = [ "graphical-session.target" ];
       };
 
       systemd.user.paths.desktop-shortcut-sync = lib.mkIf (programEnabled "steam") {

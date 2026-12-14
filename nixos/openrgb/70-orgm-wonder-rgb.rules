@@ -1,0 +1,2 @@
+# Wonder lighting interface only. Run before systemd's 73-seat-late rule.
+ACTION!="remove", SUBSYSTEM=="hidraw", ENV{HID_ID}=="0003:00000C45:00008007", ENV{ID_USB_INTERFACE_NUM}=="02", ENV{ID_REVISION}=="0103", TAG+="uaccess"

@@ -1,0 +1,221 @@
+"""Apply the Wonder keyboard's volatile lighting to the focused application."""
+
+import ast
+import colorsys
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+from wonder_wallpaper import current_wallpaper, wallpaper_pixels
+
+
+HID_SET_FEATURE = 0xC0414806  # Linux HIDIOCSFEATURE(65)
+HID_GET_FEATURE = 0xC0414807  # Linux HIDIOCGFEATURE(65)
+WONDER_DESCRIPTOR = bytes.fromhex("0613ff0901a101150026ff007508954009028102090391020a00ffb102c0")
+FRAME_PERIOD = 0.10
+FOCUS_PERIOD = 0.40
+WALLPAPER_PERIOD = 1.0
+RGB_LITERAL = re.compile(r"#[0-9a-fA-F]{6}")
+CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+
+
+def find_keyboard():
+    for entry in Path("/sys/class/hidraw").glob("hidraw*"):
+        try:
+            info = (entry / "device/uevent").read_text().splitlines()
+            if "HID_ID=0003:00000C45:00008007" in info and (
+                (entry / "device/report_descriptor").read_bytes() == WONDER_DESCRIPTOR
+            ):
+                return Path("/dev") / entry.name
+        except OSError:
+            continue
+    return None
+
+
+class Wonder:
+    def __init__(self, node):
+        self.fd = os.open(node, os.O_RDWR | os.O_NOFOLLOW)
+        self.node = node
+        self.live_confirmed = False
+
+    def close(self):
+        os.close(self.fd)
+
+    def send(self, data):
+        fcntl.ioctl(self.fd, HID_SET_FEATURE, b"\0" + data.ljust(64, b"\0"))
+
+    def command(self, command, count=0):
+        self.send(bytes((4, command, 0, 0, 0, 0, 0, 0, count)))
+        time.sleep(0.005)
+        reply = bytearray(65)
+        fcntl.ioctl(self.fd, HID_GET_FEATURE, reply)
+        if reply[1:5] != bytes((4, command, 0, 1)):
+            raise OSError(f"unexpected Wonder response to {command:#04x}: {reply[1:12].hex(' ')}")
+
+    def live(self, pixels):
+        # This is the firmware's live frame path. It reverts to the onboard
+        # profile when frames stop. The persistent 0xf0 command is never used.
+        self.command(0x20, 8)
+        for offset in range(0, len(pixels), 64):
+            self.send(pixels[offset:offset + 64])
+            time.sleep(0.002)
+        self.command(0x02)
+        if not self.live_confirmed:
+            print(f"Wonder {self.node}: live RGB frame acknowledged", flush=True)
+            self.live_confirmed = True
+
+
+def pixels_for(color, now):
+    if color == "rainbow":
+        palette = [
+            tuple(round(255 * part) for part in colorsys.hsv_to_rgb((now / 8 + i / 128) % 1, 1, 1))
+            for i in range(128)
+        ]
+    else:
+        palette = [bytes.fromhex(color[1:])] * 128
+    return b"".join(bytes((i, *rgb)) for i, rgb in enumerate(palette))
+
+
+def hyprland_focus(signature):
+    path = RUNTIME / "hypr" / signature / ".socket.sock"
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(0.25)
+        conn.connect(str(path))
+        conn.sendall(b"j/activewindow")
+        with conn.makefile("rb") as response:
+            window = json.load(response)
+    return [window.get("class"), window.get("initialClass")]
+
+
+def run(*command):
+    return subprocess.run(command, capture_output=True, text=True, timeout=0.4, check=True).stdout
+
+
+def tree_focus(tree):
+    if tree.get("focused"):
+        return tree
+    for child in tree.get("nodes", []) + tree.get("floating_nodes", []):
+        match = tree_focus(child)
+        if match:
+            return match
+    return {}
+
+
+def focused_app():
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":")[0]
+    try:
+        if desktop == "hyprland":
+            return hyprland_focus(os.environ["HYPRLAND_INSTANCE_SIGNATURE"])
+        if desktop == "niri":
+            window = json.loads(run("niri", "msg", "--json", "focused-window"))
+            return [(window or {}).get("app_id")]
+        if desktop in {"sway", "i3"}:
+            command = "swaymsg" if desktop == "sway" else "i3-msg"
+            window = tree_focus(json.loads(run(command, "-t", "get_tree")))
+            return [window.get("app_id"), (window.get("window_properties") or {}).get("class")]
+        if desktop == "gnome":
+            reply = run("gdbus", "call", "--session", "--dest", "org.gnome.Shell",
+                        "--object-path", "/org/orgm/DesktopMenus",
+                        "--method", "org.orgm.DesktopMenus.GetFocusedApps")
+            return json.loads(ast.literal_eval(reply.strip())[0])
+        if not os.environ.get("WAYLAND_DISPLAY") and os.environ.get("DISPLAY"):
+            active = run("xprop", "-root", "_NET_ACTIVE_WINDOW").split()[-1]
+            return re.findall(r'"([^"]+)"', run("xprop", "-id", active, "WM_CLASS"))
+    except (KeyError, ValueError, SyntaxError, OSError, subprocess.SubprocessError):
+        pass
+    return []
+
+
+def app_color(rules, identities):
+    for rule in rules:
+        for identity in filter(None, identities):
+            for match in rule["match"]:
+                if re.search(r"(?<![a-z0-9])" + re.escape(match) + r"(?![a-z0-9])", identity.lower()):
+                    return rule["name"], rule["color"]
+    return None, None
+
+
+def main():
+    rules_path = Path(sys.argv[1])
+    override = CONFIG_HOME / "openrgb/wonder-profiles.json"
+    if override.is_file():
+        rules_path = override
+    rules = json.loads(rules_path.read_text())["applications"]
+    for rule in rules:
+        if rule["color"] != "rainbow" and not RGB_LITERAL.fullmatch(rule["color"]):
+            raise ValueError(f"Invalid Wonder color for {rule['name']}")
+    keyboard = None
+    previous = None
+    next_focus = 0
+    next_wallpaper = 0
+    background = None
+    wallpaper = None
+    color = None
+    stopping = False
+
+    def stop(_signal, _frame):
+        nonlocal stopping
+        stopping = True
+
+    # Let an in-flight packet sequence finish before the next process takes over.
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    try:
+        while not stopping:
+            now = time.monotonic()
+            if keyboard is None:
+                node = find_keyboard()
+                if node is None:
+                    time.sleep(2)
+                    continue
+                try:
+                    keyboard = Wonder(node)
+                except OSError as error:
+                    print(f"Wonder {node}: {error}", flush=True)
+                    time.sleep(5)
+                    continue
+            if now >= next_focus:
+                next_focus = now + FOCUS_PERIOD
+                name, color = app_color(rules, focused_app())
+                if color is None:
+                    if now >= next_wallpaper:
+                        next_wallpaper = now + WALLPAPER_PERIOD
+                        candidate = current_wallpaper()
+                        if candidate is not None and candidate != wallpaper:
+                            candidate_pixels = wallpaper_pixels(candidate)
+                            if candidate_pixels is not None:
+                                background, wallpaper = candidate_pixels, candidate
+                    name = f"wallpaper ({wallpaper.output}): {wallpaper.path.name}" if wallpaper else "onboard profile"
+                target = name, color
+                if target != previous:
+                    print(f"Wonder lighting: {name} {color or ''}", flush=True)
+                    previous = target
+            pixels = pixels_for(color, now) if color else background
+            if pixels is not None:
+                try:
+                    keyboard.live(pixels)
+                except OSError as error:
+                    print(f"Wonder {keyboard.node}: {error}", flush=True)
+                    keyboard.close()
+                    keyboard = None
+                    time.sleep(2)
+                    continue
+            elif not keyboard.node.exists():
+                keyboard.close()
+                keyboard = None
+            time.sleep(max(0, now + FRAME_PERIOD - time.monotonic()))
+    finally:
+        if keyboard is not None:
+            keyboard.close()
+
+
+if __name__ == "__main__":
+    main()

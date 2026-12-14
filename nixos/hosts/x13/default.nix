@@ -49,10 +49,6 @@ in
   };
   orgm.gaming.gamescopeTty1.enable = false;
 
-  # This laptop has no external RGB keyboard; retain the user's catalog.
-  services.hardware.openrgb.enable = lib.mkForce false;
-  home-manager.users.${userName}.systemd.user.services.openrgb-notify = lib.mkForce {};
-
   # Provision/change account credentials privately, outside declarative state.
   users.mutableUsers = true;
   services.openssh.settings.PermitRootLogin = lib.mkForce "no";

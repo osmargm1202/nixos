@@ -17,8 +17,8 @@ Restoring is done by reloading the .orp file through the openrgb CLI —
 the SDK server's color buffer is not a reliable snapshot of the profile.
 
 Requires the OpenRGB SDK server (services.hardware.openrgb) plus
-dbus-monitor and openrgb in PATH. Exits cleanly when no G213 is
-connected so the same unit can run on every host. Without a Hyprland
+dbus-monitor and openrgb in PATH. Waits for the USB keyboard on
+hosts where it is disconnected. Without a Hyprland
 session the focus layer is skipped and only notifications work.
 """
 
@@ -27,8 +27,8 @@ import json
 import os
 import re
 import socket
+import struct
 import subprocess
-import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -45,6 +45,9 @@ AMBIENT_WRITE_ATTEMPTS = 4
 AMBIENT_WRITE_RETRY_SECONDS = 0.12
 SERVER_RETRY_SECONDS = 5
 DEVICE_NAME = "G213"
+USB_HID_DEVICES = Path("/sys/bus/hid/devices")
+SDK_ADDRESS = ("127.0.0.1", 6742)
+SDK_HEADER = struct.Struct("<4sIII")
 CONFIG_PATH = Path(__file__).with_name("apps.json")
 
 
@@ -132,28 +135,77 @@ def profile_path() -> str | None:
     return candidates[0] if candidates else None
 
 
+def request_rescan():
+    # openrgb-python currently negotiates SDK v4. Rescan was added in v5.
+    # Use a separate connection so the v4 client can still decode its devices.
+    with socket.create_connection(SDK_ADDRESS, timeout=1) as connection:
+        connection.sendall(SDK_HEADER.pack(b"ORGB", 0, 40, 4) + struct.pack("<I", 5))
+        with connection.makefile("rb") as reply:
+            header = reply.read(SDK_HEADER.size)
+            version = reply.read(4) if header == SDK_HEADER.pack(b"ORGB", 0, 40, 4) else b""
+        if len(version) != 4 or struct.unpack("<I", version)[0] < 5:
+            raise ConnectionError("OpenRGB SDK server does not support rescanning")
+        connection.sendall(SDK_HEADER.pack(b"ORGB", 0, 140, 0))
+
+
 class G213Notifier:
     def __init__(self, rules: list[ApplicationRule] | None = None):
         self.rules = load_application_rules() if rules is None else rules
         self.client = None
         self.device = None
+        self.keyboard_paths = ()
+        self.keyboard_seen = False
+        self.needs_rescan = False
+        self.rescan_requested = False
         self.ambient_color = None  # None -> base profile
         self._focus_applied = False
         self.lock = threading.Lock()  # serializes all writes to the device
 
-    def connect(self):
+    def disconnect(self):
+        if self.client is not None:
+            self.client.disconnect()
+        self.client = None
+        self.device = None
+
+    def sync_keyboard(self, paths):
+        if paths != self.keyboard_paths:
+            self.disconnect()
+            self.keyboard_paths = paths
+            # The SDK may still list a controller from the previous USB connection.
+            self.needs_rescan = self.keyboard_seen
+            self.rescan_requested = False
+            self.keyboard_seen = self.keyboard_seen or bool(paths)
+        if not paths or self.device is not None:
+            return
+        try:
+            if self.needs_rescan:
+                request_rescan()
+                self.needs_rescan = False
+                self.rescan_requested = True
+                return
+            self.client = OpenRGBClient(name="lg213-notify")
+            self.device = next(
+                (d for d in self.client.devices if d is not None and DEVICE_NAME in d.name),
+                None,
+            )
+            if self.device is None and not self.rescan_requested:
+                request_rescan()
+                self.rescan_requested = True
+            if self.device is not None:
+                print(f"connected: {self.device.name} ({len(self.device.leds)} leds)", flush=True)
+        except OSError as error:
+            print(f"could not connect to OpenRGB: {error}", flush=True)
+        finally:
+            if self.device is None:
+                self.disconnect()
+
+    def watch_keyboard(self):
+        print(f"waiting for USB {DEVICE_NAME}", flush=True)
         while True:
-            try:
-                self.client = OpenRGBClient(name="lg213-notify")
-                break
-            except (ConnectionError, OSError):
-                time.sleep(SERVER_RETRY_SECONDS)
-        keyboards = [d for d in self.client.devices if DEVICE_NAME in d.name]
-        if not keyboards:
-            print(f"no {DEVICE_NAME} detected, exiting", flush=True)
-            sys.exit(0)
-        self.device = keyboards[0]
-        print(f"connected: {self.device.name} ({len(self.device.leds)} leds)", flush=True)
+            paths = tuple(sorted(USB_HID_DEVICES.glob("0003:046D:C336.*")))
+            with self.lock:
+                self.sync_keyboard(paths)
+            time.sleep(SERVER_RETRY_SECONDS)
 
     def ensure_direct(self):
         try:
@@ -167,11 +219,12 @@ class G213Notifier:
                 print(f"could not force direct mode: {e}", flush=True)
 
     def _set(self, colors):
-        try:
-            self.device.set_colors(colors, fast=True)
-        except (ConnectionError, OSError) as e:
-            print(f"lost server: {e}, reconnecting", flush=True)
-            self.connect()
+        self.check_keyboard()
+        self.device.set_colors(colors, fast=True)
+
+    def check_keyboard(self):
+        if self.keyboard_paths and not any(path.exists() for path in self.keyboard_paths):
+            raise ConnectionError(f"{DEVICE_NAME} was disconnected")
 
     def restore_base(self):
         """Reload the saved profile — the only trustworthy 'undo'."""
@@ -197,10 +250,17 @@ class G213Notifier:
 
     def apply_ambient(self):
         with self.lock:
-            if self.ambient_color is not None:
-                self._set_uniform_ambient(self.ambient_color)
-            else:
-                self.restore_base()
+            if self.device is None:
+                return
+            try:
+                self.check_keyboard()
+                if self.ambient_color is not None:
+                    self._set_uniform_ambient(self.ambient_color)
+                else:
+                    self.restore_base()
+            except OSError as error:
+                print(f"RGB effect interrupted: {error}", flush=True)
+                self.disconnect()
 
     # --- notification layer -------------------------------------------------
 
@@ -209,6 +269,9 @@ class G213Notifier:
         if not self.lock.acquire(blocking=False):
             return
         try:
+            if self.device is None:
+                return
+            self.check_keyboard()
             self.ensure_direct()
             palette = palette_for(base)
             n = len(self.device.leds)
@@ -217,6 +280,10 @@ class G213Notifier:
             for frame in range(int(EFFECT_SECONDS / FRAME_SECONDS)):
                 self._set(on if frame % 2 == 0 else off)
                 time.sleep(FRAME_SECONDS)
+        except OSError as error:
+            print(f"RGB effect interrupted: {error}", flush=True)
+            self.disconnect()
+            return
         finally:
             self.lock.release()
         # Land on whatever ambient is current *now* (focus may have changed
@@ -301,7 +368,7 @@ class G213Notifier:
 
 def main():
     notifier = G213Notifier()
-    notifier.connect()
+    threading.Thread(target=notifier.watch_keyboard, daemon=True).start()
     threading.Thread(target=notifier.listen_focus, daemon=True).start()
     notifier.listen_notifications()
 
