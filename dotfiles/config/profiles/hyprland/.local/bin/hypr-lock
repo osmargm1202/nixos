@@ -1,3 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
-exec orgm-shell-preview lock
+
+if [[ "${1:-}" != --from-hyprland ]]; then
+    if [[ "$(hyprctl locked)" == true ]]; then
+        exit 0
+    fi
+    # Keep the locker alive when the idle service is restarted.
+    exec hyprctl dispatch 'hl.dsp.exec_cmd("hypr-lock --from-hyprland")'
+fi
+
+if [[ "$(hyprctl locked)" == true ]]; then
+    exit 0
+fi
+
+# The idle timeout and suspend hook can both request a lock.
+exec flock --nonblock --conflict-exit-code 0 --close \
+    "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/orgm-lock" orgm-shell-preview lock
