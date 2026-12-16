@@ -161,12 +161,15 @@ def scroll_text(frame, progress, effect):
                 mix_rgb(frame, offset, effect.rgb, opacity ** 2)
 
 
-def invert_fade(frame, progress, _effect):
+def invert_fade(frame, progress, _effect, key_colors=None):
     ramp = 1 - abs(2 * progress - 1)
     alpha = ramp ** 2 * (3 - 2 * ramp)
+    key_colors = key_colors or {}
     for offset in range(1, len(frame), 4):
-        inverted = (255 - channel for channel in frame[offset:offset + 3])
-        mix_rgb(frame, offset, inverted, alpha)
+        color = key_colors.get(offset)
+        if color is None:
+            color = (255 - channel for channel in frame[offset:offset + 3])
+        mix_rgb(frame, offset, color, alpha)
 
 
 TIMED_EFFECTS = {"rainbowSweep": rainbow_sweep, "scrollText": scroll_text, "invertFade": invert_fade}
@@ -312,7 +315,7 @@ class Effects:
             if entry is effect or entry.priority < effect.priority:
                 entry.advance(now)
 
-    def render(self, base, fallback, now):
+    def render(self, base, fallback, now, *, inverse_key_colors=None):
         self.update_periodic(now)
         for position, (_, ends, _) in tuple(self.pressed.items()):
             if now >= ends:
@@ -323,7 +326,11 @@ class Effects:
         frame = bytearray(fallback if base is None else base)
         if self.active is not None:
             effect, started = self.active
-            TIMED_EFFECTS[effect.name](frame, (now - started) / effect.duration, effect)
+            progress = (now - started) / effect.duration
+            if effect.name == "invertFade" and inverse_key_colors:
+                invert_fade(frame, progress, effect, inverse_key_colors)
+            else:
+                TIMED_EFFECTS[effect.name](frame, progress, effect)
         for (row, origin, key_offset), (started, _, hue) in self.pressed.items():
             elapsed = now - started
             if hue is not None:

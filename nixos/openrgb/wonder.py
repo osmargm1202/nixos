@@ -17,6 +17,7 @@ import time
 
 from wonder_effects import Effects, KeyInput
 from wonder_layout import KEYS, KEY_LEDS, LED_COUNT, led_frame, sample_led_colors
+from wonder_shortcuts import shortcut_colors
 from wonder_terminal import terminal_program
 from wonder_wallpaper import current_wallpaper, wallpaper_pixels
 
@@ -33,6 +34,7 @@ FRAME_PERIOD = 0.10
 EFFECT_FRAME_PERIOD = 0.075
 FOCUS_PERIOD = 0.40
 WALLPAPER_PERIOD = 1.0
+SHORTCUT_PERIOD = 10.0
 RGB_LITERAL = re.compile(r"#[0-9a-fA-F]{6}")
 CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
@@ -341,6 +343,9 @@ def main():
     next_input = 0
     next_focus = 0
     color = art = background = None
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":")[0]
+    key_colors = {}
+    next_shortcuts = 0
     last_frame = None
     keepalive = 0
     periodic_confirmed = set()
@@ -356,6 +361,18 @@ def main():
 
     def request_preview(signum, _frame):
         previews.append(PREVIEW_SIGNALS[signum])
+
+    def refresh_scene(now, refresh_wallpaper):
+        nonlocal next_shortcuts
+        scene = profile.refresh(now, refresh_wallpaper)
+        colors = None
+        if now >= next_shortcuts and desktop in ("hyprland", "gnome"):
+            next_shortcuts = now + SHORTCUT_PERIOD
+            try:
+                colors = shortcut_colors(desktop)
+            except ValueError:
+                pass
+        return scene, colors
 
     # Let an in-flight packet sequence finish before the next process takes over.
     signal.signal(signal.SIGTERM, stop)
@@ -402,10 +419,12 @@ def main():
                     status = "started" if effects.preview(preview, now) else "effect unavailable"
                     print(f"Wonder preview {preview}: {status}", flush=True)
                 if refresh is not None and refresh.done():
-                    color, art, background = refresh.result()
+                    (color, art, background), colors = refresh.result()
+                    if colors is not None:
+                        key_colors = colors
                     refresh = None
                 if refresh is None and now >= next_focus:
-                    refresh = worker.submit(profile.refresh, now, refresh_wallpaper)
+                    refresh = worker.submit(refresh_scene, now, refresh_wallpaper)
                     refresh_wallpaper = False
                     next_focus = now + FOCUS_PERIOD
                 if effects.on_key_press and key_input is None and now >= next_input:
@@ -427,7 +446,7 @@ def main():
                         key_input = None
                         next_input = now + 2
                 base = app_pixels(color, art, now) if color else background
-                pixels = effects.render(base, dark_frame, now)
+                pixels = effects.render(base, dark_frame, now, inverse_key_colors=key_colors)
             if pixels is not None and (pixels != last_frame or now >= keepalive):
                 try:
                     keyboard.live(pixels)

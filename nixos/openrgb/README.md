@@ -88,6 +88,23 @@ Copia [wonder-effects.json](wonder-effects.json) a
 Aplica los cambios con `systemctl --user restart wonder-rgb.service`. Las ráfagas
 usan únicamente las pulsaciones que el WK75 comunica a Linux.
 
+En Hyprland y GNOME, durante el fundido invertido el WK75 muestra Win, Alt y
+Shift en azul y las teclas de los atajos registrados con Win en rojo. Si un
+atajo también requiere Shift, Alt o Ctrl, su tecla de acción aparece igual
+en rojo. Los colores vuelven al perfil activo al terminar el fundido.
+
+La configuración de escritorio de Envy, `osmar` y X13 inicia el servicio al
+entrar en la sesión gráfica. El servicio detecta el WK75 cuando se conecta.
+Para volver al perfil integrado del teclado o reactivar el perfil de NixOS:
+
+```sh
+systemctl --user stop wonder-rgb.service
+systemctl --user start wonder-rgb.service
+```
+
+Ejecuta solo la línea que corresponda. El perfil integrado reaparece unos
+instantes después de detener el servicio.
+
 ## Probar un efecto en el teclado
 
 Con el servicio activo, ejecuta una de estas líneas para lanzar ese efecto
