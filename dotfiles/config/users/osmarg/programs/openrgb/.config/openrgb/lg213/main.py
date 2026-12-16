@@ -396,9 +396,11 @@ def main():
         for signum in PREVIEW_SIGNALS:
             signal.signal(signum, lighting.request_preview)
     notifier = G213Notifier(lighting=lighting)
+    if lighting is not None:
+        notifier.watch_keyboard()
+        return
     threading.Thread(target=notifier.watch_keyboard, daemon=True).start()
-    if lighting is None:
-        threading.Thread(target=notifier.listen_focus, daemon=True).start()
+    threading.Thread(target=notifier.listen_focus, daemon=True).start()
     notifier.listen_notifications()
 
 

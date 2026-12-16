@@ -298,12 +298,16 @@ class Profile:
         return color, art, self.background
 
 
-def load_profile(rules_path):
-    default_icons = rules_path.with_name("wonder-icons.json")
+def load_profile_config(rules_path):
     override = CONFIG_HOME / "openrgb/wonder-profiles.json"
     if override.is_file():
         rules_path = override
-    config = json.loads(rules_path.read_text())
+    return json.loads(rules_path.read_text())
+
+
+def load_profile(rules_path):
+    default_icons = rules_path.with_name("wonder-icons.json")
+    config = load_profile_config(rules_path)
     rules = config["applications"]
     artwork = load_app_art(default_icons)
     visuals = {}

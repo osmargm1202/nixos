@@ -1,72 +1,97 @@
 """Project the desktop lighting and effects onto the G213's five RGB areas."""
 
 from collections import deque
+import colorsys
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 import time
 
 from openrgb.utils import RGBColor
 
-from wonder import FOCUS_PERIOD, PREVIEW_SIGNALS, app_pixels, hyprland_idle_marker, load_effects, load_profile, pixels_for
-from wonder_effects import EvdevInput, KEY_NAMES, KEY_POSITIONS, POSITIONS
+from wonder import (
+    FOCUS_PERIOD, PREVIEW_SIGNALS, RGB_LITERAL, WALLPAPER_PERIOD, app_color, focused_app,
+    hyprland_idle_marker, load_effects, load_profile_config, pixels_for,
+)
+from wonder_effects import Effects, KEY_POSITIONS
+from wonder_wallpaper import current_wallpaper, wallpaper_raster
 
 
 ANCHORS = tuple(KEY_POSITIONS[key] for key in ("q", "5", "8", "semicolon", "up"))
-SAMPLES = tuple(
-    tuple(offset for offset, x, _ in POSITIONS.values() if int(x * len(ANCHORS)) == area)
-    for area in range(len(ANCHORS))
-)
-NAVIGATION = {"home", "del", "page_up", "page_down", "up", "down", "left", "right"}
-NUMPAD_CODES = {55, 69, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 96, 98, 117, 121}
-NAVIGATION_CODES = {70, 99, 107, 110, 119}
-ZONE_KEYS = {
-    code: ANCHORS[3 if name in NAVIGATION else min(2, int(KEY_POSITIONS[name][1] * 3.3))]
-    for code, name in KEY_NAMES.items() if name in KEY_POSITIONS
-}
-ZONE_KEYS.update(dict.fromkeys(NAVIGATION_CODES, ANCHORS[3]))
-ZONE_KEYS.update(dict.fromkeys(NUMPAD_CODES, ANCHORS[4]))
 DARK = pixels_for("#000000", 0)
-
-
-def project(frame):
-    """Average each band of the base artwork, then render on its anchor."""
-    result = bytearray(frame)
-    for offsets, (_, _, anchor) in zip(SAMPLES, ANCHORS):
-        result[anchor:anchor + 3] = bytes(
-            round(sum(frame[offset + channel] for offset in offsets) / len(offsets))
-            for channel in range(3)
-        )
-    return bytes(result)
 
 
 def zones_from(frame):
     return tuple(RGBColor(*frame[offset:offset + 3]) for _, _, offset in ANCHORS)
 
 
-def input_node(paths):
-    for hid in paths:
-        try:
-            interface = hid.resolve(strict=True).parent
-            if (interface / "bInterfaceNumber").read_text().strip() == "00":
-                event = next(hid.glob("input/input*/event*"), None)
-                if event is not None:
-                    return Path("/dev/input") / event.name
-        except OSError:
+def dominant_color(raster):
+    """Pick a well-represented bright hue while limiting dark and gray pixels."""
+    groups = {}
+    for red, green, blue in zip(raster[::3], raster[1::3], raster[2::3]):
+        hue, saturation, value = colorsys.rgb_to_hsv(red, green, blue)
+        if value == 0:
             continue
-    return None
+        neutral = saturation < 0.18
+        group = -1 if neutral else round(hue * 12) % 12
+        weight = value ** 2 * (0.4 if neutral else 1 + saturation)
+        score, totals = groups.setdefault(group, (0, [0, 0, 0]))
+        for channel, component in enumerate((red, green, blue)):
+            totals[channel] += weight * component
+        groups[group] = score + weight, totals
+    score, totals = max(groups.values(), key=lambda item: item[0], default=(1, (0, 0, 0)))
+    return "#" + bytes(round(total / score) for total in totals).hex()
+
+
+def load_g213_effects(source):
+    shared = load_effects(source)
+    return Effects(periodic=[
+        effect for effect in shared.periodic
+        if effect.name == "invertFade" or (effect.name == "rainbowSweep" and effect.width == 1)
+    ])
+
+
+class G213Profile:
+    def __init__(self, source):
+        self.rules = []
+        for rule in load_profile_config(source)["applications"]:
+            color = rule.get("g213Color", rule["color"])
+            if color == "rainbow":
+                color = "#FF7139"
+            if not RGB_LITERAL.fullmatch(color):
+                raise ValueError(f"Invalid G213 color for {rule['name']}")
+            self.rules.append({**rule, "color": color})
+        self.wallpaper = None
+        self.wallpaper_color = None
+        self.next_wallpaper = 0
+        self.previous = None
+
+    def refresh(self, now):
+        name, color = app_color(self.rules, focused_app())
+        if color is None:
+            if now >= self.next_wallpaper:
+                self.next_wallpaper = now + WALLPAPER_PERIOD
+                candidate = current_wallpaper()
+                if candidate is not None and candidate != self.wallpaper:
+                    raster = wallpaper_raster(candidate)
+                    if raster is not None:
+                        self.wallpaper_color = dominant_color(raster)
+                        self.wallpaper = candidate
+            color = self.wallpaper_color
+            name = self.wallpaper.path.name if self.wallpaper else "saved profile"
+        if (name, color) != self.previous:
+            print(f"G213 lighting: {name} ({color or 'preset'})", flush=True)
+            self.previous = name, color
+        return color
 
 
 class G213Lighting:
     def __init__(self, data):
-        self.profile = load_profile(data / "wonder-profiles.json")
-        self.effects = load_effects(data / "wonder-effects.json")
+        self.profile = G213Profile(data / "wonder-profiles.json")
+        self.effects = load_g213_effects(data / "wonder-effects.json")
         self.worker = ThreadPoolExecutor(max_workers=1)
         self.refresh = None
         self.next_focus = 0
-        self.base = (None, None, None)
+        self.base = None
         self.device = None
-        self.reader = None
-        self.next_input = 0
         self.last_frame = None
         self.writes_remaining = 0
         self.previews = deque(maxlen=1)
@@ -78,12 +103,8 @@ class G213Lighting:
         self.previews.append(PREVIEW_SIGNALS[signum])
 
     def attach(self, notifier, now):
-        if self.reader is not None:
-            self.reader.close()
-            self.reader = None
         self.device = notifier.device
         self.last_frame = None
-        self.next_input = now
         self.confirmed.clear()
         self.effects.reset(now)
 
@@ -98,40 +119,21 @@ class G213Lighting:
         if self.idle != idle:
             self.idle = idle
             self.effects.reset(now)
-            self.next_focus = self.next_input = now
-            if self.reader is not None:
-                self.reader.close()
-                self.reader = None
+            self.next_focus = now
         if idle:
             self.write_frame(notifier, zones_from(DARK))
             return
-        if preview is not None and self.effects.preview(preview, now):
-            print(f"G213 preview started ({preview})", flush=True)
-        if self.effects.on_key_press and self.reader is None and now >= self.next_input:
-            self.next_input = now + 2
-            node = input_node(notifier.keyboard_paths)
-            if node is not None:
-                try:
-                    self.reader = EvdevInput(node, ZONE_KEYS)
-                    print(f"G213 key effects ready ({node})", flush=True)
-                except OSError as error:
-                    print(f"G213 input unavailable ({error})", flush=True)
-        if self.reader is not None:
-            try:
-                for position in self.reader.presses():
-                    self.effects.press(position, now)
-            except OSError:
-                self.reader.close()
-                self.reader = None
+        if preview is not None:
+            status = "started" if self.effects.preview(preview, now) else "unavailable"
+            print(f"G213 preview {status} ({preview})", flush=True)
         if self.refresh is not None and self.refresh.done():
             self.base = self.refresh.result()
             self.refresh = None
         if self.refresh is None and now >= self.next_focus:
-            self.refresh = self.worker.submit(self.profile.refresh, now, False)
+            self.refresh = self.worker.submit(self.profile.refresh, now)
             self.next_focus = now + FOCUS_PERIOD
-        color, art, wallpaper = self.base
-        base = app_pixels(color, art, now) if color else wallpaper
-        pixels = self.effects.render(project(base) if base is not None else None, DARK, now)
+        base = pixels_for(self.base, now) if self.base is not None else None
+        pixels = self.effects.render(base, DARK, now)
         if pixels is None:
             if self.last_frame is not None:
                 notifier.restore_base()

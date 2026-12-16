@@ -84,10 +84,9 @@ def key_input_node(hidraw):
     raise FileNotFoundError("keyboard input interface unavailable")
 
 
-class EvdevInput:
-    def __init__(self, node, positions):
-        self.node = node
-        self.positions = positions
+class KeyInput:
+    def __init__(self, hidraw):
+        self.node = key_input_node(hidraw)
         self.fd = os.open(self.node, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
         self.dropped = False
 
@@ -109,19 +108,9 @@ class EvdevInput:
                 if (event_type, code) == (EV_SYN, SYN_REPORT):
                     self.dropped = False
             elif event_type == EV_KEY and value == 1:
-                position = self.positions.get(code)
+                position = KEY_POSITIONS.get(KEY_NAMES.get(code))
                 if position is not None:
                     yield position
-
-
-WONDER_KEY_POSITIONS = {
-    code: KEY_POSITIONS[name] for code, name in KEY_NAMES.items() if name in KEY_POSITIONS
-}
-
-
-class KeyInput(EvdevInput):
-    def __init__(self, hidraw):
-        super().__init__(key_input_node(hidraw), WONDER_KEY_POSITIONS)
 
 
 def blend(frame, offset, hue, alpha):

@@ -26,7 +26,7 @@
         ]
       }
     },
-    {"name": "Firefox", "match": ["firefox"], "mode": "image", "color": "rainbow", "icon": ["firefox", "org.mozilla.firefox"], "image": "images/firefox.png"},
+    {"name": "Firefox", "match": ["firefox"], "mode": "image", "color": "rainbow", "g213Color": "#FF7139", "icon": ["firefox", "org.mozilla.firefox"], "image": "images/firefox.png"},
     {"name": "Kitty", "match": ["kitty"], "mode": "image", "color": "#FF8000", "icon": ["kitty"], "image": "images/kitty.png"},
     {"name": "Steam", "match": ["steam", "com.valvesoftware.Steam"], "mode": "image", "color": "#245478", "image": "images/steam.png"},
     {"name": "btop", "match": ["btop"], "mode": "image", "color": "#FF2020", "image": "images/btop.png"},

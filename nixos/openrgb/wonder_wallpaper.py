@@ -161,7 +161,7 @@ def current_wallpaper():
 
 
 @lru_cache(maxsize=8)
-def wallpaper_pixels(wallpaper):
+def wallpaper_raster(wallpaper):
     width, height = wallpaper.width, wallpaper.height
     # Use the central crop shown on the display, then average the region for
     # each physical key. The first second of video is skipped to
@@ -184,5 +184,13 @@ def wallpaper_pixels(wallpaper):
         except (OSError, subprocess.SubprocessError):
             continue
         if len(frame) == RASTER_WIDTH * RASTER_HEIGHT * 3:
-            return led_frame(sample_led_colors(frame, RASTER_WIDTH, RASTER_HEIGHT))
+            return frame
+    return None
+
+
+@lru_cache(maxsize=8)
+def wallpaper_pixels(wallpaper):
+    raster = wallpaper_raster(wallpaper)
+    if raster is not None:
+        return led_frame(sample_led_colors(raster, RASTER_WIDTH, RASTER_HEIGHT))
     return None

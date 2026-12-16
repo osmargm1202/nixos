@@ -25,9 +25,8 @@ sys.modules["openrgb.utils"] = fake_utils
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "nixos/openrgb"))
-from g213_lighting import ANCHORS, DARK, ZONE_KEYS, project, zones_from
+from g213_lighting import DARK, G213Profile, dominant_color, load_g213_effects, zones_from
 from wonder import pixels_for
-from wonder_effects import Effects
 
 MODULE_PATH = ROOT / "dotfiles/config/users/osmarg/programs/openrgb/.config/openrgb/lg213/main.py"
 SPEC = importlib.util.spec_from_file_location("lg213_main", MODULE_PATH)
@@ -228,23 +227,35 @@ class G213NotifierTests(unittest.TestCase):
 
 
 class G213LightingTests(unittest.TestCase):
-    def test_profile_projects_to_five_zones_and_inverts(self):
-        effects = Effects.load(ROOT / "nixos/openrgb/wonder-effects.json")
-        base = project(pixels_for("#123456", 0))
+    def test_profile_uses_one_color_across_five_zones_and_inverts(self):
+        effects = load_g213_effects(ROOT / "nixos/openrgb/wonder-effects.json")
+        base = pixels_for("#123456", 0)
         self.assertEqual(zones_from(base), (RGBColor(18, 52, 86),) * 5)
         effects.preview("inverted fade", 0)
         self.assertEqual(zones_from(effects.render(base, DARK, 1)), (RGBColor(237, 203, 169),) * 5)
         self.assertEqual(effects.render(base, DARK, 2), base)
 
-    def test_typing_highlights_a_whole_zone_and_keeps_the_other_four(self):
-        effects = Effects(on_key_press=True)
-        self.assertEqual(ZONE_KEYS[16], ANCHORS[0])  # Q
-        self.assertEqual(ZONE_KEYS[103], ANCHORS[3])  # Up
-        self.assertEqual(ZONE_KEYS[71], ANCHORS[4])  # Numpad 7
-        with patch("wonder_effects.random.random", return_value=0):
-            effects.press(ZONE_KEYS[71], 0)
-        self.assertEqual(zones_from(effects.render(DARK, DARK, 0)), (RGBColor(0, 0, 0),) * 4 + (RGBColor(255, 0, 0),))
-        self.assertEqual(effects.render(DARK, DARK, 2), DARK)
+    def test_g213_uses_only_the_full_rainbow_and_inversion(self):
+        effects = load_g213_effects(ROOT / "nixos/openrgb/wonder-effects.json")
+        self.assertFalse(effects.on_key_press)
+        self.assertFalse(effects.preview("short rainbow", 0))
+        effects.reset(0)
+        for timestamp, expected in ((15, "invertFade"), (22.5, "rainbowSweep"), (30, "invertFade"),
+                                    (45, "invertFade"), (52.5, "rainbowSweep"), (60, "invertFade")):
+            effects.render(DARK, DARK, timestamp)
+            self.assertEqual(effects.active[0].name, expected)
+
+    def test_wallpaper_favors_a_bright_common_color_over_darkness_and_tiny_highlights(self):
+        pixels = bytes((0, 0, 0)) * 35 + bytes((12, 20, 30)) * 30
+        pixels += bytes((30, 145, 220)) * 10 + bytes((255, 255, 255)) * 2
+        self.assertEqual(dominant_color(pixels), "#1d8bd3")
+        self.assertEqual(dominant_color(bytes(30)), "#000000")
+
+    def test_app_uses_static_g213_override_or_shared_color(self):
+        profile = G213Profile(ROOT / "nixos/openrgb/wonder-profiles.json")
+        for identity, color in (("firefox", "#FF7139"), ("discord", "#5865F2"), ("dota2", "#FF2020")):
+            with patch("g213_lighting.focused_app", return_value=[identity]):
+                self.assertEqual(profile.refresh(0), color)
 
 
 if __name__ == "__main__":
