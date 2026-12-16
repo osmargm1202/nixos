@@ -1,7 +1,9 @@
-"""Apply the Wonder keyboard's volatile lighting to the focused application."""
+"""Apply the Wonder keyboard's volatile lighting and transient effects."""
 
 import ast
+from collections import deque
 import colorsys
+from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import json
 import os
@@ -13,7 +15,8 @@ import subprocess
 import sys
 import time
 
-from wonder_layout import KEY_LEDS, LED_COUNT, led_frame, sample_led_colors
+from wonder_effects import Effects, KeyInput
+from wonder_layout import KEYS, KEY_LEDS, LED_COUNT, led_frame, sample_led_colors
 from wonder_terminal import terminal_program
 from wonder_wallpaper import current_wallpaper, wallpaper_pixels
 
@@ -21,12 +24,23 @@ from wonder_wallpaper import current_wallpaper, wallpaper_pixels
 HID_SET_FEATURE = 0xC0414806  # Linux HIDIOCSFEATURE(65)
 HID_GET_FEATURE = 0xC0414807  # Linux HIDIOCGFEATURE(65)
 WONDER_DESCRIPTOR = bytes.fromhex("0613ff0901a101150026ff007508954009028102090391020a00ffb102c0")
+HID_PAYLOAD_SIZE = 64
+LIVE_LED_OFFSETS = tuple(index * 4 for _, index, *_ in KEYS)
+# The WK75 driver waits before each command, including the frame commit.
+COMMAND_SETTLE = 0.005
+PACKET_SETTLE = 0.004
 FRAME_PERIOD = 0.10
+EFFECT_FRAME_PERIOD = 0.075
 FOCUS_PERIOD = 0.40
 WALLPAPER_PERIOD = 1.0
 RGB_LITERAL = re.compile(r"#[0-9a-fA-F]{6}")
 CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+PREVIEW_SIGNALS = {
+    signal.SIGUSR1: "inverted fade",
+    signal.SIGUSR2: "short rainbow",
+    signal.SIGRTMIN: "full rainbow",
+}
 
 
 def find_keyboard():
@@ -52,14 +66,15 @@ class Wonder:
         os.close(self.fd)
 
     def send(self, data):
-        fcntl.ioctl(self.fd, HID_SET_FEATURE, b"\0" + data.ljust(64, b"\0"))
+        fcntl.ioctl(self.fd, HID_SET_FEATURE, b"\0" + data.ljust(HID_PAYLOAD_SIZE, b"\0"))
 
     def command(self, command, count=0):
+        time.sleep(COMMAND_SETTLE)
         self.send(bytes((4, command, 0, 0, 0, 0, 0, 0, count)))
         acknowledged = bytes((4, command, 0, 1))
         for _ in range(4):
-            time.sleep(0.005)
-            reply = bytearray(65)
+            time.sleep(COMMAND_SETTLE)
+            reply = bytearray(HID_PAYLOAD_SIZE + 1)
             fcntl.ioctl(self.fd, HID_GET_FEATURE, reply)
             if reply[1:5] == acknowledged:
                 return
@@ -71,11 +86,21 @@ class Wonder:
     def live(self, pixels):
         # This is the firmware's live frame path. It reverts to the onboard
         # profile when frames stop. The persistent 0xf0 command is never used.
-        self.command(0x20, 8)
-        for offset in range(0, len(pixels), 64):
-            self.send(pixels[offset:offset + 64])
-            time.sleep(0.002)
-        self.command(0x02)
+        # The wire format packs the physical keys first and zero-pads the rest.
+        frame = b"".join(pixels[offset:offset + 4] for offset in LIVE_LED_OFFSETS)
+        frame = frame.ljust(LED_COUNT * 4, b"\0")
+        stage = "begin"
+        try:
+            self.command(0x20, len(frame) // HID_PAYLOAD_SIZE)
+            time.sleep(COMMAND_SETTLE)
+            for offset in range(0, len(frame), HID_PAYLOAD_SIZE):
+                stage = f"data report {offset // HID_PAYLOAD_SIZE + 1}"
+                self.send(frame[offset:offset + HID_PAYLOAD_SIZE])
+                time.sleep(PACKET_SETTLE)
+            stage = "commit"
+            self.command(0x02)
+        except OSError as error:
+            raise OSError(f"RGB frame {stage}: {error}") from error
         if not self.live_confirmed:
             print(f"Wonder {self.node}: live RGB frame acknowledged", flush=True)
             self.live_confirmed = True
@@ -239,9 +264,39 @@ def key_profile_pixels(rule):
     return bytes(frame)
 
 
+class Profile:
+    def __init__(self, rules, visuals):
+        self.rules = rules
+        self.visuals = visuals
+        self.previous = None
+        self.next_wallpaper = 0
+        self.background = None
+        self.wallpaper = None
+
+    def refresh(self, now, refresh_wallpaper):
+        name, color = app_color(self.rules, focused_app())
+        mode, art = self.visuals.get(name, ("", None))
+        if color is None:
+            if refresh_wallpaper or now >= self.next_wallpaper:
+                self.next_wallpaper = now + WALLPAPER_PERIOD
+                candidate = current_wallpaper()
+                if candidate is not None and candidate != self.wallpaper:
+                    candidate_pixels = wallpaper_pixels(candidate)
+                    if candidate_pixels is not None:
+                        self.background, self.wallpaper = candidate_pixels, candidate
+            wallpaper = self.wallpaper
+            name = f"wallpaper ({wallpaper.output}): {wallpaper.path.name}" if wallpaper else "onboard profile"
+        target = name, color
+        if target != self.previous:
+            print(f"Wonder lighting: {name} {mode}", flush=True)
+            self.previous = target
+        return color, art, self.background
+
+
 def main():
     rules_path = Path(sys.argv[1])
     default_icons = rules_path.with_name("wonder-icons.json")
+    default_effects = rules_path.with_name("wonder-effects.json")
     override = CONFIG_HOME / "openrgb/wonder-profiles.json"
     if override.is_file():
         rules_path = override
@@ -253,33 +308,56 @@ def main():
         if rule["color"] != "rainbow" and not RGB_LITERAL.fullmatch(rule["color"]):
             raise ValueError(f"Invalid Wonder color for {rule['name']}")
         visuals[rule["name"]] = application_visual(config, rule, artwork)
+
+    override = CONFIG_HOME / "openrgb/wonder-effects.json"
+    try:
+        effects = Effects.load(override if override.is_file() else default_effects)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError) as error:
+        print(f"Could not read Wonder effects: {error}", flush=True)
+        effects = Effects()
+
+    profile = Profile(rules, visuals)
+    # Wallpaper decoding and desktop queries can outlast an animation frame.
+    worker = ThreadPoolExecutor(max_workers=1)
+    refresh = None
+    refresh_wallpaper = True
     keyboard = None
-    previous = None
+    key_input = None
+    input_error = None
+    next_input = 0
     next_focus = 0
-    next_wallpaper = 0
-    background = None
-    wallpaper = None
-    color = None
-    art = None
+    color = art = background = None
+    last_frame = None
+    keepalive = 0
+    periodic_confirmed = set()
     signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
     idle_marker = RUNTIME / "hypr" / signature / "wonder-rgb.idle" if signature else None
     idle = False
     dark_frame = pixels_for("#000000", 0)
     stopping = False
+    previews = deque(maxlen=1)
 
     def stop(_signal, _frame):
         nonlocal stopping
         stopping = True
 
+    def request_preview(signum, _frame):
+        previews.append(PREVIEW_SIGNALS[signum])
+
     # Let an in-flight packet sequence finish before the next process takes over.
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    for signum in PREVIEW_SIGNALS:
+        signal.signal(signum, request_preview)
     try:
         while not stopping:
             now = time.monotonic()
+            preview = previews.popleft() if previews else None
             if keyboard is None:
                 node = find_keyboard()
                 if node is None:
+                    if preview is not None:
+                        print(f"Wonder preview {preview}: keyboard unavailable", flush=True)
                     time.sleep(2)
                     continue
                 try:
@@ -288,49 +366,92 @@ def main():
                     print(f"Wonder {node}: {error}", flush=True)
                     time.sleep(5)
                     continue
+                effects.reset(now)
+                next_input = 0
+                input_error = None
+                last_frame = None
+                periodic_confirmed.clear()
             is_idle = idle_marker is not None and idle_marker.is_file()
             if idle != is_idle:
                 idle = is_idle
-                next_focus = next_wallpaper = 0
+                effects.reset(now)
+                next_focus = next_input = 0
+                refresh_wallpaper = True
+                if key_input is not None:
+                    key_input.close()
+                    key_input = None
                 print(f"Wonder lighting: {'idle off' if idle else 'resumed'}", flush=True)
-            if not idle and now >= next_focus:
-                next_focus = now + FOCUS_PERIOD
-                name, color = app_color(rules, focused_app())
-                mode, art = visuals.get(name, ("", None))
-                if color is None:
-                    if now >= next_wallpaper:
-                        next_wallpaper = now + WALLPAPER_PERIOD
-                        candidate = current_wallpaper()
-                        if candidate is not None and candidate != wallpaper:
-                            candidate_pixels = wallpaper_pixels(candidate)
-                            if candidate_pixels is not None:
-                                background, wallpaper = candidate_pixels, candidate
-                    name = f"wallpaper ({wallpaper.output}): {wallpaper.path.name}" if wallpaper else "onboard profile"
-                target = name, color
-                if target != previous:
-                    print(f"Wonder lighting: {name} {mode}", flush=True)
-                    previous = target
             if idle:
                 # Keep sending black frames so the onboard profile stays suppressed.
-                pixels = dark_frame
+                base = pixels = dark_frame
             else:
-                pixels = app_pixels(color, art, now) if color else background
-            if pixels is not None:
+                if preview is not None:
+                    status = "started" if effects.preview(preview, now) else "effect unavailable"
+                    print(f"Wonder preview {preview}: {status}", flush=True)
+                if refresh is not None and refresh.done():
+                    color, art, background = refresh.result()
+                    refresh = None
+                if refresh is None and now >= next_focus:
+                    refresh = worker.submit(profile.refresh, now, refresh_wallpaper)
+                    refresh_wallpaper = False
+                    next_focus = now + FOCUS_PERIOD
+                if effects.on_key_press and key_input is None and now >= next_input:
+                    next_input = now + 2
+                    try:
+                        key_input = KeyInput(keyboard.node)
+                        print(f"Wonder {key_input.node}: key effect {effects.key_press_effect} ready", flush=True)
+                        input_error = None
+                    except OSError as error:
+                        if str(error) != input_error:
+                            input_error = str(error)
+                            print(f"Wonder key effects unavailable: {input_error}", flush=True)
+                if key_input is not None:
+                    try:
+                        for position in key_input.presses():
+                            effects.press(position, now)
+                    except OSError:
+                        key_input.close()
+                        key_input = None
+                        next_input = now + 2
+                base = app_pixels(color, art, now) if color else background
+                pixels = effects.render(base, dark_frame, now)
+            if pixels is not None and (pixels != last_frame or now >= keepalive):
                 try:
                     keyboard.live(pixels)
+                    keepalive = now + FRAME_PERIOD
+                    last_frame = pixels
+                    if effects.active is not None and pixels != (base or dark_frame):
+                        effect, _ = effects.active
+                        variant = effect.name, effect.width, effect.bitmap, effect.rgb
+                        if variant not in periodic_confirmed:
+                            label = f"{effect.name} (width {effect.width:g})" if effect.name == "rainbowSweep" else effect.name
+                            print(f"Wonder: {label} frame acknowledged", flush=True)
+                            periodic_confirmed.add(variant)
                 except OSError as error:
                     print(f"Wonder {keyboard.node}: {error}", flush=True)
                     keyboard.close()
                     keyboard = None
+                    if key_input is not None:
+                        key_input.close()
+                        key_input = None
                     time.sleep(2)
                     continue
             elif not keyboard.node.exists():
                 keyboard.close()
                 keyboard = None
-            time.sleep(max(0, now + FRAME_PERIOD - time.monotonic()))
+                if key_input is not None:
+                    key_input.close()
+                    key_input = None
+            if pixels is None:
+                last_frame = None
+            period = EFFECT_FRAME_PERIOD if key_input is not None or effects.active else FRAME_PERIOD
+            time.sleep(max(0, now + period - time.monotonic()))
     finally:
+        if key_input is not None:
+            key_input.close()
         if keyboard is not None:
             keyboard.close()
+        worker.shutdown()
 
 
 if __name__ == "__main__":

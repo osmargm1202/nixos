@@ -1,5 +1,6 @@
-"""Read the active Hyprland wallpaper and reduce it to the Wonder LED grid."""
+"""Read the active desktop wallpaper and reduce it to the Wonder LED grid."""
 
+import ast
 from dataclasses import dataclass
 from functools import lru_cache
 import json
@@ -7,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import tomllib
+from urllib.parse import unquote, urlsplit
 
 from wonder_layout import RASTER_HEIGHT, RASTER_WIDTH, led_frame, sample_led_colors
 
@@ -43,6 +45,35 @@ def hyprland_primary():
         preferred not in (item["name"], f"desc:{item.get('description', '')}"),
         abs(item.get("x", 0)) + abs(item.get("y", 0)),
     ))
+
+
+def gnome_primary():
+    _, displays, logical_monitors, _ = json.loads(command(
+        "busctl", "--user", "--json=short", "call", "org.gnome.Mutter.DisplayConfig",
+        "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig", "GetCurrentState",
+    ))["data"]
+    primary = next((monitor for monitor in logical_monitors if monitor[4]), None)
+    if primary is None or not primary[5]:
+        return None
+    display = next((display for display in displays if display[0] == primary[5][0]), None)
+    if display is None:
+        return None
+    mode = next((mode for mode in display[1] if mode[6].get("is-current", {}).get("data")), None)
+    if mode is not None:
+        return {"name": display[0][0], "width": mode[1], "height": mode[2], "transform": primary[3]}
+    return None
+
+
+def gnome_wallpaper():
+    dark = command("gsettings", "get", "org.gnome.desktop.interface", "color-scheme").strip() == "'prefer-dark'"
+    keys = ("picture-uri-dark", "picture-uri") if dark else ("picture-uri",)
+    for key in keys:
+        uri = urlsplit(ast.literal_eval(command("gsettings", "get", "org.gnome.desktop.background", key).strip()))
+        if uri.scheme == "file" and uri.netloc in ("", "localhost"):
+            path = unquote(uri.path)
+            if Path(path).is_file():
+                return path
+    return None
 
 
 def text_path(file):
@@ -102,15 +133,20 @@ def wallpaper_path(mode, output):
 
 def current_wallpaper():
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":")[0]
-    if desktop != "hyprland" or (RUNTIME / "orgm-shell-preview.switching").exists():
+    if desktop not in ("hyprland", "gnome"):
         return None
-    mode = text_path(RUNTIME / "orgm-shell-preview.mode") or "base"
+    if desktop == "hyprland" and (RUNTIME / "orgm-shell-preview.switching").exists():
+        return None
     try:
-        monitor = hyprland_primary()
+        monitor = gnome_primary() if desktop == "gnome" else hyprland_primary()
         if monitor is None:
             return None
         output = monitor["name"]
-        source = wallpaper_path(mode, output)
+        if desktop == "gnome":
+            source = gnome_wallpaper()
+        else:
+            mode = text_path(RUNTIME / "orgm-shell-preview.mode") or "base"
+            source = wallpaper_path(mode, output)
         if not source:
             return None
         path = Path(source).expanduser().resolve(strict=True)
@@ -119,7 +155,7 @@ def current_wallpaper():
             width, height = height, width
         if path.is_file() and width > 0 and height > 0:
             return Wallpaper(path, output, width, height, path.stat().st_mtime_ns)
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+    except (OSError, ValueError, KeyError, SyntaxError, subprocess.SubprocessError):
         pass
     return None
 

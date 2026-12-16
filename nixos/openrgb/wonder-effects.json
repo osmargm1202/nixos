@@ -1,0 +1,12 @@
+{
+  "onKeyPress": true,
+  "keyPressEffect": "fade",
+  "keyPressHoldSeconds": 0.35,
+  "keyPressFadeSeconds": 1.4,
+  "keyPressSpeed": 0.8,
+  "periodic": [
+    { "effect": "rainbowSweep", "startAfterSeconds": 7.5, "intervalSeconds": 30, "durationSeconds": 1.4, "width": 0.42 },
+    { "effect": "rainbowSweep", "startAfterSeconds": 22.5, "intervalSeconds": 30, "durationSeconds": 2.4, "width": 1.0 },
+    { "effect": "invertFade", "intervalSeconds": 15, "durationSeconds": 2 }
+  ]
+}

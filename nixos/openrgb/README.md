@@ -43,3 +43,63 @@ tienen prioridad sobre los archivos del sistema. Tras actualizar esas copias,
 aplica el cambio con `systemctl --user restart wonder-rgb.service`.
 Para generar una lámina a
 partir de esos archivos, pásalos a la vista mediante `--profiles` y `--artwork`.
+
+## Efectos de iluminación
+
+Al pulsar una tecla del Womier WK75, esa tecla toma un color aleatorio durante
+0,35 segundos y vuelve al color del perfil activo en un fundido de 1,4
+segundos. El ciclo de 60 segundos comienza al conectarse el teclado o
+reactivarse la iluminación. Los efectos comienzan cada 7,5 segundos.
+
+| Segundos del ciclo | Efecto | Duración |
+| --- | --- | --- |
+| 7,5 y 37,5 | Arcoíris estrecho hacia la derecha | 1,4 s |
+| 22,5 y 52,5 | Arcoíris de ancho completo hacia la derecha | 2,4 s |
+| 15, 30, 45 y 60 | Fundido a los colores invertidos y de vuelta | 2 s |
+
+El efecto del segundo 60 ocupa también el inicio del minuto siguiente,
+con un solo pase en ese límite.
+
+Los efectos se dibujan sobre el perfil de la aplicación o del fondo activo.
+El fundido invertido lleva cada canal RGB hacia su complemento en un segundo
+y vuelve al perfil activo en otro segundo. El color de una tecla pulsada se
+mezcla con el efecto programado a medida que se desvanece. Cuando solo está
+disponible el perfil interno del teclado, el servicio usa negro como base de
+los efectos y el teclado recupera su perfil al terminar.
+
+Copia [wonder-effects.json](wonder-effects.json) a
+`~/.config/openrgb/wonder-effects.json` para personalizarlos.
+
+- Usa `"onKeyPress": false` para desactivar el efecto por tecla. Para el efecto
+  `"keyPressEffect": "fade"`, ajusta la pausa con `keyPressHoldSeconds` y el
+  fundido con `keyPressFadeSeconds`. Puedes recuperar las ráfagas con
+  `"keyPressEffect": "burst"` y ajustar su velocidad con `keyPressSpeed`.
+- Usa `"periodic": []` para desactivar los efectos programados. Cada entrada
+  define su intervalo (`intervalSeconds`), cuánto tarda en aparecer por
+  primera vez (`startAfterSeconds`, opcional) y su duración (`durationSeconds`).
+- `rainbowSweep` usa `width` para el ancho del arcoíris. Usa `0.42` para el
+  estrecho o `1.0` para el completo. `invertFade` divide su duración entre la
+  ida al color complementario y la vuelta al color activo. `scrollText` muestra
+  las letras mayúsculas A–Z y espacios de `text` con el color indicado en `color`.
+- Cuando dos efectos están programados para el mismo instante, el de mayor
+  `priority` reemplaza al de menor prioridad en ese turno. El valor implícito
+  es `0`. Los de igual prioridad se ejecutan uno después del otro.
+
+Aplica los cambios con `systemctl --user restart wonder-rgb.service`. Las ráfagas
+usan únicamente las pulsaciones que el WK75 comunica a Linux.
+
+## Probar un efecto en el teclado
+
+Con el servicio activo, ejecuta una de estas líneas para lanzar ese efecto
+en el momento y conservar la programación del ciclo automático.
+
+```sh
+# Fundido invertido
+systemctl --user kill --kill-whom=main --signal=SIGUSR1 wonder-rgb.service
+
+# Arcoíris corto
+systemctl --user kill --kill-whom=main --signal=SIGUSR2 wonder-rgb.service
+
+# Arcoíris de ancho completo
+systemctl --user kill --kill-whom=main --signal=SIGRTMIN+0 wonder-rgb.service
+```
