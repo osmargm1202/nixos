@@ -33,3 +33,14 @@ Explicitly requested experiments, such as testing Quickshell, may use custom
 builds within that experiment's scope. Generating configuration files, launchers
 and other small Nix derivations is expected and is not application compilation.
 Keep signature verification enabled; never weaken cache trust to obtain a binary.
+
+# Protected shared changes
+
+Do not remove or revert these when editing, rebasing or regenerating files
+(`tests/dota-stats-wifi.test.py` checks them):
+
+- `flake.nix` input `dota-stats` (private repo `osmargm1202/dota-stats`, the
+  `dota-stats` command and menu entry) and its package in `nixos/common.nix`.
+  Update it with `nix flake update dota-stats`, never by dropping the input.
+- `networking.networkmanager.wifi.powersave = false` in `nixos/common.nix`:
+  Wi-Fi power saving caused sudden ping spikes in games.
