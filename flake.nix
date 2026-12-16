@@ -144,7 +144,6 @@
             config.allowUnfree = true;
           };
           braveOrigin = import ./nixos/apps/brave-origin.nix { inherit inputs system; };
-          engram = pkgs.callPackage ./nixos/apps/engram.nix { };
           orgmPackages = import ./nixos/orgm/packages.nix { inherit pkgs; };
           fingerprintPackages = import ./nixos/hardware/fingerprint/synatudor.nix { inherit pkgs; };
         in
@@ -162,7 +161,6 @@
                 modules = [ ./nixos/hosts/hpelite/installer.nix ];
               }).config.system.build.isoImage;
             inherit
-              engram
               braveOrigin
               ;
             "brave-origin" = braveOrigin;
