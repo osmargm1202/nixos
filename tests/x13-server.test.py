@@ -14,6 +14,8 @@ projection = r'''s: let
     failedAssertions = map (a: a.message) (builtins.filter (a: !a.assertion) x.assertions);
     sortKey = x.boot.loader.systemd-boot.sortKey;
     marker = x.environment.etc."orgm/desktop-profile".text;
+    fixedDesktop = x.environment.etc ? "orgm-desktop/fixed";
+    wonder = x.home-manager.users.osmarg.systemd.user.services ? wonder-rgb;
     target = x.systemd.defaultUnit;
     timeout = x.boot.loader.timeout;
     mounts = builtins.mapAttrs (_: fs: { inherit (fs) device fsType options; }) x.fileSystems;
@@ -93,8 +95,10 @@ assert not any(server["graphical"].values()), server["graphical"]
 for name in ("gnome", "goa", "gdm", "xserver", "displayManager", "steam", "gamemode"):
     assert normal["graphical"][name], name
 assert not normal["graphical"]["sddm"]
-# The inherited GNOME configuration does not enable this standalone option.
-assert not normal["graphical"]["xwayland"]
+# The normal generation also offers Hyprland; the headless mode disables both.
+assert normal["graphical"]["xwayland"]
+assert normal["fixedDesktop"] and normal["wonder"]
+assert not server["fixedDesktop"] and not server["wonder"]
 assert not normal["graphical"]["gamescope"]
 assert not normal["graphical"]["gamescopeTty"]
 assert normal["flatpak"] and all(normal["installers"])

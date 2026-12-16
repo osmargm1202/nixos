@@ -23,6 +23,16 @@ mkHyprlandPlugin {
     inherit (source) rev hash;
   };
   buildInputs = [ lua5_4 ];
+  postPatch = lib.optionalString (hyprland.version == "0.57.2") ''
+    # Keep the native decoration renderer. The optional hyprbars transforms
+    # hook global GL calls and crash before the overview is opened.
+    substituteInPlace main.cpp \
+      --replace-fail '    OverviewWindow::initDecorationRenderer();' "" \
+      --replace-fail '    OverviewWindow::cleanupDecorationRenderer();' ""
+    substituteInPlace Window.cpp \
+      --replace-fail 'if (layer == DECORATION_LAYER_UNDER && isOverviewHyprbarDecoration(deco.get()))' \
+                     'if (rectHook && layer == DECORATION_LAYER_UNDER && isOverviewHyprbarDecoration(deco.get()))'
+  '';
   dontConfigure = true;
   enableParallelBuilding = true;
   buildPhase = ''

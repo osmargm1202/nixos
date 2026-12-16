@@ -354,6 +354,7 @@ export XDG_RUNTIME_DIR="$runtime"
 export XDG_STATE_HOME="$state"
 export PATH="$bin:$PATH"
 export HYPRLAND_INSTANCE_SIGNATURE='wallpaper-test-session'
+export ORGM_HYPR_SKWD_MARKER="$tmp/skwd-policy"
 export WALLPAPER_CLOSING="$tmp/wallpaper-closing"
 export HYPRCTL_BIN="$bin/hyprctl"
 export HYPRPAPER_BIN="$bin/hyprpaper"
@@ -582,5 +583,19 @@ esac
 assert_no_retired_engine_leaks
 ! grep -Fq 'hyprpaper unload' "$HYPRPAPER_CALLS" || fail 'helper attempted unsupported Hyprpaper unload IPC'
 kill -0 "$unrelated_pid" 2>/dev/null || fail 'wallpaper helper touched unrelated process'
+
+cat >"$bin/orgm-skwd-wallpaper" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$SKWD_CALLS"
+EOF
+chmod +x "$bin/orgm-skwd-wallpaper"
+export SKWD_CALLS="$tmp/skwd-calls"
+touch "$ORGM_HYPR_SKWD_MARKER"
+legacy_events="$(wc -l <"$WALLPAPER_EVENTS")"
+"$script" restore
+"$script" set "$custom" --monitor DP-1
+grep -Fxq 'restore' "$SKWD_CALLS" || fail 'base restore did not choose Skwd'
+grep -Fxq "set $custom --output DP-1" "$SKWD_CALLS" || fail 'monitor request did not reach Skwd'
+[[ "$(wc -l <"$WALLPAPER_EVENTS")" == "$legacy_events" ]] || fail 'Skwd request touched the legacy renderer'
 
 printf '%s\n' 'hypr-minimal-wallpaper: ok'

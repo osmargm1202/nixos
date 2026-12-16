@@ -57,7 +57,7 @@ in
       '';
     };
     orgm-hyprland-clipboard = { description = "Clipboard history"; command = "${pkgs.wl-clipboard}/bin/wl-paste --watch ${pkgs.cliphist}/bin/cliphist store"; };
-  } // lib.optionalAttrs (builtins.elem config.networking.hostName [ "orgm" "osmar" ]) {
+  } // lib.optionalAttrs ((config.orgm.desktopBaseline.enable or false) || builtins.elem config.networking.hostName [ "orgm" "osmar" ]) {
     orgm-hyprland-media-idle = { description = "Idle clock and media inhibitor"; command = "${home}/.local/bin/orgm-idle-clock daemon"; };
   })));
   environment.systemPackages = [ (import ../sway/quickshell.nix { inherit pkgs; }) pkgs.swaynotificationcenter pkgs.hyprshot pkgs.ffmpeg ];

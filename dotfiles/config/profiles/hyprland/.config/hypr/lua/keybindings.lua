@@ -9,7 +9,7 @@ local function bind_shell_actions(actions)
   local overrides = load_overrides and load_overrides() or {}
   local chords = {}
 
-  for _, profile in ipairs({ "base", "noctalia", "caelestia", "ml4w", "hyde" }) do
+  for _, profile in ipairs({ "base", "noctalia", "caelestia", "ml4w", "hyde", "minflair" }) do
     local keys = overrides[profile] or {}
     for _, action in ipairs(actions) do
       local chord = keys[action.name] or action.key
@@ -39,9 +39,19 @@ function M.setup(programs)
     return programs[name] or fallback
   end
 
+  local function toggle_split()
+    local workspace = hl.get_active_special_workspace() or hl.get_active_workspace()
+    local layout = workspace and workspace.tiled_layout
+    if layout == "scrolling" then
+      hl.dispatch(hl.dsp.layout("consume_or_expel prev"))
+    elseif layout == "dwindle" then
+      hl.dispatch(hl.dsp.layout("togglesplit"))
+    end
+  end
+
   -- Help / launchers.
   hl.bind(mainMod .. " + ALT + Y", hl.dsp.exec_cmd("orgm-send-youtube"))
-  hl.bind(mainMod .. " + ALT + F12", hl.dsp.exec_cmd("orgm-shell-preview"))
+  hl.bind(mainMod .. " + ALT + P", hl.dsp.exec_cmd("orgm-shell-hub"))
   hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("hypr-keybindings-help"))
   hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("kitty"))
   hl.bind(mainMod .. " + SHIFT + Return", hl.dsp.exec_cmd("kitty-servidores"))
@@ -72,12 +82,12 @@ function M.setup(programs)
   hl.bind(mainMod .. " + ALT + T", hl.dsp.exec_cmd("orgm-shell-preview appearance"))
   hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("orgm-shell-preview action themes"))
   hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd("orgm-shell-preview action import-themes"))
-  hl.bind(mainMod .. " + CTRL + R", hl.dsp.layout("togglesplit"))
+  hl.bind(mainMod .. " + CTRL + R", toggle_split)
   hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("firefox-open-tab --new-tab --prompt"))
   hl.bind(mainMod .. " + CTRL + M", hl.dsp.exec_cmd("hypr-rofi-open-file-dir"))
   hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("hypr-rofi-open-file-terminal"))
   hl.bind(mainMod .. " + CTRL + G", hl.dsp.exec_cmd("hypr-shader-menu"))
-  hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("firefox-tabs"))
+  hl.bind(mainMod .. " + SHIFT + Escape", hl.dsp.exec_cmd("firefox-tabs"))
   hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("hypr-rofi-calc"))
   hl.bind(mainMod .. " + CTRL + period", hl.dsp.exec_cmd("rofi-symbols"))
   hl.bind(mainMod .. " + ALT + E", hl.dsp.exec_cmd(program("power_menu", "wlogout_uniqe")))
@@ -111,7 +121,8 @@ function M.setup(programs)
   hl.bind(mainMod .. " + CTRL + O", hl.dsp.exec_cmd("orgm-osk toggle"))
 
   -- Window/session controls.
-  hl.bind(mainMod .. " + Tab", hl.dsp.focus({ last = true }))
+  hl.bind(mainMod .. " + Tab", overview.toggle("orgm-hyprland windows"), { description = "Workspace overview" })
+  hl.bind(mainMod .. " + Escape", hl.dsp.focus({ last = true }), { description = "Focus previous window" })
   overview.bind_navigation(mainMod)
   hl.bind(mainMod .. " + Q", hl.dsp.window.close())
   hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exec_cmd("hypr-kill-windows"))
@@ -121,7 +132,7 @@ function M.setup(programs)
   hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = 0 }))
   hl.bind(mainMod .. " + SHIFT + Space", hl.dsp.window.float({ action = "toggle" }))
   hl.bind(mainMod .. " + G", hl.dsp.group.toggle())
-  hl.bind(mainMod .. " + T", hl.dsp.layout("togglesplit"))
+  hl.bind(mainMod .. " + T", toggle_split, { description = "Toggle window split or column stacking" })
   hl.bind(mainMod .. " + CTRL + C", hl.dsp.window.center())
   hl.bind(mainMod .. " + R", hl.dsp.layout("colresize +conf"))
 

@@ -14,5 +14,11 @@ if [[ "$(hyprctl locked)" == true ]]; then
 fi
 
 # The idle timeout and suspend hook can both request a lock.
+locker=orgm-shell-preview
+if [[ -x /run/current-system/sw/bin/orgm-shell-hub ]]; then
+    locker=/run/current-system/sw/bin/orgm-shell-hub
+elif command -v orgm-shell-hub >/dev/null 2>&1; then
+    locker=orgm-shell-hub
+fi
 exec flock --nonblock --conflict-exit-code 0 --close \
-    "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/orgm-lock" orgm-shell-preview lock
+    "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/orgm-lock" "$locker" lock

@@ -83,7 +83,7 @@ in
       fi
     '';
 
-    home-manager.users.${userName} = { lib, ... }: {
+    home-manager.users.${userName} = { config, lib, ... }: {
       config = lib.mkMerge [
         {
           # Keep the upstream Flatpak and its updates. Install a reusable-window
@@ -121,6 +121,8 @@ in
           '';
         }
         (lib.mkIf discordEnabled {
+          xdg.dataFile."applications/com.discordapp.Discord.desktop".source =
+            "${config.home.path}/share/applications/com.discordapp.Discord.desktop";
           xdg.desktopEntries."com.discordapp.Discord" = {
             name = "Discord";
             genericName = "Internet Messenger";

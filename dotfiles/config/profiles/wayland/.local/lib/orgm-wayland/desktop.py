@@ -511,7 +511,8 @@ def shell_picker():
     home = Path.home()
     config = Path(os.environ.get('XDG_CONFIG_HOME', home/'.config'))
     runtime = Path(os.environ['XDG_RUNTIME_DIR'])
-    previews = config/'quickshell/orgm-wallpapers/shell-previews'
+    menu_config = Path(os.environ.get('ORGM_SHELL_HUB_CONFIG', config/'quickshell/orgm-wallpapers'))
+    previews = menu_config/'shell-previews'
     wallpaper = (runtime/'hypr-current-wallpaper').resolve()
     if not wallpaper.is_file() or wallpaper.suffix.lower() not in {'.png', '.jpeg', '.jpg', '.webp', '.avif'}:
         wallpaper = config/'waybar-hypr/orgm-hypr.png'
@@ -529,6 +530,12 @@ def shell_picker():
         hyde_preview = data/'orgm-shell-trials/packages/hyde/preview.png'
     if hyde_preview.is_file():
         items.append(('hyde', 'HyDE', hyde_preview))
+    minflair = Path(os.environ.get('ORGM_MINFLAIR_ASSETS', '/etc/orgm-hyprland/minflair'))
+    if not (minflair/'quickshell/shell.qml').is_file():
+        data = Path(os.environ.get('XDG_DATA_HOME', home/'.local/share'))
+        minflair = data/'orgm-shell-trials/packages/minflair'
+    if (minflair/'quickshell/shell.qml').is_file():
+        items.append(('minflair', 'MinFlair', minflair/'preview.webp'))
     handled, selection = SWAY['graphical_selection'](catalog(
         'shells', current=current,
         items=[dict(path=key, name=name, url=preview.as_uri()) for key, name, preview in items],

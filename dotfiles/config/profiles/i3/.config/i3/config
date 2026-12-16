@@ -9,6 +9,7 @@ set_from_resource $bar_font orgm.i3.barFont JetBrainsMono Nerd Font 11
 
 # Selected program integrations and user-specific behavior live here.
 include ~/.config/i3/config.d/*.conf
+include ~/.config/i3/local.d/*.conf
 
 font pango:JetBrainsMono Nerd Font 11
 floating_modifier $mod

@@ -13,6 +13,8 @@ ml4w=/etc/orgm-hyprland/ml4w
 ml4w_qt=/etc/orgm-hyprland/ml4w-qt
 [[ -d "$ml4w" ]] || ml4w="$root/packages/ml4w"
 [[ -d "$ml4w_qt" ]] || ml4w_qt="$root/packages/ml4w-qt5compat"
+minflair="${ORGM_MINFLAIR_ASSETS:-/etc/orgm-hyprland/minflair}"
+[[ -d "$minflair" ]] || minflair="$root/packages/minflair"
 
 report() {
   printf '%s\n' "$*" >&2
@@ -41,12 +43,33 @@ profile_command() {
       program=( "$(command -v orgm-hyde)" start )
       [[ -x /etc/orgm-hyprland/hyde/bin/awww || -x "$root/packages/hyde/bin/awww" ]] || return 1
       ;;
+    minflair)
+      program=( "$(command -v qs)" --path "$minflair/quickshell" )
+      [[ -r "$minflair/quickshell/shell.qml" && -x "$minflair/bin/awww-daemon" ]] || return 1
+      ;;
   esac
   test -x "${program[0]}"
 }
 
 configure_profile() {
   case "$1" in
+    minflair)
+      export ORGM_MINFLAIR_HOST_HOME="$HOME"
+      local host_data="${XDG_DATA_HOME:-$HOME/.local/share}"
+      local pictures="${XDG_PICTURES_DIR:-$HOME/Pictures}"
+      local preferences
+      export HOME="$state/minflair" PATH="$minflair/bin:$PATH"
+      export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
+      export XDG_DATA_DIRS="$host_data:$host_data/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+      export XDG_PICTURES_DIR="$pictures" GSETTINGS_BACKEND=memory
+      mkdir -p "$XDG_CONFIG_HOME/minflair" "$XDG_CACHE_HOME/"{awww,quickshell} "$HOME/Pictures"
+      preferences="$(mktemp "$XDG_CONFIG_HOME/minflair/.preferences.XXXXXX")"
+      cat "$minflair/disabled-components" >"$preferences"
+      mv -T "$preferences" "$XDG_CONFIG_HOME/minflair/preferences.conf"
+      if [[ -d "$pictures/Wallpapers" && ! -e "$HOME/Pictures/Wallpapers" && ! -L "$HOME/Pictures/Wallpapers" ]]; then
+        ln -s "$pictures/Wallpapers" "$HOME/Pictures/Wallpapers"
+      fi
+      ;;
     noctalia)
       mkdir -p "$XDG_CONFIG_HOME/noctalia"
       # Retire the previously generated Skwd integration, preserving GUI settings.
@@ -417,6 +440,7 @@ switch_profile() {
       --setenv=HYPRLAND_INSTANCE_SIGNATURE="$HYPRLAND_INSTANCE_SIGNATURE" \
       --setenv=WAYLAND_DISPLAY="${WAYLAND_DISPLAY:?}" \
       --setenv=XDG_CURRENT_DESKTOP=Hyprland \
+      --setenv="ORGM_MINFLAIR_ASSETS=$minflair" \
       "$0" run "$requested"
   else
     "$0" restore
@@ -474,6 +498,28 @@ start_profile() {
     ) &
   fi
   if [[ "$profile" == noctalia ]]; then watch_noctalia_appearance "$host_config" & fi
+  if [[ "$profile" == minflair ]]; then
+    awww-daemon --namespace orgm-minflair &
+    (
+      local background attempt
+      local saved="$XDG_CACHE_HOME/quickshell/current_wallpaper"
+      if [[ -s "$saved" ]]; then
+        background="$(<"$saved")"
+        [[ "$background" == /* ]] || background="$HOME/Pictures/Wallpapers/$background"
+      else
+        background="$(readlink -f "$XDG_RUNTIME_DIR/hypr-current-wallpaper" || true)"
+      fi
+      if [[ -f "${background:-}" ]]; then
+        for attempt in {1..30}; do
+          if awww query --namespace orgm-minflair >/dev/null 2>&1; then
+            awww img --namespace orgm-minflair --transition-type none "$background"
+            break
+          fi
+          sleep .1
+        done
+      fi
+    ) &
+  fi
   printf '%s\n' "$profile" > "$mode_file"
   exec "${program[@]}"
 }
@@ -538,6 +584,18 @@ shell_action() {
           exec orgm-hyde "$action" ;;
       esac
       ;;
+    minflair)
+      profile_command minflair
+      case "$action" in
+        launcher) exec "${program[@]}" ipc call widgets toggle launcher ;;
+        control) exec "${program[@]}" ipc call widgets toggle controlCenter ;;
+        caffeine) exec "${program[@]}" ipc call displayProfile toggleCaffeine ;;
+        themes) exec "${program[@]}" ipc call widgets toggle minflair_settings ;;
+        wallpaper) exec "${program[@]}" ipc call widgets toggle wallpaper ;;
+        wallpaper-random) exec "${program[@]}" ipc call wallpaper shuffle ;;
+        screenshot) exec "${program[@]}" ipc call widgets toggle screenshot ;;
+      esac
+      ;;
   esac
   if [[ "$action" == lock ]]; then exec hyprlock; fi
   if [[ -n "$fallback" ]]; then exec sh -c "$fallback"; fi
@@ -555,7 +613,7 @@ ml4w_rofi_config() {
 
 case "${1:-menu}" in
   menu) exec orgm-hyprland-desktop shells ;;
-  base|noctalia|caelestia|ml4w|hyde) switch_profile "$1" ;;
+  base|noctalia|caelestia|ml4w|hyde|minflair) switch_profile "$1" ;;
   run) start_profile "$2" ;;
   action) shell_action "$2" "${3:-}" ;;
   appearance) appearance "$(current_mode)" "${2:-menu}" ;;
@@ -578,5 +636,5 @@ case "${1:-menu}" in
       fi
     fi
     ;;
-  *) printf '%s\n' 'Uso: orgm-shell-preview [menu|base|noctalia|caelestia|ml4w|hyde]' >&2; exit 2 ;;
+  *) printf '%s\n' 'Uso: orgm-shell-preview [menu|base|noctalia|caelestia|ml4w|hyde|minflair]' >&2; exit 2 ;;
 esac

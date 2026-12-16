@@ -33,6 +33,7 @@ for _, game_mode in ipairs({ false, true }) do
     "waybar", "rofi", "nwg-dock", "nwg-dock-hyprland",
     "noctalia-bar-default", "noctalia-panel", "noctalia-attached-panel", "noctalia-dock",
     "caelestia-drawers", "ml4w-statusbar", "ml4w-sidebar", "ml4w-dock",
+    "minflair-bar", "minflair-convex", "minflair-widget",
   }) do
     assert(glass_layers[namespace], namespace .. " must be eligible for glass")
   end

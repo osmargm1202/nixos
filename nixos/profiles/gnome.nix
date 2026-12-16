@@ -1,13 +1,17 @@
-{ lib, pkgs, ... }:
+{ config ? { }, lib, pkgs, userName ? "osmarg", ... }:
 
 let
+  desktopBaseline = config.orgm.desktopBaseline.enable or false;
   # These two versions load on Shell 51, but their published metadata omits it.
   # Reuse the packaged files and keep the Shell's version validation enabled.
   allowShell51 = testedVersion: extension:
     if lib.versions.major pkgs.gnome-shell.version != "51" || extension.version != testedVersion then
       extension
     else
-      pkgs.runCommand "${extension.name}-shell51" { nativeBuildInputs = [ pkgs.jq ]; } ''
+      pkgs.runCommand "${extension.name}-shell51" {
+        nativeBuildInputs = [ pkgs.jq ];
+        passthru = { inherit (extension) extensionUuid; };
+      } ''
         mkdir -p "$out"
         cp -rs ${extension}/. "$out/"
         metadata="share/gnome-shell/extensions/${extension.extensionUuid}/metadata.json"
@@ -15,6 +19,11 @@ let
         rm "$out/$metadata"
         jq '."shell-version" |= (. + ["51"] | unique)' "${extension}/$metadata" > "$out/$metadata"
       '';
+  extensions = with pkgs.gnomeExtensions; [
+    user-themes appindicator caffeine removable-drive-menu system-monitor dash-to-dock
+    (allowShell51 "13" pip-on-top) tiling-shell clipboard-indicator easy-docker-containers
+    blur-my-shell (allowShell51 "9" background-logo) veil burn-my-windows
+  ];
 in
 {
   imports = [
@@ -88,23 +97,9 @@ in
     gnome-network-displays
     yaru-remix-theme
 
-    # Stable-ish GNOME extensions
-    gnomeExtensions.user-themes
-    gnomeExtensions.appindicator
-    gnomeExtensions.caffeine
-    gnomeExtensions.removable-drive-menu
-    gnomeExtensions.system-monitor
-    gnomeExtensions.dash-to-dock
-    (allowShell51 "13" gnomeExtensions.pip-on-top)
-    gnomeExtensions.tiling-shell
-    gnomeExtensions.clipboard-indicator
-    gnomeExtensions.easy-docker-containers
+  ] ++ lib.optionals (!desktopBaseline) (extensions ++ [ gnomeExtensions.gnome-40-ui-improvements ]);
 
-    # Visual / experimental: first disable if Shell stutters
-    gnomeExtensions.blur-my-shell
-    (allowShell51 "9" gnomeExtensions.background-logo)
-    gnomeExtensions.gnome-40-ui-improvements
-    gnomeExtensions.veil
-    gnomeExtensions.burn-my-windows
-  ];
+  home-manager.users.${userName} = lib.mkIf desktopBaseline {
+    home.packages = extensions;
+  };
 }

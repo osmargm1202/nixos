@@ -29,7 +29,9 @@ in
       (pkgs.chromium.override { enableWideVine = true; })
     ];
 
-    home-manager.users.${userName} = {
+    # A disconnected FUSE overlay has repeatedly made the Chromium profile
+    # unreadable on Osmar. Keep its profile directly on disk.
+    home-manager.users.${userName} = lib.mkIf (config.networking.hostName != "osmar") {
       xdg.configFile."psd/psd.conf".text = ''
         BROWSERS=(chromium)
       '';

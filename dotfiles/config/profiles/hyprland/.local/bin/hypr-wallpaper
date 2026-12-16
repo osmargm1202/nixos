@@ -695,7 +695,7 @@ select_random() {
   printf '%s' "$selected"
 }
 
-random() {
+random_selection() {
   local type=static directory selected
   if [[ "${1:-}" == --type ]]; then
     [[ $# -ge 2 ]] || usage
@@ -712,7 +712,7 @@ random() {
     printf 'hypr-wallpaper: no hay fondos %s en: %s\n' "$type" "$directory" >&2
     return 1
   }
-  set_global "$selected"
+  printf '%s' "$selected"
 }
 
 random_menu() {
@@ -744,6 +744,39 @@ case "${1:-}" in
     ;;
 esac
 
+# Route base-profile requests before taking the legacy state lock. Skwd hides
+# the old surfaces through this same helper once its new wallpaper is ready.
+shell_mode_file="$runtime_dir/orgm-shell-preview.mode"
+if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" && -f "${ORGM_HYPR_SKWD_MARKER:-/etc/orgm-hyprland/skwd-wall}" ]] &&
+   [[ ! -s "$shell_mode_file" || "$(<"$shell_mode_file")" == base ]]; then
+  case "${1:-}" in
+    restore)
+      [[ $# -eq 1 ]] || usage
+      exec orgm-skwd-wallpaper restore
+      ;;
+    set)
+      case "$#" in
+        2)
+          wallpaper="$(canonical_wallpaper "$2")" || exit 1
+          exec orgm-skwd-wallpaper set "$wallpaper"
+          ;;
+        4)
+          [[ "$3" == --monitor ]] || usage
+          validate_monitor "$4" || exit 1
+          wallpaper="$(canonical_wallpaper "$2")" || exit 1
+          exec orgm-skwd-wallpaper set "$wallpaper" --output "$4"
+          ;;
+        *) usage ;;
+      esac
+      ;;
+    random)
+      shift
+      wallpaper="$(random_selection "$@")" || exit 1
+      exec orgm-skwd-wallpaper set "$wallpaper"
+      ;;
+  esac
+fi
+
 mkdir -p "$state_dir" "$monitor_state_dir" "$monitor_video_pid_dir" "$session_runtime_dir" "$session_monitor_video_pid_dir"
 # Lock the state directory itself: unlike `> wallpaper.lock`, this cannot
 # follow and truncate a stale or malicious lock-file symlink.
@@ -768,7 +801,8 @@ case "${1:-}" in
     ;;
   random)
     shift
-    random "$@"
+    wallpaper="$(random_selection "$@")" || exit 1
+    set_global "$wallpaper"
     ;;
   *) usage ;;
 esac

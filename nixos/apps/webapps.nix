@@ -7,6 +7,10 @@
 }:
 let
   enabled = builtins.elem "webapps" config.orgm.user.programs;
+  nativeChatGPT = builtins.elem "chatgpt-desktop" config.orgm.user.programs;
+  nativeClaude = builtins.elem "claude-desktop" config.orgm.user.programs;
+  claudeDesktop = import ../packages/claude-desktop.nix { inherit pkgs; };
+  claudeDesktopId = "com.anthropic.Claude.desktop";
   selectedIds = config.orgm.user.webapps;
   catalog = import ./webapps.catalog.nix;
   chromium = pkgs.chromium.override { enableWideVine = true; };
@@ -128,7 +132,7 @@ let
     }
   ) checkedApps;
   migratePins = origin || sessionSpecific;
-  pinMap = lib.listToAttrs (
+  browserPins = lib.listToAttrs (
     (if originBrowser then [
       (lib.nameValuePair "firefox" "brave-origin")
       (lib.nameValuePair "chromium-browser" "brave-origin")
@@ -152,17 +156,33 @@ let
       )
     ) checkedApps
   );
+  pinMap = browserPins // lib.optionalAttrs nativeChatGPT {
+    orgm-webapp-chatgpt = "chatgpt";
+    "brave-chatgpt.com__-Default" = "chatgpt";
+    "chrome-chatgpt.com__-Default" = "chatgpt";
+  } // lib.optionalAttrs nativeClaude {
+    orgm-webapp-claude = "com.anthropic.Claude";
+    "brave-claude.ai__-Default" = "com.anthropic.Claude";
+    "chrome-claude.ai__-Default" = "com.anthropic.Claude";
+  };
 in
 {
   config = lib.mkIf enabled {
+    xdg.mime.defaultApplications."x-scheme-handler/claude" =
+      lib.mkIf nativeClaude [ claudeDesktopId ];
     home-manager.users.${userName} = { config, lib, ... }: {
-      home.packages = map (app: app.launcher) webapps;
+      home.packages = map (app: app.launcher) webapps
+        ++ lib.optional nativeChatGPT pkgs.chatgpt
+        ++ lib.optional nativeClaude claudeDesktop;
+      xdg.dataFile."applications/${claudeDesktopId}" = lib.mkIf nativeClaude {
+        source = "${claudeDesktop}/share/applications/${claudeDesktopId}";
+      };
       xdg.desktopEntries = lib.listToAttrs (map (app: app.entry) webapps);
       home.file = lib.mkIf migratePins (lib.listToAttrs (map (app:
         lib.nameValuePair ".local/share/applications/${app.entry.name}.desktop" {
           source = "${config.home.path}/share/applications/${app.entry.name}.desktop";
         }) webapps));
-      home.activation.browserLauncherPins = lib.mkIf migratePins (
+      home.activation.browserLauncherPins = lib.mkIf (migratePins || nativeChatGPT || nativeClaude) (
         lib.hm.dag.entryAfter [ "linkGeneration" ] ''
           $DRY_RUN_CMD ${pkgs.coreutils}/bin/env PATH=${lib.makeBinPath [ pkgs.glib ]}:$PATH \
             ${lib.optionalString gnome "GSETTINGS_SCHEMA_DIR=${pkgs.gnome-shell}/share/gsettings-schemas/${pkgs.gnome-shell.name}/glib-2.0/schemas"} \

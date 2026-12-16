@@ -24,13 +24,32 @@ no mediante un proceso asíncrono al iniciar. Se conserva scrolling y la vista
 vertical a escala 0.5. Flechas y Enter permiten elegir otra ventana; también
 se puede hacer clic en la vista.
 
-Si el plugin no está disponible o su dispatcher falla, ambos atajos conservan
-el selector Quickshell anterior. **Sway sigue usando su selector actual**:
-este plugin depende de las API internas de Hyprland y no funciona en Sway.
+Osmar, X13 y Envy usan el selector de ventanas de Quickshell por un fallo
+del renderer de ScrollOverview. Sway usa su propio selector.
 El perfil personal instala HyprGlass 1.2.0 contra el mismo Hyprland 0.57.2.
 El modo gaming desactiva el efecto. Win+Shift+Espacio alterna flotante/mosaico.
 
-HyDE aparece en Win+Alt+F12. Win+Shift+T abre su selector de temas instalados
+En Osmar, X13 y Envy, la generación de NixOS instala el selector de shells
+y Home Manager configura Win+Alt+P. El módulo
+`nixos/profiles/personal-desktop-baseline.nix` publica los archivos comunes
+en `/etc/orgm-desktop/fixed` y los actualiza en cada activación. Incluye los
+atajos, scripts, menús, bloqueo y configuración base de Hyprland, Sway e i3.
+GNOME usa los módulos compartidos de Home Manager y dconf. Una instalación
+nueva inicializa los archivos de las sesiones desde la generación.
+
+Los archivos de hardware declarados van en `nixos/hosts/<equipo>` y
+`dotfiles/config/hosts/<equipo>`. Los monitores y workspaces configurados
+desde NWG Displays, las salidas de Sway, los perfiles Autorandr, los fondos,
+los colores generados y los pines siguen siendo editables. Si una activación
+reemplaza una edición local de un archivo fijo, guarda la versión anterior
+en `~/.local/state/orgm-desktop/fixed/backups/`. Para cambiar un archivo fijo
+en los tres equipos, modifica su fuente y ejecuta `nh os switch`.
+Los ajustes adicionales por equipo pueden vivir en `hypr/local.lua`,
+`sway/local.d/*.conf` e `i3/local.d/*.conf` dentro de `~/.config`.
+El perfil base de Hyprland usa Skwd Wall y retira las superficies antiguas
+cuando Skwd ya tiene un fondo. El bloqueo base usa Hyprlock.
+
+HyDE aparece en el selector. Win+Shift+T abre su selector de temas instalados
 y Win+Ctrl+T abre el importador oficial en Kitty. Win+P abre el selector de
 fondos con miniaturas. Win+V abre el historial de HyDE y Win+Shift+P
 captura una región, la copia y abre Swappy. La integración aplica

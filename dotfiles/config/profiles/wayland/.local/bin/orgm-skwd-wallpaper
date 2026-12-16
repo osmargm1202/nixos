@@ -48,6 +48,10 @@ hide_legacy_wallpaper() {
 case "${1:-open}" in
   --available) command -v skwd-wall-v2 >/dev/null && command -v skwd-walld >/dev/null ;;
   restore)
+    mode_file="${XDG_RUNTIME_DIR:-/run/user/$UID}/orgm-shell-preview.mode"
+    if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" && -s "$mode_file" && "$(<"$mode_file")" != base ]]; then
+      exit 0
+    fi
     if "$declared"; then "$0" --available || exit 1; fi
     if { "$declared" || [[ -f "$enabled" ]]; } && "$0" --available; then
       start
@@ -63,6 +67,13 @@ case "${1:-open}" in
       hide_legacy_wallpaper
     fi
     ;;
+  set)
+    shift
+    start
+    wait_ready
+    skwd-helm apply "$@"
+    hide_legacy_wallpaper
+    ;;
   stop)
     rm -f "$enabled"
     "$0" suspend
@@ -74,8 +85,10 @@ case "${1:-open}" in
     fi
     ;;
   random)
-    systemctl --user --quiet is-active orgm-skwd-wallpaper.service
-    exec skwd-helm random
+    start
+    wait_ready
+    skwd-helm random
+    hide_legacy_wallpaper
     ;;
   open)
     start
@@ -83,7 +96,7 @@ case "${1:-open}" in
     wait_ready
     mkdir -p "$state"
     touch "$enabled"
-    hide_legacy_wallpaper
+    "$0" restore
     exec skwd-wall-v2
     ;;
   *) exit 2 ;;

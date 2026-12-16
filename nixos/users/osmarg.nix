@@ -5,6 +5,9 @@
   hostName ? "",
   ...
 }:
+let
+  nativeAIDesktop = role == "desktop" && builtins.elem hostName [ "x13" "osmar" "envy" ];
+in
 {
   # Peer-change polling and desktop alerts are independent of the VPN.
   orgm.tailscale.peerNotifications.enable = false;
@@ -36,7 +39,8 @@
       "flatpak"
       "deskflow"
     ] ++ lib.optional (builtins.elem hostName [ "orgm" "osmar" ]) "sunshine"
-      ++ lib.optional (hostName != "envy") "nextcloud";
+      ++ lib.optional (hostName != "envy") "nextcloud"
+      ++ lib.optionals nativeAIDesktop [ "chatgpt-desktop" "claude-desktop" ];
 
     # Preserve Osmarg's explicit existing startup choices, not host defaults.
     # Background services do not need trays. ORGM's Sunshine has its own unit.
@@ -73,7 +77,7 @@
       "com.github.johnfactotum.Foliate"
     ];
 
-    webapps = [
+    webapps = lib.filter (id: !nativeAIDesktop || !(builtins.elem id [ "chatgpt" "claude" ])) [
       "youtube"
       "youtube-kids"
       "netflix"

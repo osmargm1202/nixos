@@ -41,9 +41,7 @@ def main():
                 wallpaper = (game_mode, skwd, ['orgm-shell-preview', 'appearance-restore']) if declared_wallpaper else (legacy, skwd, game_mode)
                 for command in (*wallpaper, ['hypr-display-targets', 'ensure']):
                     try:
-                        result = subprocess.run(command, check=False)
-                        if declared_wallpaper and command == skwd and result.returncode:
-                            subprocess.run(legacy, check=False)
+                        subprocess.run(command, check=False)
                     except OSError as error:
                         print('orgm-hyprland-session:', error, file=sys.stderr)
                 subprocess.run(['systemctl', '--user', 'start', 'orgm-hyprland-session.target'], check=True)

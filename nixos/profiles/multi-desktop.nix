@@ -70,11 +70,11 @@ in
             [Default Applications]
             inode/directory=thunar.desktop;
           '';
-          home.activation.additionalDesktopDotfiles = lib.hm.dag.entryAfter [ "orgmDotBootstrap" ] (
+          home.activation.additionalDesktopDotfiles = lib.mkIf (!(config.orgm.desktopBaseline.enable or false)) (lib.hm.dag.entryAfter [ "orgmDotBootstrap" ] (
             lib.concatMapStringsSep "\n" (profile: ''
               $DRY_RUN_CMD ${dotfiles}/bin/orgm-dot --profile ${profile} bootstrap
             '') (lib.remove profileName [ "hyprland" "sway" ])
-          );
+          ));
         };
     })
     {

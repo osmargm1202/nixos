@@ -1,5 +1,4 @@
-# Package/service integration only. Dotfiles are read from the checkout by
-# orgm-dot at runtime, seeded once as writable copies, and updated explicitly.
+# orgm-dot seeds writable copies at activation. Explicit updates use the checkout.
 { config, pkgs, lib, userName ? "osmarg", profileName ? "hyprland", ... }:
 let
   hostName = config.networking.hostName;
@@ -28,6 +27,13 @@ let
   });
   orgmaiPackage = pkgs.callPackage ./orgm/orgm-ai.nix { };
   dotPackage = pkgs.callPackage ./orgm/orgm-dot.nix { };
+  personalHyprland = config.orgm.hyprland.personalSession or false;
+  desktopBaseline = config.orgm.desktopBaseline.enable or false;
+  dotfilesSeed = pkgs.runCommand "orgm-dot-generation-seed" { } ''
+    mkdir -p "$out/dotfiles"
+    cp -r ${../dotfiles/apps} "$out/dotfiles/apps"
+    cp -r ${../dotfiles/config} "$out/dotfiles/config"
+  '';
   contextJSON = builtins.toJSON {
     repository = config.orgm.dotfiles.repository;
     user = userName;
@@ -182,7 +188,12 @@ in {
       # Later activations are a no-op for already initialized applications.
       home.activation.orgmDotBootstrap = lib.hm.dag.entryBetween
         [ "linkGeneration" ] [ "writeBoundary" ] ''
-          $DRY_RUN_CMD ${dotPackage}/bin/orgm-dot --context ${contextFile} bootstrap
+          $DRY_RUN_CMD ${dotPackage}/bin/orgm-dot --context ${contextFile} \
+            ${lib.optionalString personalHyprland "--repo ${dotfilesSeed}"} bootstrap
+          ${lib.concatMapStringsSep "\n" (profile: ''
+            $DRY_RUN_CMD ${dotPackage}/bin/orgm-dot --context ${contextFile} \
+              --repo ${dotfilesSeed} --profile ${profile} bootstrap
+          '') (lib.remove profileName (if desktopBaseline then [ "hyprland" "sway" "i3" ] else lib.optional personalHyprland "hyprland"))}
         '';
 
       # Steam writes desktop launchers to ~/Desktop; no non-Steam user needs

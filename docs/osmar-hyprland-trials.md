@@ -2,7 +2,7 @@
 
 En Hyprland y Sway, Win+rueda cambia de espacio. En ORGM y Sway, Win+P abre Skwd Wall. El servicio restaura los fondos elegidos al volver a ORGM. `orgm-skwd-wallpaper stop` vuelve al motor de fondos anterior de ORGM.
 
-En Hyprland, `Win+Alt+F12` abre el selector de ORGM, Noctalia, el fork personal de Caelestia y ML4W. Comparten la configuración del compositor. El selector inicia el shell elegido en una unidad de sesión y restaura los servicios de ORGM al volver a la base. [Shell Hub](https://github.com/Snowblind019/Shell-Hub) [Fork de Caelestia](https://github.com/osmargm1202/shell)
+En Hyprland, `Win+Alt+P` abre el selector de shells. Los perfiles comparten la configuración del compositor. El selector inicia el shell elegido en una unidad de sesión y restaura los servicios de ORGM al volver a la base. [Shell Hub](https://github.com/Snowblind019/Shell-Hub) [Fork de Caelestia](https://github.com/osmargm1202/shell)
 
 ORGM conserva sus fondos por monitor en Skwd Wall. Noctalia, Caelestia y ML4W arrancan con su propio fondo después de detener el motor de ORGM. Las preferencias de cada shell se conservan en `~/.local/state/orgm-shell-trials/`.
 

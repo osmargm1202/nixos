@@ -17,11 +17,11 @@ let
     hyprland = hyprlandPackage;
     inherit (hyprlandPkgs.hyprlandPlugins) mkHyprlandPlugin;
   };
-  # On Osmar, ScrollOverview crashes the 0.57.2 renderer during physical login.
-  disableScrollOverview = personalSession && config.networking.hostName == "osmar";
   dockPackage = import ./nwg-dock.nix { inherit pkgs inputs; };
   waybarPackage = import ./waybar.nix { inherit pkgs; };
+  shellHub = import ./shell-hub.nix { inherit pkgs; };
   multiDesktop = config.orgm.multiDesktop.enable or false;
+  desktopBaseline = config.orgm.desktopBaseline.enable or false;
 in
 {
   imports = [
@@ -31,10 +31,12 @@ in
     ./desktop-session.nix
     { options.orgm.hyprland.personalSession = lib.mkEnableOption "ORGM Hyprland with per-monitor workspaces and Skwd Wall"; }
   ];
-  environment.etc."scrolloverview.so" = lib.mkIf (config.programs.hyprland.enable && !disableScrollOverview) {
+  environment.etc."scrolloverview.so" = lib.mkIf (config.programs.hyprland.enable && !desktopBaseline) {
     source = "${scrollOverviewPackage}/lib/libscrolloverview.so";
   };
-  environment.etc."orgm-hyprland/disable-scrolloverview" = lib.mkIf disableScrollOverview { text = ""; };
+  # Use the same Quickshell overview on the personal desktops after a renderer
+  # crash in the native plugin. Old local plugin builds must also stay unloaded.
+  environment.etc."orgm-hyprland/disable-scrolloverview" = lib.mkIf desktopBaseline { text = ""; };
   environment.etc."orgm-hyprland/hyprfocus.so" = lib.mkIf personalSession {
     source = "${hyprlandPkgs.hyprlandPlugins.hyprfocus}/lib/libhyprfocus.so";
   };
@@ -58,6 +60,9 @@ in
   };
   environment.etc."orgm-hyprland/hyde" = lib.mkIf personalSession {
     source = import ./hyde-shell-hub.nix { inherit pkgs; };
+  };
+  environment.etc."orgm-hyprland/minflair" = lib.mkIf personalSession {
+    source = import ./minflair-shell-hub.nix { inherit pkgs; };
   };
 
   services.xserver.enable = false;
@@ -131,7 +136,7 @@ in
   };
 
   home-manager.users.${userName} =
-    { lib, pkgs, ... }:
+    { lib, pkgs, ... }@hm:
     let
       mimeAppsDefaults = pkgs.writeText "mimeapps-defaults.list" ''
         [Default Applications]
@@ -156,6 +161,12 @@ in
       '';
     in
     {
+      home.activation.hyprlandShellHub = lib.mkIf (personalSession && !desktopBaseline) (lib.hm.dag.entryAfter [ "orgmDotBootstrap" ] ''
+        $DRY_RUN_CMD ${pkgs.python3}/bin/python3 ${./shell-hub-keybinding.py} \
+          "${hm.config.xdg.configHome}/hypr" \
+          ${../../../dotfiles/config/profiles/hyprland/.config/hypr}
+      '');
+
       dconf.settings = lib.mkIf (builtins.elem config.networking.hostName [ "orgm" "osmar" ]) {
         "org/gnome/desktop/interface" = {
           font-name = "Sans 11";
@@ -300,6 +311,7 @@ in
     pulsemixer
     (if multiDesktop then lib.hiPrio waybarPackage else waybarPackage)
   ] ++ lib.optionals personalSession [
+    shellHub
     inputs.skwd-wall.packages.${pkgs.stdenv.hostPlatform.system}.default
     (import ./caelestia-orgm.nix { inherit pkgs; })
     pkgs.noctalia

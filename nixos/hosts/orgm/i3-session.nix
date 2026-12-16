@@ -7,7 +7,8 @@
   ...
 }:
 let
-  enabled = profileName == "hyprland" && config.programs.hyprland.enable;
+  sharedDesktop = config.orgm.desktopBaseline.enable or false;
+  enabled = (profileName == "hyprland" || sharedDesktop) && config.programs.hyprland.enable;
   # Reuse the existing profile's packages, services and personal integrations.
   # Its system-wide desktop/default/greeter settings belong to standalone i3.
   existing = import ../../profiles/i3/i3.nix {
@@ -241,8 +242,7 @@ let
       (lib.concatStringsSep "\n" minimalLines)
     + ''
 
-      # Desktop size for streaming (Sunshine also sets it per client).
-      bindsym $mod+F11 exec --no-startup-id ${resolutionMenu}
+      ${lib.optionalString sunshineEnabled "bindsym $mod+F11 exec --no-startup-id ${resolutionMenu}"}
       exec --no-startup-id ${lib.getExe wallpaper} --restore
       bindsym $mod+Mod1+w exec --no-startup-id ${lib.getExe wallpaper} --random
 
@@ -259,7 +259,10 @@ let
       pkgs.coreutils
     ];
     text = ''
-      export ORGM_I3_CONFIG=${i3Config}
+      export ORGM_I3_CONFIG="''${XDG_CONFIG_HOME:-$HOME/.config}/i3/orgm-minimal.conf"
+      if [[ ! -f "$ORGM_I3_CONFIG" ]]; then
+        export ORGM_I3_CONFIG=${i3Config}
+      fi
     ''
     + lib.optionalString config.services.displayManager.gdm.enable (
       builtins.readFile ../../profiles/i3/gdm-session.sh
@@ -285,7 +288,7 @@ let
 in
 {
   imports = [ ../../profiles/i3/game-activation.nix ];
-  options = lib.optionalAttrs (profileName == "hyprland") existing.options;
+  options = existing.options;
   config = lib.mkIf enabled {
     services.sunshine.settings = lib.mkIf sunshineEnabled {
       adapter_name = "/dev/dri/card1";
@@ -298,10 +301,12 @@ in
     # launcher is too late: PAM's global Wayland value selects the wrong path.
     environment.sessionVariables.XDG_SESSION_TYPE = lib.mkForce null;
     # On this host, S3 can resume userspace while both NVIDIA outputs stay dark.
-    environment.etc."systemd/sleep.conf.d/90-orgm-s2idle.conf".text = ''
-      [Sleep]
-      MemorySleepMode=s2idle
-    '';
+    environment.etc."systemd/sleep.conf.d/90-orgm-s2idle.conf" = lib.mkIf (builtins.elem config.networking.hostName [ "orgm" "osmar" ]) {
+      text = ''
+        [Sleep]
+        MemorySleepMode=s2idle
+      '';
+    };
     services.xserver.enable = lib.mkOverride 90 true;
     services.xserver.desktopManager.xterm.enable = false;
     services.displayManager.sessionPackages = [ desktop ];
@@ -315,8 +320,7 @@ in
       ++ [
         desktop
         session
-        resolution
-      ];
+      ] ++ lib.optional sunshineEnabled resolution;
     programs.xfconf.enable = true;
     programs.i3lock.enable = true;
     xdg.portal.config.i3.default = [ "gtk" ];
@@ -388,9 +392,9 @@ in
               ${lib.escapeShellArg "${config.xdg.stateHome}/sunshine/versioned-catalog"}
           ''
         );
-        home.activation.orgmI3Dotfiles = lib.hm.dag.entryAfter [ "orgmDotBootstrap" ] ''
+        home.activation.orgmI3Dotfiles = lib.mkIf (!sharedDesktop) (lib.hm.dag.entryAfter [ "orgmDotBootstrap" ] ''
           $DRY_RUN_CMD ${dot}/bin/orgm-dot --profile i3 bootstrap
-        '';
+        '');
       })
     ];
   };

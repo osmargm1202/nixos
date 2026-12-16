@@ -99,7 +99,10 @@ git push
 
 Para traer cambios publicados, actualiza el checkout con Git y ejecuta
 `orgm-dot diff APP` / `orgm-dot pull APP` solo para las aplicaciones que quieras
-aplicar. Un `git pull` o un rebuild no reemplaza las configuraciones activas.
+aplicar. Los dotfiles editables se conservan al reconstruir. En Osmar, X13 y
+Envy, la activación actualiza los archivos declarados en
+`/etc/orgm-desktop/fixed`. Los ajustes locales del escritorio se documentan
+en [el perfil de Hyprland](../nixos/profiles/hyprland/README.md).
 
 ## Un JSON por aplicación
 

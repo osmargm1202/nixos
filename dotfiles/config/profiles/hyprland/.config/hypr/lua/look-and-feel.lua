@@ -74,6 +74,10 @@ if hg then
   hg.layer("ml4w-statusbar", { mask_mode = "alpha", mask_threshold = 0.15 })
   hg.layer("ml4w-sidebar", { mask_mode = "alpha", mask_threshold = 0.15 })
   hg.layer("ml4w-dock", { mask_mode = "alpha", mask_threshold = 0.15 })
+  -- MinFlair draws the Convex style and the Island bar on separate surfaces.
+  hg.layer("minflair-bar", { mask_mode = "contour", mask_threshold = 0.15 })
+  hg.layer("minflair-convex", { mask_mode = "contour", mask_threshold = 0.15 })
+  hg.layer("minflair-widget", { mask_mode = "contour", mask_threshold = 0.15 })
 end
 
 hl.config({

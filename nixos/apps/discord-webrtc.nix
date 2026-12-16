@@ -12,7 +12,13 @@ writeShellApplication {
   name = "discord";
   text = ''
     flatpak_bin="''${FLATPAK_BIN:-${lib.getExe flatpak}}"
+    desktop="''${XDG_CURRENT_DESKTOP:-}"
+    flatpak_args=()
     args=()
+    if [[ ":''${desktop,,}:" == *:gnome:* && -n "''${DISPLAY:-}" ]]; then
+      flatpak_args+=(--env=ELECTRON_OZONE_PLATFORM_HINT=x11)
+      args+=(--ozone-platform=x11)
+    fi
 
     if ! "$flatpak_bin" info ${appId} >/dev/null 2>&1; then
       printf 'Discord Flatpak %s is not installed\n' ${appId} >&2
@@ -38,7 +44,7 @@ writeShellApplication {
       args+=("${policy}")
     fi
 
-    exec "$flatpak_bin" run ${appId} "''${args[@]}"
+    exec "$flatpak_bin" run "''${flatpak_args[@]}" ${appId} "''${args[@]}"
   '';
   meta.mainProgram = "discord";
 }

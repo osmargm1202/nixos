@@ -466,6 +466,8 @@ def resident_graphical_menu(binary, config, catalog, data, done, result):
 def graphical_menu(catalog, *, entry=None, result=None):
     binary = quickshell_binary()
     config = Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config')) / 'quickshell/orgm-wallpapers'
+    if catalog.get('kind') == 'shells' and os.environ.get('ORGM_SHELL_HUB_CONFIG'):
+        config = Path(os.environ['ORGM_SHELL_HUB_CONFIG'])
     target = config/entry if entry else config
     if not binary or not (target if entry else config/'shell.qml').is_file():
         return False

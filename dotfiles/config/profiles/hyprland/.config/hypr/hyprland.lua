@@ -11,3 +11,11 @@ require("lua.layout")
 require("lua.input")
 require("lua.keybindings").setup(programs)
 require("lua.windows-workspaces")
+
+local config_home = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
+local local_config = config_home .. "/hypr/local.lua"
+local local_file = io.open(local_config, "r")
+if local_file then
+  local_file:close()
+  dofile(local_config)
+end

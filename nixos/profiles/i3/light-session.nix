@@ -12,7 +12,10 @@ let
     && (config.services.displayManager.gdm.enable || config.services.displayManager.sddm.enable);
   target = "orgm-i3-light-session.target";
   # GDM can retain or request the upstream session ID when launching i3.
-  sessionId = if config.services.displayManager.gdm.enable then "i3" else "orgm-i3-light";
+  sessionId =
+    if config.services.displayManager.gdm.enable && !(config.orgm.desktopBaseline.enable or false)
+    then "i3"
+    else "orgm-i3-light";
   wallpaper = import ./wallpaper.nix { inherit pkgs lib; };
   caffeine = pkgs.writeShellApplication {
     name = "i3-caffeine-toggle";

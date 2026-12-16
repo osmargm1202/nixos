@@ -1,0 +1,728 @@
+diff --git a/config/quickshell/Core/Services/DisplayProfileService.qml b/config/quickshell/Core/Services/DisplayProfileService.qml
+index 53929e2..7ddc8a0 100644
+--- a/config/quickshell/Core/Services/DisplayProfileService.qml
++++ b/config/quickshell/Core/Services/DisplayProfileService.qml
+@@ -1,170 +1,61 @@
+ import QtQuick
+ import Quickshell
+ import Quickshell.Io
+-import qs.Core.Services
+ pragma Singleton
+ 
+ Item {
+-    id: displayProfileService
++    id: root
+ 
+     property bool nightLightActive: false
+     property int nightLightTemperature: 4500
+     property bool caffeineActive: false
+     property bool gameModeActive: false
+-    property bool gameModeDaemonDetected: false
+-    property bool autoActivatedByDaemon: false
+-    readonly property string gameModeSubtitle: {
+-        if (!gameModeActive)
+-            return "Off";
++    property bool syncingGameMode: false
++    readonly property string gameModeSubtitle: gameModeActive ? "ORGM" : "Off"
++    readonly property var gameCommand: ["env",
++        "HOME=" + Quickshell.env("ORGM_MINFLAIR_HOST_HOME"),
++        "XDG_STATE_HOME=" + Quickshell.env("ORGM_HYPR_STATE_HOME"), "hypr-game-mode"]
+ 
+-        if (gameModeDaemonDetected)
+-            return "Playing (gamemoded)";
+-
+-        return "Max Perf & Scanout";
+-    }
+-
+-    function applyNightLight(state) {
+-        if (state) {
+-            nightLightProc.command = ["hyprsunset", "-t", displayProfileService.nightLightTemperature.toString()];
+-            nightLightProc.running = false;
+-            nightLightProc.running = true;
+-        } else {
+-            nightLightProc.running = false;
+-            pkillSunsetProc.running = false;
+-            pkillSunsetProc.running = true;
+-        }
+-    }
+-
+-    function applyCaffeine(state) {
+-        caffeineProc.running = false;
+-        if (state)
+-            caffeineProc.running = true;
+-
+-    }
+-
+-    function applyGameMode(enable) {
+-        gameModePwrProc.command = ["python3", Quickshell.shellDir + "/Core/Services/scripts/game_mode.py", enable ? "apply" : "revert"];
+-        gameModePwrProc.running = false;
+-        gameModePwrProc.running = true;
+-        displayProfileService.caffeineActive = enable;
+-        if (enable) {
+-            let evalLua = "hl.config({ animations = { enabled = false }, decoration = { rounding = 0, blur = { enabled = false }, shadow = { enabled = false } }, render = { direct_scanout = 1 }, misc = { vrr = 1 } })";
+-            hyprGameProc.command = ["hyprctl", "eval", evalLua];
+-            hyprGameProc.running = false;
+-            hyprGameProc.running = true;
+-        } else {
+-            hyprGameProc.command = ["hyprctl", "reload"];
+-            hyprGameProc.running = false;
+-            hyprGameProc.running = true;
+-        }
+-    }
+-
+-    Component.onCompleted: {
+-        if (gameModeActive)
+-            applyGameMode(true);
+-
+-    }
+-    onNightLightActiveChanged: {
+-        if (SettingsService.settingsLoaded)
+-            SettingsService.saveSettings();
+-
+-        applyNightLight(nightLightActive);
+-    }
+-    onNightLightTemperatureChanged: {
+-        if (SettingsService.settingsLoaded)
+-            SettingsService.saveSettings();
+-
+-        if (nightLightActive)
+-            applyNightLight(true);
+-
+-    }
+-    onCaffeineActiveChanged: {
+-        if (SettingsService.settingsLoaded)
+-            SettingsService.saveSettings();
+-
+-        applyCaffeine(caffeineActive);
+-    }
+     onGameModeActiveChanged: {
+-        if (SettingsService.settingsLoaded)
+-            SettingsService.saveSettings();
+-
+-        applyGameMode(gameModeActive);
++        if (!syncingGameMode)
++            gameToggle.exec(gameCommand.concat(gameModeActive ? "on" : "off"));
+     }
+ 
+     Timer {
+-        id: gameDaemonPollTimer
+-
+-        interval: 3000
++        interval: 1500
+         running: true
+-        repeat: true
+         triggeredOnStart: true
+-        onTriggered: {
+-            if (!checkGameDaemonProc.running)
+-                checkGameDaemonProc.running = true;
+-
+-        }
++        repeat: true
++        onTriggered: if (!gameStatus.running) gameStatus.running = true
+     }
+ 
+     Process {
+-        id: checkGameDaemonProc
+-
+-        command: ["python3", Quickshell.shellDir + "/Core/Services/scripts/game_mode.py", "status"]
+-
++        id: gameStatus
++        command: root.gameCommand.concat("status")
+         stdout: SplitParser {
+-            onRead: (data) => {
+-                if (!data)
+-                    return ;
+-
+-                try {
+-                    let info = JSON.parse(data.trim());
+-                    if (info.gamemode_active) {
+-                        displayProfileService.gameModeDaemonDetected = true;
+-                        if (!displayProfileService.gameModeActive) {
+-                            displayProfileService.autoActivatedByDaemon = true;
+-                            displayProfileService.gameModeActive = true;
+-                        }
+-                    } else {
+-                        displayProfileService.gameModeDaemonDetected = false;
+-                        if (displayProfileService.gameModeActive && displayProfileService.autoActivatedByDaemon) {
+-                            displayProfileService.autoActivatedByDaemon = false;
+-                            displayProfileService.gameModeActive = false;
+-                        }
+-                    }
+-                } catch (e) {
+-                }
++            onRead: line => {
++                if (gameToggle.running)
++                    return;
++                root.syncingGameMode = true;
++                root.gameModeActive = line.trim() === "activated";
++                root.syncingGameMode = false;
+             }
+         }
+-
+     }
+ 
+     Process {
+-        id: gameModePwrProc
++        id: gameToggle
++        onExited: if (!gameStatus.running) gameStatus.running = true
+     }
+ 
+     Process {
+-        id: hyprGameProc
+-
+-        onExited: (code) => {
+-            if (!displayProfileService.gameModeActive)
+-                HyprlandService.reloadHyprPrefs();
+-
+-        }
+-    }
+-
+-    Process {
+-        id: nightLightProc
+-    }
+-
+-    Process {
+-        id: pkillSunsetProc
+-
+-        command: ["pkill", "hyprsunset"]
++        command: ["systemd-inhibit", "--what=idle", "--mode=block", "--who=MinFlair",
++                  "--why=Keep screen active", "sleep", "infinity"]
++        running: root.caffeineActive
+     }
+ 
+     Process {
+-        id: caffeineProc
+-
+-        command: ["systemd-inhibit", "--what=idle", "--who=quickshell", "--why=Keep screen active", "--mode=block", "sleep", "infinity"]
++        command: ["hyprsunset", "-t", String(root.nightLightTemperature)]
++        running: root.nightLightActive
+     }
+-
+ }
+diff --git a/config/quickshell/Core/Services/HyprlandService.qml b/config/quickshell/Core/Services/HyprlandService.qml
+index 07bebdc..281dad6 100644
+--- a/config/quickshell/Core/Services/HyprlandService.qml
++++ b/config/quickshell/Core/Services/HyprlandService.qml
+@@ -86,7 +86,6 @@ Item {
+                 }
+             };
+             animationsProc.command = ["python3", Quickshell.shellDir + "/Core/Services/scripts/update_hypr_prefs.py", JSON.stringify(jsonArgs)];
+-            animationsProc.running = true;
+         } else {
+             applyHyprlandSettings();
+         }
+@@ -110,7 +109,6 @@ Item {
+         if (SettingsService.settingsLoaded && hyprPrefsLoaded && !isSyncing && !DisplayProfileService.gameModeActive) {
+             animationsProc.running = false;
+             animationsProc.command = ["hyprctl", "eval", "hl.config({ animations = { enabled = " + (enableAnimations ? "true" : "false") + " } })"];
+-            animationsProc.running = true;
+             let jsonArgs = {
+                 "animations": {
+                     "enabled": enableAnimations
+@@ -118,7 +116,6 @@ Item {
+             };
+             patchUserPrefsProc.command = ["python3", Quickshell.shellDir + "/Core/Services/scripts/update_hypr_prefs.py", JSON.stringify(jsonArgs)];
+             patchUserPrefsProc.running = false;
+-            patchUserPrefsProc.running = true;
+         }
+     }
+     onAnimationSpeedFactorChanged: {
+@@ -192,7 +189,6 @@ Item {
+         if (!isSyncing) {
+             changeLayoutProc.command = ["hyprctl", "eval", "hl.config({ input = { kb_layout = '" + keyboardLayout + "' } })"];
+             changeLayoutProc.running = false;
+-            changeLayoutProc.running = true;
+         }
+     }
+     onHyprBlurChanged: {
+@@ -353,7 +349,6 @@ Item {
+             };
+             patchUserPrefsProc.command = ["python3", Quickshell.shellDir + "/Core/Services/scripts/update_hypr_prefs.py", JSON.stringify(jsonArgs)];
+             patchUserPrefsProc.running = false;
+-            patchUserPrefsProc.running = true;
+         }
+     }
+ 
+@@ -369,7 +364,6 @@ Item {
+             let evalCmd = "hl.config({ " + "input = { " + "sensitivity = " + mouseSensitivity.toFixed(2) + ", " + (mouseAccelProfile !== "" ? "accel_profile = '" + mouseAccelProfile + "', " : "") + "natural_scroll = " + (mouseNaturalScroll ? "true" : "false") + ", " + "scroll_factor = " + mouseScrollFactor.toFixed(2) + ", " + "left_handed = " + (mouseLeftHanded ? "true" : "false") + ", " + "follow_mouse = " + mouseFollowMouse + ", " + "touchpad = { " + "natural_scroll = " + (touchpadNaturalScroll ? "true" : "false") + ", " + "tap_to_click = " + (touchpadTapToClick ? "true" : "false") + ", " + "disable_while_typing = " + (touchpadDisableWhileTyping ? "true" : "false") + "} " + "}, " + "cursor = { " + "inactive_timeout = " + cursorInactiveTimeout + ", " + "no_warps = " + (cursorNoWarps ? "true" : "false") + "} " + "})";
+             mouseApplyProc.command = ["hyprctl", "eval", evalCmd];
+             mouseApplyProc.running = false;
+-            mouseApplyProc.running = true;
+             let jsonArgs = {
+                 "input": {
+                     "sensitivity": parseFloat(mouseSensitivity.toFixed(2)),
+@@ -391,7 +385,6 @@ Item {
+             };
+             patchUserPrefsProc.command = ["python3", Quickshell.shellDir + "/Core/Services/scripts/update_hypr_prefs.py", JSON.stringify(jsonArgs)];
+             patchUserPrefsProc.running = false;
+-            patchUserPrefsProc.running = true;
+         }
+     }
+ 
+@@ -408,7 +401,6 @@ Item {
+         onTriggered: {
+             changeLayoutProc.command = ["hyprctl", "eval", "hl.config({ input = { kb_layout = '" + hyprlandService.keyboardLayout + "' } })"];
+             changeLayoutProc.running = false;
+-            changeLayoutProc.running = true;
+         }
+     }
+ 
+@@ -440,18 +432,6 @@ Item {
+ 
+     }
+ 
+-    Timer {
+-        id: reapplyGameModeTimer
+-
+-        interval: 100
+-        repeat: false
+-        onTriggered: {
+-            if (DisplayProfileService.gameModeActive)
+-                DisplayProfileService.applyGameMode(true);
+-
+-        }
+-    }
+-
+     Connections {
+         function onRawEvent(event) {
+             if (event.name === "activelayout") {
+@@ -464,10 +444,7 @@ Item {
+             } else if (event.name === "activewindow" || event.name === "activewindowv2" || event.name === "workspace" || event.name === "workspacev2") {
+                 hyprlandService.checkFullscreen();
+             } else if (event.name === "configreloaded") {
+-                if (DisplayProfileService.gameModeActive)
+-                    reapplyGameModeTimer.restart();
+-                else
+-                    hyprlandService.reloadHyprPrefs();
++                hyprlandService.reloadHyprPrefs();
+             }
+         }
+ 
+diff --git a/config/quickshell/Core/Services/SettingsService.qml b/config/quickshell/Core/Services/SettingsService.qml
+index 9ab6328..6e03d04 100644
+--- a/config/quickshell/Core/Services/SettingsService.qml
++++ b/config/quickshell/Core/Services/SettingsService.qml
+@@ -56,7 +56,6 @@ Item {
+         let s = size !== undefined ? size : cursorSize;
+         applyCursorProc.command = ["python3", Quickshell.shellDir + "/Scripts/theme/apply_cursor.py", t, s.toString()];
+         applyCursorProc.running = false;
+-        applyCursorProc.running = true;
+     }
+ 
+     function applyFont(font, size) {
+@@ -64,7 +63,6 @@ Item {
+         let s = size !== undefined ? size : Math.round(10 * fontScale);
+         applyFontProc.command = ["python3", Quickshell.shellDir + "/Scripts/theme/apply_font.py", f, s.toString()];
+         applyFontProc.running = false;
+-        applyFontProc.running = true;
+     }
+ 
+     // The terminal font is a setting of its own, so it is applied on its own
+@@ -73,7 +71,6 @@ Item {
+         let f = family !== undefined ? family : kittyFontFamily;
+         applyKittyFontProc.command = ["python3", Quickshell.shellDir + "/Scripts/theme/apply_font.py", "--kitty", f];
+         applyKittyFontProc.running = false;
+-        applyKittyFontProc.running = true;
+     }
+ 
+     // Drops a saved browser that is no longer installed, falling back to the
+@@ -240,7 +237,6 @@ Item {
+                 "launcherBrowser": settingsService.launcherBrowser,
+                 "nightLightActive": DisplayProfileService.nightLightActive,
+                 "caffeineActive": DisplayProfileService.caffeineActive,
+-                "gameModeActive": DisplayProfileService.gameModeActive,
+                 "nightLightTemperature": DisplayProfileService.nightLightTemperature,
+                 "keyboardLayout": HyprlandService.keyboardLayout,
+                 "wpAutoShuffle": HyprlandService.wpAutoShuffle,
+@@ -319,8 +315,6 @@ fi"];
+                         if (prefs.performanceInterval !== undefined)
+                             SystemInfoService.performanceInterval = prefs.performanceInterval;
+ 
+-                        if (prefs.packageManagerChecksEnabled !== undefined)
+-                            UpdateService.packageManagerChecksEnabled = prefs.packageManagerChecksEnabled;
+ 
+                         if (prefs.packageManagerCheckInterval !== undefined)
+                             UpdateService.packageManagerCheckInterval = prefs.packageManagerCheckInterval;
+@@ -352,8 +346,6 @@ fi"];
+                         if (prefs.caffeineActive !== undefined)
+                             DisplayProfileService.caffeineActive = prefs.caffeineActive;
+ 
+-                        if (prefs.gameModeActive !== undefined)
+-                            DisplayProfileService.gameModeActive = prefs.gameModeActive;
+ 
+                         if (prefs.nightLightTemperature !== undefined)
+                             DisplayProfileService.nightLightTemperature = prefs.nightLightTemperature;
+@@ -414,7 +406,6 @@ fi"];
+ 
+                         if (prefs.hyprScale !== undefined) {
+                             settingsService.hyprScale = prefs.hyprScale;
+-                            hyprScaleApplyProc.running = true;
+                         }
+                         if (prefs.clock24h !== undefined)
+                             settingsService.clock24h = prefs.clock24h;
+diff --git a/config/quickshell/Core/Services/UpdateService.qml b/config/quickshell/Core/Services/UpdateService.qml
+index 27bf169..a62754c 100644
+--- a/config/quickshell/Core/Services/UpdateService.qml
++++ b/config/quickshell/Core/Services/UpdateService.qml
+@@ -10,7 +10,7 @@ Item {
+     property bool packageOperationRunning: false
+     property bool pacmanLocked: false
+     readonly property bool isSystemUpdating: packageOperationRunning || pacmanLocked
+-    property bool packageManagerChecksEnabled: true
++    readonly property bool packageManagerChecksEnabled: false
+     property int packageManagerCheckInterval: 3.6e+06
+     property string pacmanUpdatesCount: "..."
+     property string aurUpdatesCount: "..."
+@@ -18,11 +18,6 @@ Item {
+ 
+     signal checkUpdates()
+ 
+-    onPackageManagerChecksEnabledChanged: {
+-        if (SettingsService.settingsLoaded)
+-            SettingsService.saveSettings();
+-
+-    }
+     onPackageManagerCheckIntervalChanged: {
+         if (SettingsService.settingsLoaded)
+             SettingsService.saveSettings();
+diff --git a/config/quickshell/Core/Services/WallpaperManager.qml b/config/quickshell/Core/Services/WallpaperManager.qml
+index 27a75eb..021d8a0 100644
+--- a/config/quickshell/Core/Services/WallpaperManager.qml
++++ b/config/quickshell/Core/Services/WallpaperManager.qml
+@@ -29,7 +29,7 @@ QtObject {
+     function applyWallpaperWithSync(wallpaperName, rawPath) {
+         currentWallpaper = wallpaperName;
+         currentWallpaperPath = rawPath;
+-        saveCurrentWallpaper(wallpaperName);
++        saveCurrentWallpaper(rawPath);
+         applyWallpaper(rawPath);
+     }
+ 
+@@ -48,7 +48,7 @@ QtObject {
+         wallpaperApplyProc.running = false;
+         let rMode = HyprlandService.wpResizeMode || "crop";
+         let gravity = HyprlandService.wpCropGravity || "center";
+-        let cmd = ["awww", "img", rawPath, "--resize", rMode];
++        let cmd = ["awww", "img", "--namespace", "orgm-minflair", rawPath, "--resize", rMode];
+         if (rMode === "crop")
+             cmd.push("--crop-gravity", gravity);
+ 
+@@ -61,7 +61,7 @@ QtObject {
+         wallpaperApplyProc.running = false;
+         let rMode = HyprlandService.wpResizeMode || "crop";
+         let gravity = HyprlandService.wpCropGravity || "center";
+-        let cmd = ["awww", "img", rawPath, "--resize", rMode];
++        let cmd = ["awww", "img", "--namespace", "orgm-minflair", rawPath, "--resize", rMode];
+         if (rMode === "crop")
+             cmd.push("--crop-gravity", gravity);
+ 
+@@ -111,7 +111,7 @@ QtObject {
+     }
+ 
+     randomWallpaperProc: Process {
+-        command: ["bash", "-c", "find ~/Pictures/Wallpapers -maxdepth 2 -type f 2>/dev/null | grep -iE '\\.(jpg|jpeg|png|webp|gif)$' | shuf -n 1"]
++        command: ["bash", "-c", "find -H ~/Pictures/Wallpapers -maxdepth 2 -type f 2>/dev/null | grep -iE '\\.(jpg|jpeg|png|webp|gif)$' | shuf -n 1"]
+         onExited: function(exitCode) {
+             if (exitCode === 0) {
+                 let path = randomWallOutput.text.trim();
+diff --git a/config/quickshell/Core/Windows/OverlayWindow.qml b/config/quickshell/Core/Windows/OverlayWindow.qml
+index 77f78ba..027b72e 100644
+--- a/config/quickshell/Core/Windows/OverlayWindow.qml
++++ b/config/quickshell/Core/Windows/OverlayWindow.qml
+@@ -66,6 +66,7 @@ PanelWindow {
+         isOpen = false;
+     }
+ 
++    WlrLayershell.namespace: "minflair-widget"
+     surfaceFormat.opaque: false
+     color: "transparent"
+     focusable: root.isOpen && root.windowFocusable
+diff --git a/config/quickshell/Core/Windows/ShellModules.qml b/config/quickshell/Core/Windows/ShellModules.qml
+index 28d91af..c17dc20 100644
+--- a/config/quickshell/Core/Windows/ShellModules.qml
++++ b/config/quickshell/Core/Windows/ShellModules.qml
+@@ -4,9 +4,6 @@ import qs.Core.Services
+ import qs.Modules.Clipboard
+ import qs.Modules.KeybindsCheatSheet
+ import qs.Modules.Launcher
+-import qs.Modules.LockScreen
+-import qs.Modules.PackageManager
+-import qs.Modules.PackageManager.Components
+ import qs.Modules.Pomodoro
+ import qs.Modules.Settings
+ import qs.Modules.WallpaperSelector
+@@ -108,39 +105,6 @@ Item {
+ 
+     }
+ 
+-    WidgetLoader {
+-        id: packageManagerLoader
+-
+-        widgetId: "packagemanager"
+-        exclusive: false
+-
+-        PackageInstallSession {
+-            id: packageInstallSession
+-
+-            windowOpen: packageManagerLoader.item ? packageManagerLoader.item.isOpen : false
+-            inForeground: packageManagerLoader.item ? packageManagerLoader.item.inForeground : false
+-            onBackgroundResult: (outcome) => {
+-                const detail = outcome.status.replace(/\.$/, "") === outcome.title ? "" : outcome.status;
+-                root.notificationService.notify(outcome.title, detail, "box", "Package Manager", undefined, () => {
+-                    packageInstallSession.viewedResult = outcome;
+-                    packageInstallSession.showConsole = true;
+-                    AppState.openWidget("packagemanager");
+-                    if (packageManagerLoader.item)
+-                        packageManagerLoader.item.activateWindow();
+-
+-                });
+-            }
+-        }
+-
+-        sourceComponent: Component {
+-            PackageManager {
+-                installSession: packageInstallSession
+-            }
+-
+-        }
+-
+-    }
+-
+     WidgetLoader {
+         widgetId: "pomodoro"
+         exclusive: false
+@@ -153,8 +117,5 @@ Item {
+ 
+     }
+ 
+-    LockScreen {
+-        id: lockScreen
+-    }
+ 
+ }
+diff --git a/config/quickshell/Core/Windows/WidgetLoader.qml b/config/quickshell/Core/Windows/WidgetLoader.qml
+index 807d7e2..1f285fa 100644
+--- a/config/quickshell/Core/Windows/WidgetLoader.qml
++++ b/config/quickshell/Core/Windows/WidgetLoader.qml
+@@ -51,7 +51,7 @@ Item {
+     Process {
+         id: socketCleanupProc
+ 
+-        command: ["rm", "-f", "/tmp/quickshell_" + root.widgetId]
++        command: ["rm", "-f", (Quickshell.env("XDG_RUNTIME_DIR") + "/orgm-minflair-") + root.widgetId]
+         onExited: {
+             if (root.widgetId !== "")
+                 server.active = true;
+@@ -137,7 +137,7 @@ Item {
+     SocketServer {
+         id: server
+ 
+-        path: root.widgetId !== "" ? "/tmp/quickshell_" + root.widgetId : ""
++        path: root.widgetId !== "" ? (Quickshell.env("XDG_RUNTIME_DIR") + "/orgm-minflair-") + root.widgetId : ""
+         active: false
+ 
+         handler: Component {
+diff --git a/config/quickshell/Modules/Bar/BarOverlayWindow.qml b/config/quickshell/Modules/Bar/BarOverlayWindow.qml
+index 4f9ff9c..79eb187 100644
+--- a/config/quickshell/Modules/Bar/BarOverlayWindow.qml
++++ b/config/quickshell/Modules/Bar/BarOverlayWindow.qml
+@@ -83,6 +83,7 @@ PanelWindow {
+         }
+     }
+ 
++    WlrLayershell.namespace: "minflair-bar"
+     WlrLayershell.layer: WlrLayer.Top
+     WlrLayershell.exclusionMode: ExclusionMode.Ignore
+     WlrLayershell.keyboardFocus: needsFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+diff --git a/config/quickshell/Modules/Bar/Styles/Convex/ConvexDesktop.qml b/config/quickshell/Modules/Bar/Styles/Convex/ConvexDesktop.qml
+index f9f105b..7a21e25 100644
+--- a/config/quickshell/Modules/Bar/Styles/Convex/ConvexDesktop.qml
++++ b/config/quickshell/Modules/Bar/Styles/Convex/ConvexDesktop.qml
+@@ -32,6 +32,7 @@ PanelWindow {
+         root.activeBarStyle = SettingsService.barStyle;
+     }
+ 
++    WlrLayershell.namespace: "minflair-convex"
+     WlrLayershell.layer: WlrLayer.Top
+     WlrLayershell.exclusionMode: ExclusionMode.Ignore
+     WlrLayershell.keyboardFocus: needsFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+diff --git a/config/quickshell/Modules/Bar/Styles/Gaming/GamingBar.qml b/config/quickshell/Modules/Bar/Styles/Gaming/GamingBar.qml
+index 956d708..ff50fd2 100644
+--- a/config/quickshell/Modules/Bar/Styles/Gaming/GamingBar.qml
++++ b/config/quickshell/Modules/Bar/Styles/Gaming/GamingBar.qml
+@@ -46,7 +46,6 @@ Item {
+                 anchors.fill: parent
+                 cursorShape: Qt.PointingHandCursor
+                 onClicked: {
+-                    DisplayProfileService.autoActivatedByDaemon = false;
+                     DisplayProfileService.gameModeActive = false;
+                 }
+             }
+diff --git a/config/quickshell/Modules/ControlCenter/Widgets/QuickSettings/Components/GameModeControl.qml b/config/quickshell/Modules/ControlCenter/Widgets/QuickSettings/Components/GameModeControl.qml
+index 450563d..6440ab0 100644
+--- a/config/quickshell/Modules/ControlCenter/Widgets/QuickSettings/Components/GameModeControl.qml
++++ b/config/quickshell/Modules/ControlCenter/Widgets/QuickSettings/Components/GameModeControl.qml
+@@ -13,7 +13,6 @@ QuickSettingsTile {
+     subtitle: DisplayProfileService.gameModeSubtitle
+     onMenuClicked: clicked()
+     onClicked: {
+-        DisplayProfileService.autoActivatedByDaemon = false;
+         DisplayProfileService.gameModeActive = !DisplayProfileService.gameModeActive;
+     }
+ }
+diff --git a/config/quickshell/Modules/Dashboard/DashboardContent.qml b/config/quickshell/Modules/Dashboard/DashboardContent.qml
+index 7b93ade..9f88220 100644
+--- a/config/quickshell/Modules/Dashboard/DashboardContent.qml
++++ b/config/quickshell/Modules/Dashboard/DashboardContent.qml
+@@ -56,6 +56,7 @@ GridLayout {
+         }
+ 
+         UpdatesCard {
++            visible: false
+             id: updatesCard
+ 
+             widget: root.widget
+diff --git a/config/quickshell/Modules/Launcher/Components/LauncherCommands.qml b/config/quickshell/Modules/Launcher/Components/LauncherCommands.qml
+index f4f6525..ae94fbc 100644
+--- a/config/quickshell/Modules/Launcher/Components/LauncherCommands.qml
++++ b/config/quickshell/Modules/Launcher/Components/LauncherCommands.qml
+@@ -16,11 +16,6 @@ QtObject {
+         "subtitle": "Minflair",
+         "widgetId": "minflair_keybinds",
+         "keywords": ["keybinds", "keybindings", "shortcuts", "atajos", "teclas"]
+-    }, {
+-        "name": "Package Manager",
+-        "subtitle": "Minflair",
+-        "widgetId": "packagemanager",
+-        "keywords": ["package", "packages", "paquetes", "pacman", "yay", "install", "instalar"]
+     }, {
+         "name": "Pomodoro",
+         "subtitle": "Minflair",
+diff --git a/config/quickshell/Modules/Launcher/LauncherContent.qml b/config/quickshell/Modules/Launcher/LauncherContent.qml
+index cba4014..881dcc8 100644
+--- a/config/quickshell/Modules/Launcher/LauncherContent.qml
++++ b/config/quickshell/Modules/Launcher/LauncherContent.qml
+@@ -382,9 +382,9 @@ Item {
+         if (AppState.launcherApps && AppState.launcherApps.length > 0) {
+             root.allApps = AppState.launcherApps;
+             buildResults("");
+-        } else {
+-            loadAppsProc.running = true;
+         }
++        // Refresh after opening while the last result remains available.
++        loadAppsProc.running = true;
+         searchField.forceActiveFocus();
+     }
+ 
+diff --git a/config/quickshell/Modules/Launcher/scripts/get_apps.py b/config/quickshell/Modules/Launcher/scripts/get_apps.py
+index f18e1cd..276f6ed 100755
+--- a/config/quickshell/Modules/Launcher/scripts/get_apps.py
++++ b/config/quickshell/Modules/Launcher/scripts/get_apps.py
+@@ -12,11 +12,13 @@ from pathlib import Path
+ def get_apps():
+     apps = []
+     seen_execs = set()
++    seen_ids = set()
+ 
+     # Search standard XDG application directories
+     xdg_dirs = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":")
+-    paths = [Path(p) / "applications" for p in xdg_dirs]
+-    paths.append(Path.home() / ".local" / "share" / "applications")
++    data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
++    paths = [data_home / "applications"]
++    paths.extend(Path(p) / "applications" for p in xdg_dirs if p)
+     paths.append(
+         Path.home()
+         / ".local"
+@@ -32,11 +34,14 @@ def get_apps():
+         if not d.is_dir():
+             continue
+         for f in d.glob("*.desktop"):
++            if f.name in seen_ids:
++                continue
+             try:
+                 config = configparser.ConfigParser(interpolation=None)
+                 config.read(f, encoding="utf-8")
+                 if "Desktop Entry" in config:
+                     entry = config["Desktop Entry"]
++                    seen_ids.add(f.name)
+ 
+                     if (
+                         entry.get("NoDisplay", "false").lower() == "true"
+diff --git a/config/quickshell/Modules/PowerMenu/PowerMenuContent.qml b/config/quickshell/Modules/PowerMenu/PowerMenuContent.qml
+index e458e2e..995e6fb 100644
+--- a/config/quickshell/Modules/PowerMenu/PowerMenuContent.qml
++++ b/config/quickshell/Modules/PowerMenu/PowerMenuContent.qml
+@@ -15,7 +15,7 @@ Item {
+         "id": "lock",
+         "label": "Lock",
+         "icon": "lock",
+-        "command": ["sh", "-c", "sleep 0.3; socat - UNIX-CONNECT:/tmp/quickshell_lockScreen"],
++        "command": ["hyprctl", "dispatch", "hl.dsp.exec_cmd(\"hypr-lock\")"],
+         "confirm": false
+     }, {
+         "id": "suspend",
+diff --git a/config/quickshell/Modules/Settings/SystemInfo/SystemInfo.qml b/config/quickshell/Modules/Settings/SystemInfo/SystemInfo.qml
+index e62ccf8..b8fd25d 100644
+--- a/config/quickshell/Modules/Settings/SystemInfo/SystemInfo.qml
++++ b/config/quickshell/Modules/Settings/SystemInfo/SystemInfo.qml
+@@ -140,6 +140,7 @@ AppContainer {
+     }
+ 
+     AppGroup {
++        visible: false
+         title: "System Updates"
+         icon: "update"
+ 
+diff --git a/config/quickshell/Modules/WallpaperSelector/WallpaperSelectorContent.qml b/config/quickshell/Modules/WallpaperSelector/WallpaperSelectorContent.qml
+index de9ffd3..d0ffe18 100644
+--- a/config/quickshell/Modules/WallpaperSelector/WallpaperSelectorContent.qml
++++ b/config/quickshell/Modules/WallpaperSelector/WallpaperSelectorContent.qml
+@@ -186,7 +186,7 @@ Item {
+ 
+         property var lines: []
+ 
+-        command: ["bash", "-c", "find ~/Pictures/Wallpapers -maxdepth 2 -type f 2>/dev/null | grep -iE '\\.(jpg|jpeg|png|webp|gif)$'"]
++        command: ["bash", "-c", "find -H ~/Pictures/Wallpapers -maxdepth 2 -type f 2>/dev/null | grep -iE '\\.(jpg|jpeg|png|webp|gif)$'"]
+         onExited: function(exitCode) {
+             let sortedLines = lines.sort(function(a, b) {
+                 return a.name.localeCompare(b.name);
+diff --git a/config/quickshell/Scripts/theme/apply_theme.py b/config/quickshell/Scripts/theme/apply_theme.py
+index 6b3774c..e546faa 100755
+--- a/config/quickshell/Scripts/theme/apply_theme.py
++++ b/config/quickshell/Scripts/theme/apply_theme.py
+@@ -28,7 +28,6 @@ APPLIERS = {
+     "kitty": kitty.apply,
+     "gtk": gtk.apply,
+     "nvim": nvim.apply,
+-    "hyprland": hyprland.apply,
+     "starship": starship.apply,
+     "qt": qt.apply,
+     "btop": btop.apply,
+diff --git a/config/quickshell/shell.qml b/config/quickshell/shell.qml
+index 5fce7ec..74f4dc3 100644
+--- a/config/quickshell/shell.qml
++++ b/config/quickshell/shell.qml
+@@ -57,6 +57,22 @@ ShellRoot {
+         target: "osd"
+     }
+ 
++    IpcHandler {
++        function shuffle() {
++            WallpaperManager.shuffle();
++        }
++
++        target: "wallpaper"
++    }
++
++    IpcHandler {
++        function toggleCaffeine() {
++            DisplayProfileService.caffeineActive = !DisplayProfileService.caffeineActive;
++        }
++
++        target: "displayProfile"
++    }
++
+     NotificationService {
+         id: globalNotificationService
+     }

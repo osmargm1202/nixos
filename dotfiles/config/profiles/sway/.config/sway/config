@@ -215,5 +215,6 @@ bindsym $mod+button9 workspace next
 
 # Keep the gaming override last, including for windows opened after the toggle.
 include ~/.config/sway/game-mode.conf
+include ~/.config/sway/local.d/*.conf
 # Apply configured or gaming gaps to existing workspaces after each reload.
 exec_always env PATH="$HOME/.local/bin:$PATH" sway-game-mode sync

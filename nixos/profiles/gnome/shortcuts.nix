@@ -20,7 +20,7 @@ in
 
   config = lib.mkIf config.services.desktopManager.gnome.enable {
     orgm.gnome.focusShortcutExtensions = [ pkgs.gnomeExtensions.clipboard-indicator.extensionUuid ];
-    orgm.gnome.keepLegacyUiExtension = lib.mkDefault true;
+    orgm.gnome.keepLegacyUiExtension = lib.mkDefault (!(config.orgm.desktopBaseline.enable or false));
     orgm.gnome.terminalDesktop = "kitty.desktop";
 
     nixpkgs.overlays = [
@@ -37,9 +37,13 @@ in
       })
     ];
 
-    home-manager.users.${userName} = {
+    home-manager.users.${userName} = { lib, ... }: {
       xdg.dataFile."applications/kitty.desktop".source = kittyDesktop;
       dconf.settings = {
+        "org/gnome/desktop/interface".cursor-theme =
+          lib.mkIf (config.networking.hostName == "osmar" || (config.orgm.desktopBaseline.enable or false)) "Adwaita";
+        "org/gnome/desktop/input-sources".sources = lib.mkIf (config.orgm.desktopBaseline.enable or false)
+          (map lib.hm.gvariant.mkTuple [ [ "xkb" "us+altgr-intl" ] [ "xkb" "latam" ] ]);
         "org/gnome/desktop/wm/keybindings" = {
           close = [ "<Super>q" "<Alt>F4" ];
           toggle-maximized = [ "<Super>f" "<Alt>F10" ];
