@@ -31,7 +31,7 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-func (r Runtime) lock() (func(), error) {
+func (r Runtime) lock(repository bool) (func(), error) {
 	if err := noLinkedParents(r.Home, r.State, true); err != nil {
 		return nil, err
 	}
@@ -46,7 +46,11 @@ func (r Runtime) lock() (func(), error) {
 			f.Close()
 		}
 	}
-	for _, path := range []string{filepath.Join(r.State, "sync.lock"), filepath.Join(r.Repository, ".orgm-dot.lock")} {
+	paths := []string{filepath.Join(r.State, "sync.lock")}
+	if repository {
+		paths = append(paths, filepath.Join(r.Repository, ".orgm-dot.lock"))
+	}
+	for _, path := range paths {
 		fd, err := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_NOFOLLOW, 0600)
 		if err != nil {
 			unlock()

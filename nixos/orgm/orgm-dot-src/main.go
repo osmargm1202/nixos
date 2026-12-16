@@ -248,7 +248,9 @@ func run(args []string) error {
 		}
 		return nil
 	}
-	unlock, err := r.lock()
+	// A generation seed is immutable and bootstrap only reads its contents.
+	lockRepository := cmd != "bootstrap" || !strings.HasPrefix(r.Repository, "/nix/store/")
+	unlock, err := r.lock(lockRepository)
 	if err != nil {
 		return err
 	}

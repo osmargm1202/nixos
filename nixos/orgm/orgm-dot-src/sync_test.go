@@ -166,7 +166,7 @@ func TestDiffFindsAddModifyDeleteAndExecutableChanges(t *testing.T) {
 func TestBootstrapPreservesEditsAndRemovalsAcrossRebuilds(t *testing.T) {
 	r := fixture(t)
 	put(t, filepath.Join(r.Home, ".config/demo/settings"), "personal live edit")
-	unlock, err := r.lock()
+	unlock, err := r.lock(true)
 	must(t, err)
 	defer unlock()
 	must(t, r.bootstrap())
@@ -191,7 +191,7 @@ func TestBootstrapMaterializesStoreLinksAsWritableCopies(t *testing.T) {
 	dst := filepath.Join(r.Home, ".config/demo/settings")
 	must(t, os.MkdirAll(filepath.Dir(dst), 0700))
 	must(t, os.Symlink(store, dst))
-	unlock, err := r.lock()
+	unlock, err := r.lock(true)
 	must(t, err)
 	defer unlock()
 	must(t, r.bootstrap())
@@ -276,9 +276,9 @@ func TestRelativeLinksAndModesSurviveFullDirectorySnapshot(t *testing.T) {
 
 func TestRepositoryLockAndContextIsolation(t *testing.T) {
 	r := fixture(t)
-	unlock, err := r.lock()
+	unlock, err := r.lock(true)
 	must(t, err)
-	if release, err := r.lock(); err == nil {
+	if release, err := r.lock(true); err == nil {
 		release()
 		t.Fatal("concurrent operation accepted")
 	}
