@@ -19,6 +19,10 @@
     enable = true;
     proxy = true;
   };
+  # UxPlay's system-bus connections exhausted dbus-broker's shared quota for
+  # media, cutting off the power menu from logind. Use the reference daemon's
+  # per-connection queue limits so an unread AirPlay queue stays local.
+  services.dbus.implementation = "dbus";
   boot.kernelPackages =
     inputs.nixpkgs-zen70.legacyPackages.${pkgs.stdenv.hostPlatform.system}.linuxPackages_zen;
   # 26.11's module aggregator merges a modules.cer that this older pinned kernel
