@@ -46,23 +46,24 @@ class G213Lighting:
     def request_preview(self, signum, _frame):
         self.previews.append(PREVIEW_SIGNALS[signum])
 
-    def attach(self, notifier, now):
+    def attach(self, notifier, now, wall_now):
         self.device = notifier.device
         self.last_frame = None
         self.confirmed.clear()
-        self.effects.reset(now)
+        self.effects.reset(now, wall_now=wall_now)
 
     def tick(self, notifier):
         now = time.monotonic()
+        wall_now = time.time()
         if self.device is not notifier.device:
-            self.attach(notifier, now)
+            self.attach(notifier, now, wall_now)
         preview = self.previews.popleft() if self.previews else None
         if self.device is None:
             return
         idle = self.idle_marker is not None and self.idle_marker.is_file()
         if self.idle != idle:
             self.idle = idle
-            self.effects.reset(now)
+            self.effects.reset(now, wall_now=wall_now)
             self.next_focus = now
         if idle:
             self.write_frame(notifier, zones_from(DARK))
@@ -77,7 +78,7 @@ class G213Lighting:
             self.refresh = self.worker.submit(self.profile.refresh, now)
             self.next_focus = now + FOCUS_PERIOD
         base = pixels_for(self.base, now) if self.base is not None else None
-        pixels = self.effects.render(base, DARK, now)
+        pixels = self.effects.render(base, DARK, now, wall_now=wall_now)
         if pixels is None:
             if self.last_frame is not None:
                 notifier.restore_base()

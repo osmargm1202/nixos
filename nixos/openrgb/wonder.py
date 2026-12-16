@@ -42,6 +42,7 @@ PREVIEW_SIGNALS = {
     signal.SIGUSR1: "inverted fade",
     signal.SIGUSR2: "short rainbow",
     signal.SIGRTMIN: "full rainbow",
+    signal.SIGRTMIN + 1: "shortcut fade",
 }
 
 
@@ -321,7 +322,7 @@ def load_profile(rules_path):
 
 
 def load_effects(default_effects):
-    override = CONFIG_HOME / "openrgb/wonder-effects.json"
+    override = CONFIG_HOME / "openrgb" / default_effects.name
     try:
         return Effects.load(override if override.is_file() else default_effects)
     except (OSError, ValueError, KeyError, TypeError, OverflowError) as error:
@@ -382,6 +383,7 @@ def main():
     try:
         while not stopping:
             now = time.monotonic()
+            wall_now = time.time()
             preview = previews.popleft() if previews else None
             if keyboard is None:
                 node = find_keyboard()
@@ -396,7 +398,7 @@ def main():
                     print(f"Wonder {node}: {error}", flush=True)
                     time.sleep(5)
                     continue
-                effects.reset(now)
+                effects.reset(now, wall_now=wall_now)
                 next_input = 0
                 input_error = None
                 last_frame = None
@@ -404,7 +406,7 @@ def main():
             is_idle = idle_marker is not None and idle_marker.is_file()
             if idle != is_idle:
                 idle = is_idle
-                effects.reset(now)
+                effects.reset(now, wall_now=wall_now)
                 next_focus = next_input = 0
                 refresh_wallpaper = True
                 if key_input is not None:
@@ -446,7 +448,7 @@ def main():
                         key_input = None
                         next_input = now + 2
                 base = app_pixels(color, art, now) if color else background
-                pixels = effects.render(base, dark_frame, now, inverse_key_colors=key_colors)
+                pixels = effects.render(base, dark_frame, now, shortcut_key_colors=key_colors, wall_now=wall_now)
             if pixels is not None and (pixels != last_frame or now >= keepalive):
                 try:
                     keyboard.live(pixels)

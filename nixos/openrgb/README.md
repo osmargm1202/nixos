@@ -48,17 +48,19 @@ partir de esos archivos, pásalos a la vista mediante `--profiles` y `--artwork`
 
 Al pulsar una tecla del Womier WK75, esa tecla toma un color aleatorio durante
 0,35 segundos y vuelve al color del perfil activo en un fundido de 1,4
-segundos. El ciclo de 60 segundos comienza al conectarse el teclado o
-reactivarse la iluminación. Los efectos comienzan cada 7,5 segundos.
+segundos. El ciclo usa el segundo 00 del reloj del sistema como referencia.
+Los efectos compartidos arrancan en el mismo turno aunque un servicio se
+haya iniciado más tarde. Entre equipos, la coincidencia depende de que sus
+relojes estén sincronizados.
 
 | Segundos del ciclo | Efecto | Duración |
 | --- | --- | --- |
 | 7,5 y 37,5 | Arcoíris estrecho hacia la derecha | 1,4 s |
 | 22,5 y 52,5 | Arcoíris de ancho completo hacia la derecha | 2,4 s |
-| 15, 30, 45 y 60 | Fundido a los colores invertidos y de vuelta | 4 s |
+| 15 y 45 | Fundido a los colores invertidos y de vuelta | 4 s |
+| 30 y 00 | Fundido de teclas de acceso directo | 4 s |
 
-El efecto del segundo 60 ocupa también el inicio del minuto siguiente,
-con un solo pase en ese límite.
+El turno del segundo 00 se ejecuta una vez al cambiar de minuto.
 
 Los efectos se dibujan sobre el perfil de la aplicación o del fondo activo.
 El fundido invertido lleva cada canal RGB hacia su complemento en dos segundos
@@ -75,11 +77,12 @@ Copia [wonder-effects.json](wonder-effects.json) a
   fundido con `keyPressFadeSeconds`. Puedes recuperar las ráfagas con
   `"keyPressEffect": "burst"` y ajustar su velocidad con `keyPressSpeed`.
 - Usa `"periodic": []` para desactivar los efectos programados. Cada entrada
-  define su intervalo (`intervalSeconds`), cuánto tarda en aparecer por
-  primera vez (`startAfterSeconds`, opcional) y su duración (`durationSeconds`).
+  define su intervalo (`intervalSeconds`), su posición en el ciclo de reloj
+  (`startAfterSeconds`, opcional) y su duración (`durationSeconds`).
 - `rainbowSweep` usa `width` para el ancho del arcoíris. Usa `0.42` para el
   estrecho o `1.0` para el completo. `invertFade` divide su duración entre la
-  ida al color complementario y la vuelta al color activo. `scrollText` muestra
+  ida al color complementario y la vuelta al color activo. `shortcutFade`
+  muestra los atajos del escritorio en el WK75. `scrollText` muestra
   las letras mayúsculas A–Z y espacios de `text` con el color indicado en `color`.
 - Cuando dos efectos están programados para el mismo instante, el de mayor
   `priority` reemplaza al de menor prioridad en ese turno. El valor implícito
@@ -88,10 +91,10 @@ Copia [wonder-effects.json](wonder-effects.json) a
 Aplica los cambios con `systemctl --user restart wonder-rgb.service`. Las ráfagas
 usan únicamente las pulsaciones que el WK75 comunica a Linux.
 
-En Hyprland y GNOME, durante el fundido invertido el WK75 muestra Win, Alt y
-Shift en azul y las teclas de los atajos registrados con Win en rojo. Si un
-atajo también requiere Shift, Alt o Ctrl, su tecla de acción aparece igual
-en rojo. Los colores vuelven al perfil activo al terminar el fundido.
+En Hyprland y GNOME, durante el fundido de acceso directo el WK75 muestra
+Win, Alt y Shift en azul, las teclas de los atajos con Win en rojo y el
+resto en gris oscuro. Si un atajo también requiere Shift, Alt o Ctrl, su
+tecla de acción aparece igual en rojo. Al terminar, vuelve el perfil activo.
 
 La configuración de escritorio de Envy, `osmar` y X13 inicia el servicio al
 entrar en la sesión gráfica. El servicio detecta el WK75 cuando se conecta.
@@ -119,6 +122,9 @@ systemctl --user kill --kill-whom=main --signal=SIGUSR2 wonder-rgb.service
 
 # Arcoíris de ancho completo
 systemctl --user kill --kill-whom=main --signal=SIGRTMIN+0 wonder-rgb.service
+
+# Fundido de acceso directo
+systemctl --user kill --kill-whom=main --signal=SIGRTMIN+1 wonder-rgb.service
 ```
 
 ## Logitech G213
@@ -129,18 +135,22 @@ queda visible el fondo, toma un tono brillante que esté bien representado
 en la imagen.
 
 También ejecuta el arcoíris de ancho completo a los 22,5 y 52,5 segundos,
-y el fundido invertido a los 15, 30, 45 y 60 segundos del ciclo. Para probarlos
+y el fundido invertido a los 15 y 45 segundos del ciclo. Para probarlos
 usa `SIGRTMIN+0` y `SIGUSR1`, respectivamente, con `openrgb-notify.service`
 como unidad.
 
 ## Logitech G203 LIGHTSYNC
 
 El ratón usa un color uniforme del perfil de la aplicación enfocada o el
-tono dominante y brillante del fondo. En modo Direct muestra el arcoíris
-largo del ciclo a través de sus tres LEDs. Si el controlador expone solo
-el modo Static, muestra el color de base.
+tono dominante y brillante del fondo. Tiene dos ondas cortas de 4 segundos
+(segundos 7,5 y 37,5), dos largas de 6 segundos (22,5 y 52,5) y un fundido
+invertido de 4 segundos (15). Los turnos coinciden con los del teclado.
+Las ondas usan el modo nativo Color Wave del mouse cuando está disponible
+y después de cada efecto se recupera el color activo.
 
 ```sh
-# Probar el arcoíris del ratón al instante
+# Onda larga, onda corta y fundido invertido, respectivamente
 systemctl --user kill --kill-whom=main --signal=SIGUSR1 g203-rgb.service
+systemctl --user kill --kill-whom=main --signal=SIGUSR2 g203-rgb.service
+systemctl --user kill --kill-whom=main --signal=SIGRTMIN+0 g203-rgb.service
 ```

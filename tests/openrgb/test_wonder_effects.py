@@ -96,9 +96,9 @@ class WonderEffectsTests(unittest.TestCase):
         self.assertEqual(with_press[offset + 3:], sweep[offset + 3:])
         self.assertIs(self.render(10.5), self.base)
 
-    def test_minute_contains_two_rainbows_per_size_and_four_inversions(self):
-        small, large, inverse = self.effects.periodic
-        expected = (small, inverse, large, inverse) * 2
+    def test_minute_contains_two_turns_for_each_effect(self):
+        small, large, inverse, shortcuts = self.effects.periodic
+        expected = (small, inverse, large, shortcuts) * 2
         for minute in (0, 60):
             for slot, effect in enumerate(expected, 1):
                 due = minute + slot * 7.5
@@ -175,12 +175,13 @@ class WonderEffectsTests(unittest.TestCase):
         self.assertIs(self.render(4), self.base)
 
     def test_manual_preview_starts_immediately_and_keeps_the_minute_schedule(self):
-        small, large, inverse = self.effects.periodic
-        for name, effect, now in (("inverted fade", inverse, 1), ("short rainbow", small, 2), ("full rainbow", large, 3)):
+        small, large, inverse, shortcuts = self.effects.periodic
+        for name, effect, now in (("shortcut fade", shortcuts, 0), ("inverted fade", inverse, 1),
+                                  ("short rainbow", small, 2), ("full rainbow", large, 3)):
             self.assertTrue(self.effects.preview(name, now))
             self.assertEqual(self.effects.active, (effect, now))
         self.assertIs(self.render(6), self.base)
-        self.assertEqual([effect.due for effect in self.effects.periodic], [7.5, 22.5, 15])
+        self.assertEqual([effect.due for effect in self.effects.periodic], [7.5, 22.5, 15, 30])
         self.render(7.5)
         self.assertEqual(self.effects.active, (small, 7.5))
         self.assertFalse(Effects().preview("inverted fade", 0))

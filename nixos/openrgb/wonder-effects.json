@@ -7,6 +7,7 @@
   "periodic": [
     { "effect": "rainbowSweep", "startAfterSeconds": 7.5, "intervalSeconds": 30, "durationSeconds": 1.4, "width": 0.42 },
     { "effect": "rainbowSweep", "startAfterSeconds": 22.5, "intervalSeconds": 30, "durationSeconds": 2.4, "width": 1.0 },
-    { "effect": "invertFade", "intervalSeconds": 15, "durationSeconds": 4 }
+    { "effect": "invertFade", "startAfterSeconds": 15, "intervalSeconds": 30, "durationSeconds": 4 },
+    { "effect": "shortcutFade", "intervalSeconds": 30, "durationSeconds": 4 }
   ]
 }

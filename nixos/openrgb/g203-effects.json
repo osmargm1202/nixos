@@ -1,0 +1,8 @@
+{
+  "onKeyPress": false,
+  "periodic": [
+    { "effect": "rainbowSweep", "startAfterSeconds": 7.5, "intervalSeconds": 30, "durationSeconds": 4, "width": 0.42 },
+    { "effect": "rainbowSweep", "startAfterSeconds": 22.5, "intervalSeconds": 30, "durationSeconds": 6, "width": 1.0 },
+    { "effect": "invertFade", "startAfterSeconds": 15, "intervalSeconds": 60, "durationSeconds": 4 }
+  ]
+}

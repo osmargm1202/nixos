@@ -57,18 +57,26 @@ command='browser'
         self.assertEqual(colors[KEY_OFFSETS["left_shift"]], MODIFIER_BLUE)
         self.assertEqual(shortcut_colors("sway"), {})
 
-    def test_shortcuts_fade_in_place_of_the_inverse_only_when_requested(self):
+    def test_shortcut_fade_is_separate_from_inversion_and_grays_out_other_keys(self):
         base = pixels_for("#224466", 0)
         dark = pixels_for("#000000", 0)
-        effects = Effects(periodic=[TimedEffect("invertFade", 15, 2)])
+        effects = Effects(periodic=[
+            TimedEffect("invertFade", 30, 2, start_after=15),
+            TimedEffect("shortcutFade", 30, 2),
+        ])
         effects.reset(0)
         effect_colors = {KEY_OFFSETS["left_win"]: MODIFIER_BLUE, KEY_OFFSETS["q"]: SHORTCUT_RED}
-        self.assertEqual(effects.render(base, dark, 15, inverse_key_colors=effect_colors), base)
-        frame = effects.render(base, dark, 16, inverse_key_colors=effect_colors)
-        for name, color in (("left_win", MODIFIER_BLUE), ("q", SHORTCUT_RED), ("z", (221, 187, 153))):
+        self.assertEqual(effects.render(base, dark, 15, shortcut_key_colors=effect_colors), base)
+        inverted = effects.render(base, dark, 16, shortcut_key_colors=effect_colors)
+        win = KEY_OFFSETS["left_win"]
+        self.assertEqual(inverted[win:win + 3], bytes((221, 187, 153)))
+        self.assertIs(effects.render(base, dark, 17, shortcut_key_colors=effect_colors), base)
+        self.assertEqual(effects.render(base, dark, 30, shortcut_key_colors=effect_colors), base)
+        frame = effects.render(base, dark, 31, shortcut_key_colors=effect_colors)
+        for name, color in (("left_win", MODIFIER_BLUE), ("q", SHORTCUT_RED), ("z", (64, 64, 64))):
             offset = KEY_OFFSETS[name]
             self.assertEqual(frame[offset:offset + 3], bytes(color))
-        self.assertIs(effects.render(base, dark, 17, inverse_key_colors=effect_colors), base)
+        self.assertIs(effects.render(base, dark, 32, shortcut_key_colors=effect_colors), base)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
-"""Apply desktop colors and the wide rainbow to a G203 LIGHTSYNC."""
+"""Apply desktop colors and timed RGB effects to a G203 LIGHTSYNC."""
 
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import signal
@@ -13,15 +14,20 @@ from openrgb.utils import RGBColor
 
 from solid_rgb_profile import SolidRGBProfile
 from wonder import FOCUS_PERIOD, hyprland_idle_marker, load_effects, pixels_for
-from wonder_effects import Effects, KEY_POSITIONS
+from wonder_effects import KEY_POSITIONS
 
 
-MODELS = ("Logitech G203 Lightsync", "G203 LIGHTSYNC Gaming Mouse")
+MODELS = ("G203 LIGHTSYNC Gaming Mouse", "Logitech G203 Lightsync")
 USB_HID = Path("/sys/bus/hid/devices")
 SDK_ADDRESS = ("127.0.0.1", 6742)
 SDK_HEADER = struct.Struct("<4sIII")
 ANCHORS = tuple(KEY_POSITIONS[name][2] for name in ("2", "8", "enter"))
 DARK = pixels_for("#000000", 0)
+PREVIEWS = {
+    signal.SIGUSR1: "full rainbow",
+    signal.SIGUSR2: "short rainbow",
+    signal.SIGRTMIN: "inverted fade",
+}
 
 
 def request_rescan():
@@ -54,21 +60,23 @@ def mouse_colors(frame):
     return tuple(RGBColor(*frame[offset:offset + 3]) for offset in ANCHORS)
 
 
-def load_mouse_effects(source):
-    return Effects(periodic=[
-        effect for effect in load_effects(source).periodic
-        if effect.name == "rainbowSweep" and effect.width == 1
-    ])
+def native_wave(device):
+    # Prefer a controller that advertises a usable factory speed.
+    for mode in device.modes:
+        if mode.name in ("Color Wave", "Wave"):
+            if mode.speed is None or mode.speed_min <= mode.speed <= mode.speed_max:
+                return mode.name
+    return None
 
 
 class MouseLighting:
     def __init__(self, data):
         self.profile = SolidRGBProfile(data / "wonder-profiles.json", "G203")
-        self.effects = load_mouse_effects(data / "wonder-effects.json")
-        self.client = self.device = self.mode = None
+        self.effects = load_effects(data / "g203-effects.json")
+        self.client = self.device = self.mode = self.wave_mode = None
         self.previous = None
         self.original_mode = self.original_colors = None
-        self.controlling = False
+        self.output_mode = None
         self.paths = ()
         self.next_scan = 0
         self.rescan = False
@@ -79,15 +87,14 @@ class MouseLighting:
         self.color = None
         self.idle_marker = hyprland_idle_marker()
         self.idle = False
-        self.wave_sent = False
 
     def disconnect(self):
         if self.client is not None:
             self.client.disconnect()
-        self.client = self.device = self.mode = self.previous = None
-        self.controlling = False
+        self.client = self.device = self.mode = self.wave_mode = self.previous = None
+        self.output_mode = None
 
-    def sync(self, now):
+    def sync(self, now, wall_now):
         paths = tuple(sorted(USB_HID.glob("0003:046D:C092.*")))
         if paths != self.paths:
             self.disconnect()
@@ -115,17 +122,17 @@ class MouseLighting:
         active_mode = self.device.active_mode
         self.original_mode = self.device.modes[active_mode].name if active_mode is not None else None
         self.original_colors = tuple(self.device.colors)
-        self.effects.reset(now)
-        self.wave_sent = False
-        print(f"G203 connected ({self.mode}, {len(self.device.leds)} LEDs)", flush=True)
+        self.wave_mode = native_wave(self.device)
+        self.effects.reset(now, wall_now=wall_now)
+        print(f"G203 connected ({self.mode}, {len(self.device.leds)} LEDs, wave: {self.wave_mode or 'software'})", flush=True)
 
-    def render(self, now, preview):
+    def render(self, now, preview, wall_now):
         idle = self.idle_marker is not None and self.idle_marker.is_file()
         if self.idle != idle:
             self.idle = idle
-            self.effects.reset(now)
+            self.effects.reset(now, wall_now=wall_now)
         if idle:
-            return mouse_colors(DARK)
+            return self.mode, mouse_colors(DARK)
         if self.refresh is not None and self.refresh.done():
             self.color = self.refresh.result()
             self.refresh = None
@@ -133,68 +140,73 @@ class MouseLighting:
             self.refresh = self.worker.submit(self.profile.refresh, now)
             self.next_focus = now + FOCUS_PERIOD
         base = pixels_for(self.color, now) if self.color is not None else None
-        if self.mode == "Direct":
-            if preview and self.effects.preview("full rainbow", now):
-                print("G203 rainbow preview started", flush=True)
-            pixels = self.effects.render(base, DARK, now)
-        else:
-            if preview:
-                print("G203 rainbow preview unavailable in Static mode", flush=True)
-            pixels = base
-        return mouse_colors(pixels) if pixels is not None else None
+        if preview:
+            supported = self.mode == "Direct" or (self.wave_mode is not None and preview != "inverted fade")
+            if supported and self.effects.preview(preview, now):
+                print(f"G203 preview started ({preview})", flush=True)
+        self.effects.update_periodic(now, wall_now=wall_now)
+        if self.wave_mode is not None and self.effects.active is not None:
+            effect, _ = self.effects.active
+            if effect.name == "rainbowSweep":
+                return self.wave_mode, None
+        pixels = self.effects.render(base, DARK, now, wall_now=wall_now) if self.mode == "Direct" else base
+        return (self.mode, mouse_colors(pixels)) if pixels is not None else (None, None)
 
-    def tick(self, now, preview):
-        self.sync(now)
+    def tick(self, now, preview, *, wall_now=None):
+        if wall_now is None:
+            wall_now = time.time()
+        self.sync(now, wall_now)
         if self.device is None:
             return
-        frame = self.render(now, preview)
-        if frame != self.previous:
-            if frame is not None:
-                if not self.controlling:
-                    self.device.set_mode(self.mode)
-                    self.controlling = True
-                self.device.set_colors(list(frame if self.mode == "Direct" else frame[:1]), fast=True)
-                if self.effects.active is not None and not self.wave_sent:
-                    print("G203 rainbow frame sent", flush=True)
-                    self.wave_sent = True
-            elif self.previous is not None:
-                self.restore()
-            self.previous = frame
+        mode, frame = self.render(now, preview, wall_now)
+        if mode == self.output_mode and frame == self.previous:
+            return
+        if mode is None:
+            self.restore()
+            return
+        if mode != self.output_mode:
+            self.device.set_mode(mode, save=False)
+            self.output_mode = mode
+            print(f"G203 mode: {mode}", flush=True)
+        if frame is not None:
+            self.device.set_colors(list(frame if mode == "Direct" else frame[:1]), fast=True)
+        self.previous = frame
 
     def restore(self):
-        if not self.controlling or self.device is None or self.original_mode is None:
+        if self.output_mode is None or self.device is None:
             return
-        self.device.set_mode(self.original_mode)
-        if self.original_colors and self.original_mode in ("Direct", "Static"):
-            colors = self.original_colors if self.original_mode == "Direct" else self.original_colors[:1]
-            self.device.set_colors(list(colors), fast=True)
-        self.controlling = False
+        if self.original_mode is not None:
+            self.device.set_mode(self.original_mode, save=False)
+            if self.original_colors and self.original_mode in ("Direct", "Static"):
+                colors = self.original_colors if self.original_mode == "Direct" else self.original_colors[:1]
+                self.device.set_colors(list(colors), fast=True)
+        self.output_mode = self.previous = None
 
 
 def main():
     lighting = MouseLighting(Path(sys.argv[1]))
-    stopping = preview = False
+    stopping = False
+    previews = deque(maxlen=1)
 
     def stop(_signum, _frame):
         nonlocal stopping
         stopping = True
 
-    def preview_wave(_signum, _frame):
-        nonlocal preview
-        preview = True
+    def preview_effect(signum, _frame):
+        previews.append(PREVIEWS[signum])
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    signal.signal(signal.SIGUSR1, preview_wave)
+    for signum in PREVIEWS:
+        signal.signal(signum, preview_effect)
     try:
         while not stopping:
             try:
-                lighting.tick(time.monotonic(), preview)
+                lighting.tick(time.monotonic(), previews.popleft() if previews else None)
             except OSError as error:
                 print(f"G203 OpenRGB connection interrupted ({error})", flush=True)
                 lighting.disconnect()
                 lighting.next_scan = time.monotonic() + 3
-            preview = False
             time.sleep(0.075 if lighting.device is not None else 0.5)
     finally:
         try:

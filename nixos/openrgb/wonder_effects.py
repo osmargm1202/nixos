@@ -46,6 +46,7 @@ DEFAULT_KEY_HOLD = 0.35
 DEFAULT_KEY_FADE = 1.4
 BURST_WIDTH = 0.22
 DEFAULT_SWEEP_WIDTH = 0.42
+MAX_SYNC_DELAY = 0.35
 MARQUEE_COLUMNS = 17
 MARQUEE_LETTER_GAP = "000"
 MARQUEE_BACKGROUND = bytes((20, 20, 20))
@@ -161,18 +162,32 @@ def scroll_text(frame, progress, effect):
                 mix_rgb(frame, offset, effect.rgb, opacity ** 2)
 
 
-def invert_fade(frame, progress, _effect, key_colors=None):
+def fade_strength(progress):
     ramp = 1 - abs(2 * progress - 1)
-    alpha = ramp ** 2 * (3 - 2 * ramp)
-    key_colors = key_colors or {}
+    return ramp ** 2 * (3 - 2 * ramp)
+
+
+def invert_fade(frame, progress, _effect):
+    alpha = fade_strength(progress)
     for offset in range(1, len(frame), 4):
-        color = key_colors.get(offset)
-        if color is None:
-            color = (255 - channel for channel in frame[offset:offset + 3])
+        color = (255 - channel for channel in frame[offset:offset + 3])
         mix_rgb(frame, offset, color, alpha)
 
 
-TIMED_EFFECTS = {"rainbowSweep": rainbow_sweep, "scrollText": scroll_text, "invertFade": invert_fade}
+def shortcut_fade(frame, progress, _effect, key_colors=None):
+    if not key_colors:
+        return
+    alpha = fade_strength(progress)
+    for offset, _, _ in POSITIONS.values():
+        mix_rgb(frame, offset, key_colors.get(offset, (64, 64, 64)), alpha)
+
+
+TIMED_EFFECTS = {
+    "rainbowSweep": rainbow_sweep,
+    "scrollText": scroll_text,
+    "invertFade": invert_fade,
+    "shortcutFade": shortcut_fade,
+}
 
 
 @dataclass
@@ -262,11 +277,15 @@ class Effects:
             key_press_hold=hold, key_press_fade=fade, key_press_speed=speed,
         )
 
-    def reset(self, now):
+    def reset(self, now, *, wall_now=None):
         self.active = None
         self.pressed.clear()
         for effect in self.periodic:
-            effect.due = now + (effect.interval if effect.start_after is None else effect.start_after)
+            phase = effect.interval if effect.start_after is None else effect.start_after
+            if wall_now is None:
+                effect.due = now + phase
+            else:
+                effect.due = phase + math.ceil((wall_now - phase) / effect.interval) * effect.interval
 
     def press(self, position, now):
         # Keep only the newest effect from a given switch, bounded by the layout.
@@ -284,6 +303,7 @@ class Effects:
     def preview(self, name, now):
         effect_name, full_width = {
             "inverted fade": ("invertFade", None),
+            "shortcut fade": ("shortcutFade", None),
             "short rainbow": ("rainbowSweep", False),
             "full rainbow": ("rainbowSweep", True),
         }[name]
@@ -296,13 +316,19 @@ class Effects:
         self.active = effect, now
         return True
 
-    def update_periodic(self, now):
+    def update_periodic(self, now, *, wall_now=None):
         if self.active is not None:
             effect, started = self.active
             if now < started + effect.duration:
                 return
             self.active = None
-        ready = [effect for effect in self.periodic if now >= effect.due]
+        clock = now if wall_now is None else wall_now
+        if wall_now is not None:
+            for effect in self.periodic:
+                if clock - effect.due > MAX_SYNC_DELAY:
+                    # Advance past missed slots instead of playing an old effect out of sync.
+                    effect.advance(clock - MAX_SYNC_DELAY)
+        ready = [effect for effect in self.periodic if clock >= effect.due]
         if not ready:
             return
         first_due = min(effect.due for effect in ready)
@@ -310,13 +336,14 @@ class Effects:
             effect for effect in self.periodic if math.isclose(effect.due, first_due, rel_tol=0, abs_tol=1e-6)
         ]
         effect = max(simultaneous, key=lambda effect: effect.priority)
-        self.active = effect, now
+        started = now if wall_now is None else now - (clock - effect.due)
+        self.active = effect, started
         for entry in simultaneous:
             if entry is effect or entry.priority < effect.priority:
-                entry.advance(now)
+                entry.advance(clock)
 
-    def render(self, base, fallback, now, *, inverse_key_colors=None):
-        self.update_periodic(now)
+    def render(self, base, fallback, now, *, shortcut_key_colors=None, wall_now=None):
+        self.update_periodic(now, wall_now=wall_now)
         for position, (_, ends, _) in tuple(self.pressed.items()):
             if now >= ends:
                 del self.pressed[position]
@@ -327,8 +354,10 @@ class Effects:
         if self.active is not None:
             effect, started = self.active
             progress = (now - started) / effect.duration
-            if effect.name == "invertFade" and inverse_key_colors:
-                invert_fade(frame, progress, effect, inverse_key_colors)
+            if effect.name == "shortcutFade":
+                shortcut_fade(frame, progress, effect, shortcut_key_colors)
+                if shortcut_key_colors:
+                    return bytes(frame)
             else:
                 TIMED_EFFECTS[effect.name](frame, progress, effect)
         for (row, origin, key_offset), (started, _, hue) in self.pressed.items():

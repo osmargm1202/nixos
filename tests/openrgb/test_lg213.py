@@ -26,9 +26,9 @@ sys.modules["openrgb.utils"] = fake_utils
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "nixos/openrgb"))
 from g213_lighting import DARK, load_g213_effects, zones_from
-from g203_lighting import load_mouse_effects, mouse_colors, select_mouse
+from g203_lighting import MouseLighting, mouse_colors, native_wave, select_mouse
 from solid_rgb_profile import SolidRGBProfile, dominant_color
-from wonder import pixels_for
+from wonder import load_effects, pixels_for
 
 MODULE_PATH = ROOT / "dotfiles/config/users/osmarg/programs/openrgb/.config/openrgb/lg213/main.py"
 SPEC = importlib.util.spec_from_file_location("lg213_main", MODULE_PATH)
@@ -242,10 +242,11 @@ class G213LightingTests(unittest.TestCase):
         self.assertFalse(effects.on_key_press)
         self.assertFalse(effects.preview("short rainbow", 0))
         effects.reset(0)
-        for timestamp, expected in ((15, "invertFade"), (22.5, "rainbowSweep"), (30, "invertFade"),
-                                    (45, "invertFade"), (52.5, "rainbowSweep"), (60, "invertFade")):
+        for timestamp, expected in ((15, "invertFade"), (22.5, "rainbowSweep"),
+                                    (45, "invertFade"), (52.5, "rainbowSweep")):
             effects.render(DARK, DARK, timestamp)
             self.assertEqual(effects.active[0].name, expected)
+        self.assertIs(effects.render(DARK, DARK, 60), DARK)
 
     def test_wallpaper_favors_a_bright_common_color_over_darkness_and_tiny_highlights(self):
         pixels = bytes((0, 0, 0)) * 35 + bytes((12, 20, 30)) * 30
@@ -269,20 +270,67 @@ class G203LightingTests(unittest.TestCase):
         other = device("Logitech G213", ("Direct",), 5)
         generic = device("G203 LIGHTSYNC Gaming Mouse", ("Direct", "Static"))
         mapped = device("Logitech G203 Lightsync", ("Direct", "Static"))
-        self.assertEqual(select_mouse([generic, other, mapped]), (mapped, "Direct"))
+        self.assertEqual(select_mouse([mapped, other, generic]), (generic, "Direct"))
         self.assertEqual(select_mouse([other]), (None, None))
         static = device("Logitech G203 Lightsync", ("Static",), 1)
         self.assertEqual(select_mouse([other, static]), (static, "Static"))
 
-    def test_mouse_uses_only_the_wide_wave_and_restores_three_uniform_colors(self):
-        effects = load_mouse_effects(ROOT / "nixos/openrgb/wonder-effects.json")
+    def test_mouse_uses_four_waves_and_one_inversion_per_minute(self):
+        effects = load_effects(ROOT / "nixos/openrgb/g203-effects.json")
         base = pixels_for("#123456", 0)
-        self.assertFalse(effects.preview("short rainbow", 0))
-        self.assertFalse(effects.preview("inverted fade", 0))
+        effects.reset(0)
+        for now, name, width in ((7.5, "rainbowSweep", 0.42), (15, "invertFade", 0.42),
+                                 (22.5, "rainbowSweep", 1), (37.5, "rainbowSweep", 0.42),
+                                 (52.5, "rainbowSweep", 1)):
+            self.assertIs(effects.render(base, DARK, now - 0.01), base)
+            effects.render(base, DARK, now)
+            self.assertEqual((effects.active[0].name, effects.active[0].width), (name, width))
+
+    def test_software_wave_fallback_restores_three_uniform_colors(self):
+        effects = load_effects(ROOT / "nixos/openrgb/g203-effects.json")
+        base = pixels_for("#123456", 0)
         self.assertTrue(effects.preview("full rainbow", 0))
-        middle = mouse_colors(effects.render(base, DARK, 1.2))
+        middle = mouse_colors(effects.render(base, DARK, 3))
         self.assertEqual(len(set(middle)), 3)
-        self.assertEqual(mouse_colors(effects.render(base, DARK, 2.5)), (RGBColor(18, 52, 86),) * 3)
+        self.assertEqual(mouse_colors(effects.render(base, DARK, 6)), (RGBColor(18, 52, 86),) * 3)
+
+    def test_native_wave_is_selected_once_and_returns_to_direct(self):
+        lighting = MouseLighting(ROOT / "nixos/openrgb")
+        self.addCleanup(lighting.worker.shutdown)
+        lighting.device = MagicMock()
+        lighting.sync = MagicMock()
+        lighting.mode = "Direct"
+        lighting.color = "#123456"
+        lighting.next_focus = 100
+        lighting.device.modes = [
+            types.SimpleNamespace(name="Wave", speed=0, speed_min=20000, speed_max=1000),
+            types.SimpleNamespace(name="Color Wave", speed=80, speed_min=1, speed_max=100),
+        ]
+        lighting.wave_mode = native_wave(lighting.device)
+        lighting.effects.reset(0)
+        self.assertEqual(lighting.wave_mode, "Color Wave")
+        lighting.tick(1, "short rainbow", wall_now=1)
+        lighting.tick(2, None, wall_now=2)
+        lighting.device.set_mode.assert_called_once_with("Color Wave", save=False)
+        lighting.device.set_colors.assert_not_called()
+        lighting.tick(5, None, wall_now=5)
+        self.assertEqual(lighting.device.set_mode.call_args_list, [
+            call("Color Wave", save=False), call("Direct", save=False),
+        ])
+        lighting.device.set_colors.assert_called_once_with([RGBColor(18, 52, 86)] * 3, fast=True)
+
+    def test_keyboard_and_mouse_align_even_with_different_start_times(self):
+        keyboard = load_effects(ROOT / "nixos/openrgb/wonder-effects.json")
+        mouse = load_effects(ROOT / "nixos/openrgb/g203-effects.json")
+        reference = 1_800_000_000
+        keyboard.reset(100, wall_now=reference + 2)
+        mouse.reset(23, wall_now=reference + 12)
+        for timestamp, seconds, effect in ((15.08, 15, "invertFade"), (22.62, 22.5, "rainbowSweep")):
+            for device, now in ((keyboard, 98 + timestamp), (mouse, 11 + timestamp)):
+                device.render(DARK, DARK, now, wall_now=reference + timestamp)
+                active, started = device.active
+                self.assertEqual(active.name, effect)
+                self.assertAlmostEqual(now - started, timestamp - seconds, places=5)
 
 
 if __name__ == "__main__":
