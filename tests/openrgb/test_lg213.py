@@ -232,8 +232,8 @@ class G213LightingTests(unittest.TestCase):
         base = pixels_for("#123456", 0)
         self.assertEqual(zones_from(base), (RGBColor(18, 52, 86),) * 5)
         effects.preview("inverted fade", 0)
-        self.assertEqual(zones_from(effects.render(base, DARK, 1)), (RGBColor(237, 203, 169),) * 5)
-        self.assertEqual(effects.render(base, DARK, 2), base)
+        self.assertEqual(zones_from(effects.render(base, DARK, 2)), (RGBColor(237, 203, 169),) * 5)
+        self.assertEqual(effects.render(base, DARK, 4), base)
 
     def test_g213_uses_only_the_full_rainbow_and_inversion(self):
         effects = load_g213_effects(ROOT / "nixos/openrgb/wonder-effects.json")

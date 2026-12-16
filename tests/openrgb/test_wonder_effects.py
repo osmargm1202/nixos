@@ -157,22 +157,22 @@ class WonderEffectsTests(unittest.TestCase):
                 self.assertEqual(from_bright[offset:offset + 3], from_dark[offset:offset + 3])
         self.assertIs(self.effects.render(bright_profile, self.black, 36), bright_profile)
 
-    def test_inverted_fade_reaches_the_complement_in_one_second_then_returns(self):
+    def test_inverted_fade_reaches_the_complement_in_two_seconds_then_returns(self):
         base = bytearray(pixels_for("#1234AB", 0))
         base[5:8] = bytes((0, 255, 127))
         self.base = bytes(base)
         self.assertTrue(self.effects.preview("inverted fade", 0))
         self.assertEqual(self.render(0), self.base)
-        halfway = self.render(0.5)
+        halfway = self.render(1)
         self.assertEqual(halfway[5:8], bytes((128, 128, 128)))
-        inverse = self.render(1)
+        inverse = self.render(2)
         for offset in range(0, len(inverse), 4):
             self.assertEqual(inverse[offset], self.base[offset])
             self.assertEqual(inverse[offset + 1:offset + 4], bytes(
                 255 - value for value in self.base[offset + 1:offset + 4]
             ))
-        self.assertEqual(self.render(1.5), halfway)
-        self.assertIs(self.render(2), self.base)
+        self.assertEqual(self.render(3), halfway)
+        self.assertIs(self.render(4), self.base)
 
     def test_manual_preview_starts_immediately_and_keeps_the_minute_schedule(self):
         small, large, inverse = self.effects.periodic

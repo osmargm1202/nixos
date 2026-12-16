@@ -55,14 +55,14 @@ reactivarse la iluminación. Los efectos comienzan cada 7,5 segundos.
 | --- | --- | --- |
 | 7,5 y 37,5 | Arcoíris estrecho hacia la derecha | 1,4 s |
 | 22,5 y 52,5 | Arcoíris de ancho completo hacia la derecha | 2,4 s |
-| 15, 30, 45 y 60 | Fundido a los colores invertidos y de vuelta | 2 s |
+| 15, 30, 45 y 60 | Fundido a los colores invertidos y de vuelta | 4 s |
 
 El efecto del segundo 60 ocupa también el inicio del minuto siguiente,
 con un solo pase en ese límite.
 
 Los efectos se dibujan sobre el perfil de la aplicación o del fondo activo.
-El fundido invertido lleva cada canal RGB hacia su complemento en un segundo
-y vuelve al perfil activo en otro segundo. El color de una tecla pulsada se
+El fundido invertido lleva cada canal RGB hacia su complemento en dos segundos
+y vuelve al perfil activo en otros dos segundos. El color de una tecla pulsada se
 mezcla con el efecto programado a medida que se desvanece. Cuando solo está
 disponible el perfil interno del teclado, el servicio usa negro como base de
 los efectos y el teclado recupera su perfil al terminar.
