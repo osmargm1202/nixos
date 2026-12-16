@@ -69,6 +69,11 @@
       url = "git+https://github.com/osmargm1202/app-login";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Dota 2 GSI dashboard (private repo): `dota-stats` command and menu entry.
+    dota-stats = {
+      url = "git+https://github.com/osmargm1202/dota-stats";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     herdr = {
       # tmux replacement (agent multiplexer). Retain upstream's own nixpkgs
       # pin so its Zig toolchain follows the version tested by the project.

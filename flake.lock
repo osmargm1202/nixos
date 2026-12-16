@@ -112,6 +112,26 @@
         "type": "github"
       }
     },
+    "dota-stats": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797402630,
+        "narHash": "sha256-sCbR3aPe+ZLYIu/Nh2t8dGMvhys0r2Axi3+tAg/3BSU=",
+        "ref": "refs/heads/main",
+        "rev": "051346818773dc13bf9f752b13fb9ba6ba8e3530",
+        "revCount": 1,
+        "type": "git",
+        "url": "https://github.com/osmargm1202/dota-stats"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://github.com/osmargm1202/dota-stats"
+      }
+    },
     "flake-parts": {
       "inputs": {
         "nixpkgs-lib": [
@@ -700,6 +720,7 @@
         "cinnamon-spices-extensions": "cinnamon-spices-extensions",
         "disko": "disko",
         "dms": "dms",
+        "dota-stats": "dota-stats",
         "flake-parts": "flake-parts",
         "herdr": "herdr",
         "home-manager": "home-manager",

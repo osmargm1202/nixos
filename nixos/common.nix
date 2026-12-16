@@ -73,6 +73,8 @@ let
     ++ lib.optionals (hasProgram "git") [ pkgs.git ]
     ++ lib.optionals (hasProgram "tmux") [ pkgs.tmux ]
     ++ lib.optionals (hasProgram "kitty") [ pkgs.kitty ]
+    # Fullscreen Dota 2 dashboard in Kitty on Hyprland, sway, i3, niri and GNOME.
+    ++ lib.optionals (hasProgram "kitty" && inputs != null) [ inputs.dota-stats.packages.${pkgs.system}.default ]
     ++ lib.optionals (hasProgram "sops") [ pkgs.sops ]
     ++ x11TerminalPackages;
   # "development-cli" and "personal-cli" select only the terminal tools of
@@ -308,6 +310,8 @@ in
   # networking.proxy.noProxy = "127.0.0.1,localhost,internal.domain";
 
   networking.networkmanager.enable = true;
+  # Wi-Fi power saving causes sudden ping spikes in games; keep the radio awake.
+  networking.networkmanager.wifi.powersave = false;
   # KDE Connect needs TCP and UDP 1714-1764 for LAN discovery and pairing.
   programs.kdeconnect.enable = hasProgram "kdeconnect";
 
