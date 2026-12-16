@@ -70,6 +70,22 @@
         "type": "github"
       }
     },
+    "discord-dota": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797442996,
+        "narHash": "sha256-GzhNyZ7qaKDU8mfC3+Ur20FZ8wy6ex6qN+vy8Zlznio=",
+        "owner": "osmargm1202",
+        "repo": "discord-dota",
+        "rev": "7c440261f15d3faee6931a0b03e6d0f5637df06c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "osmargm1202",
+        "repo": "discord-dota",
+        "type": "github"
+      }
+    },
     "disko": {
       "inputs": {
         "nixpkgs": [
@@ -718,6 +734,7 @@
       "inputs": {
         "app-login": "app-login",
         "cinnamon-spices-extensions": "cinnamon-spices-extensions",
+        "discord-dota": "discord-dota",
         "disko": "disko",
         "dms": "dms",
         "dota-stats": "dota-stats",

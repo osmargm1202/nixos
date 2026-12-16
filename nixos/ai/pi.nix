@@ -23,7 +23,7 @@ let
   '';
 in
 {
-  config = lib.mkIf (builtins.any (program: builtins.elem program config.orgm.user.programs) [ "ai" "orgm" ]) {
+  config = lib.mkIf ((config.orgm.ai.extraAgents or true) && builtins.any (program: builtins.elem program config.orgm.user.programs) [ "ai" "orgm" ]) {
   environment.systemPackages = with pkgs; [
     # Runtime del CLI y de `bun add -g --ignore-scripts`.
     nodejs_22

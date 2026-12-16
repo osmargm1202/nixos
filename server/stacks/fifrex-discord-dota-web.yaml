@@ -1,0 +1,13 @@
+# Web front of the Dota bot (Next.js). Image from the ORGM registry, loaded locally.
+name: discord-dota-web
+services:
+  discord-dota-web:
+    image: orgmcr.or-gm.com/osmargm1202/discord-dota-web:latest
+    container_name: discord-dota-web
+    restart: always
+    ports:
+      - "127.0.0.1:8092:8092"
+    environment:
+      - HOSTNAME=0.0.0.0
+      - NODE_ENV=production
+      - PORT=8092

@@ -7,7 +7,7 @@
   ...
 }:
 {
-  config = lib.mkIf (builtins.elem "ai" config.orgm.user.programs) {
+  config = lib.mkIf (config.orgm.ai.extraAgents && builtins.elem "ai" config.orgm.user.programs) {
     # Binary CLI needs the dynamic loader.
     programs.nix-ld.enable = true;
   };

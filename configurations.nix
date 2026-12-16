@@ -55,6 +55,14 @@ in
         { orgm.macbook13.services.enable = true; }
       ];
     };
+    # HP EliteBook 8570p as a server (Docker/services of the old Arch host `fifrex`).
+    fifrex = {
+      role = "terminal";
+      hostName = "fifrex";
+      userName = "osmarg";
+      hardware = ./nixos/hosts/fifrex/hardware-configuration.nix;
+      extraModules = [ ./nixos/hosts/fifrex/default.nix ];
+    };
     # The phase A desktop test of the same machine (GNOME + Hyprland + i3), kept for reference.
     macbook13-desktop = {
       role = "desktop";

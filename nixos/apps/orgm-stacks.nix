@@ -29,6 +29,11 @@ in
           default = "${home}/services/${name}";
           description = "Working directory; relative paths and `.env` resolve here.";
         };
+        owner = lib.mkOption {
+          type = lib.types.str;
+          default = userName;
+          description = "Owner of the working directory (the account whose data the stack keeps).";
+        };
         held = lib.mkOption {
           type = lib.types.bool;
           default = false;
@@ -46,7 +51,7 @@ in
 
     # Working directories (and `/home/osmarg/services/<name>` for env files) must exist.
     systemd.tmpfiles.rules = lib.mapAttrsToList
-      (_: s: "d ${s.workDir} 0750 ${userName} ${userName} -") (lib.filterAttrs (_: s: s.enable) cfg);
+      (_: s: "d ${s.workDir} 0750 ${s.owner} ${s.owner} -") (lib.filterAttrs (_: s: s.enable) cfg);
 
     systemd.services = lib.mapAttrs' (name: s:
       lib.nameValuePair "stack-${name}" (lib.mkIf s.enable {

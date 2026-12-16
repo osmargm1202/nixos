@@ -1,0 +1,17 @@
+# Dynamic DNS updater (Cloudflare, zone fifrex.com) + mail digest. Local image: `docker save`
+# on the build host, `docker load` here.
+name: orgmdns
+services:
+  orgmdns:
+    image: orgmdns:resend-3110d17
+    pull_policy: never
+    container_name: orgmdns
+    restart: always
+    env_file:
+      - /home/aj/orgmdns/.env
+      - /run/secrets/rendered/fifrex-resend.env
+    command: [ "--debug" ]
+    environment: { NOTIFICATION_DIR: /notifications, NOTIFICATION_SETTLE_SECONDS: "90" }
+    volumes:
+      - /home/aj/orgmdns/logs:/app/logs
+      - /home/aj/notification-events:/notifications

@@ -63,3 +63,17 @@ Wait for the reboot, then `ssh` in. A VPS (e.g. Contabo) can be reinstalled from
   `rsync -rnci` dry run). Switching from a stale copy silently reverts earlier fixes and restarts the stacks.
 - nginx `recommendedProxySettings` re-adds `Host` after a custom `proxy_set_header Host`; MinIO answers
   400 to duplicate Host headers (images stop loading). Use `recommendedProxySettings = false` there.
+
+## 7. Lessons from `fifrex` (BIOS laptop, 2026-12-16)
+- Check `[ -d /sys/firmware/efi ]` first. Legacy BIOS needs GPT + an EF02 partition and GRUB
+  (`systemd-boot` forced off); the vfat ESP of the UEFI hosts does not apply.
+- One btrfs with a subvolume per mount (`@`, `@home`, `@nix`, `@log`, `@swap`) is declared in disko
+  (`swap.swapfile.size`); reusing the old `/home` means restoring it from a backup first.
+- Back up to the external data disk with `tar` (NTFS drops owners/permissions); `docker save` the
+  images that vanished upstream (`minio/minio`).
+- Tailscale-only SSH: keep `/var/lib/tailscale` in `--extra-files` and test `ssh` over the tailnet
+  before closing the old path. Docker published ports bypass the host firewall: bind `127.0.0.1`.
+  Match LAN rules by source address (`-s 10.0.0.0/24`), not by interface, when the router forwards ports.
+- A different user owning the data (`aj`, uid 1001 here) needs `owner` on `orgm.stacks` and a chown
+  of the restored home (uid 1000 → 1001).
+- External USB/NTFS disks: `orgm.storageRecovery` (see `nixos/hosts/fifrex/storage-recovery.nix`).

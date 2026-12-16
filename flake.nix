@@ -74,6 +74,11 @@
       url = "git+https://github.com/osmargm1202/dota-stats";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Dota 2 Discord bot (Go). Source only: fifrex builds it natively (nixos/hosts/fifrex/dota-bot.nix).
+    discord-dota = {
+      url = "github:osmargm1202/discord-dota";
+      flake = false;
+    };
     herdr = {
       # tmux replacement (agent multiplexer). Retain upstream's own nixpkgs
       # pin so its Zig toolchain follows the version tested by the project.

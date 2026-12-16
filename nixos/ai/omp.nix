@@ -43,7 +43,7 @@ let
   '';
 in
 {
-  config = lib.mkIf (builtins.elem "ai" config.orgm.user.programs) {
+  config = lib.mkIf (config.orgm.ai.extraAgents && builtins.elem "ai" config.orgm.user.programs) {
   # Node and JS installers used by the scripts above.
   programs.nix-ld.enable = true;
   environment.systemPackages = with pkgs; [

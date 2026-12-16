@@ -1,0 +1,16 @@
+# Public-IP / health monitor with the Resend digest. Local image, see fifrex-orgmdns.yaml.
+name: orgmserver
+services:
+  orgmserver:
+    image: orgmserver:correo-8a48c06
+    pull_policy: never
+    container_name: orgmserver
+    restart: always
+    env_file:
+      - /home/aj/fifrexserver/.env
+      - /run/secrets/rendered/fifrex-resend.env
+    environment: { NOTIFICATION_DIR: /notifications }
+    volumes:
+      - /home/aj/fifrexserver/state:/tmp
+      - /home/aj/fifrexserver/logs:/root/logs
+      - /home/aj/notification-events:/notifications

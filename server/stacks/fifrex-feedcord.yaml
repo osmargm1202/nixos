@@ -1,0 +1,8 @@
+name: feedcord
+services:
+  feedcord:
+    image: qolors/feedcord:latest
+    container_name: feedcord
+    restart: always
+    volumes:
+      - /home/aj/feedcord/appsettings.json:/app/config/appsettings.json:ro
