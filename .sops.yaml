@@ -1,7 +1,15 @@
 keys:
   - &shared_age age1hmnr736sfpqqs02j8zgaydm9r8c8cw9f5eek644rwvlygkgknaxqe64kx7
+  - &x13_host_age age1qgugq6l70deplnxz68sdxp5w3jf67ga0trpsfhcfp8ahj38yrd7qmnzn99
+  - &envy_host_age age1nzgwy62nu79fdl9038ykxk4dgrmg73gmh3u3s4gnss9ekuqa89lq2r35gw
 
 creation_rules:
+  - path_regex: ^secrets/shared/agentmemory\.yaml$
+    key_groups:
+      - age:
+          - *shared_age
+          - *x13_host_age
+          - *envy_host_age
   - path_regex: ^secrets/shared/.*\.yaml$
     key_groups:
       - age:
