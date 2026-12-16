@@ -73,6 +73,7 @@ IFS=, read -ra AGENTS <<<"$ONLY"
 for a in "${AGENTS[@]}"; do
   command -v "$a" >/dev/null 2>&1 || { say "· $a: no instalado, se omite"; continue; }
   BEFORE[$a]="$(version_of "$a")"
+  [[ -n ${BEFORE[$a]} || -n "$(real_bin "$a")" ]] || { say "· $a: solo existe el wrapper (sin binario real), se omite"; continue; }
   if [[ $DRY == 1 ]]; then say "· $a: ${BEFORE[$a]} (dry-run: se actualizaría $(pkg_of "$a")@latest vía $(real_bin "$a"))"; DRYSEEN=1; continue; fi
   if update_one "$a"; then
     AFTER[$a]="$(version_of "$a")"
