@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Notification + focus RGB effects for the Logitech G213 keyboard.
+"""Notification and desktop RGB effects for the Logitech G213 keyboard.
 
-Two layers of lighting on top of the base OpenRGB profile:
+With the shared lighting configuration, display desktop colors and effects in
+the five areas. The standalone fallback has two layers over the OpenRGB profile:
 
 - Ambient: while a mapped app's window is focused in Hyprland, the whole
   keyboard holds that app's color; focusing anything else reloads the
@@ -26,6 +27,7 @@ import glob
 import json
 import os
 import re
+import signal
 import socket
 import struct
 import subprocess
@@ -149,7 +151,7 @@ def request_rescan():
 
 
 class G213Notifier:
-    def __init__(self, rules: list[ApplicationRule] | None = None):
+    def __init__(self, rules: list[ApplicationRule] | None = None, lighting=None):
         self.rules = load_application_rules() if rules is None else rules
         self.client = None
         self.device = None
@@ -158,6 +160,7 @@ class G213Notifier:
         self.needs_rescan = False
         self.rescan_requested = False
         self.ambient_color = None  # None -> base profile
+        self.lighting = lighting
         self._focus_applied = False
         self.lock = threading.Lock()  # serializes all writes to the device
 
@@ -185,7 +188,7 @@ class G213Notifier:
                 return
             self.client = OpenRGBClient(name="lg213-notify")
             self.device = next(
-                (d for d in self.client.devices if d is not None and DEVICE_NAME in d.name),
+                (d for d in self.client.devices if d is not None and d.name == "Logitech G213" and len(d.leds) == 5),
                 None,
             )
             if self.device is None and not self.rescan_requested:
@@ -201,11 +204,24 @@ class G213Notifier:
 
     def watch_keyboard(self):
         print(f"waiting for USB {DEVICE_NAME}", flush=True)
+        next_scan = 0
         while True:
-            paths = tuple(sorted(USB_HID_DEVICES.glob("0003:046D:C336.*")))
+            now = time.monotonic()
             with self.lock:
-                self.sync_keyboard(paths)
-            time.sleep(SERVER_RETRY_SECONDS)
+                if now >= next_scan:
+                    paths = tuple(sorted(USB_HID_DEVICES.glob("0003:046D:C336.*")))
+                    self.sync_keyboard(paths)
+                    next_scan = now + SERVER_RETRY_SECONDS
+                if self.lighting is not None:
+                    try:
+                        self.lighting.tick(self)
+                    except OSError as error:
+                        print(f"G213 frame interrupted ({error})", flush=True)
+                        self.disconnect()
+            if self.lighting is not None and self.device is not None:
+                time.sleep(AMBIENT_WRITE_RETRY_SECONDS)
+            else:
+                time.sleep(SERVER_RETRY_SECONDS)
 
     def ensure_direct(self):
         try:
@@ -250,6 +266,9 @@ class G213Notifier:
 
     def apply_ambient(self):
         with self.lock:
+            if self.lighting is not None:
+                self.lighting.last_frame = ()
+                return
             if self.device is None:
                 return
             try:
@@ -269,7 +288,7 @@ class G213Notifier:
         if not self.lock.acquire(blocking=False):
             return
         try:
-            if self.device is None:
+            if self.device is None or (self.lighting is not None and self.lighting.idle):
                 return
             self.check_keyboard()
             self.ensure_direct()
@@ -367,9 +386,19 @@ class G213Notifier:
 
 
 def main():
-    notifier = G213Notifier()
+    data = os.environ.get("G213_RGB_DATA")
+    lighting = None
+    if data:
+        from g213_lighting import G213Lighting
+        from wonder import PREVIEW_SIGNALS
+
+        lighting = G213Lighting(Path(data))
+        for signum in PREVIEW_SIGNALS:
+            signal.signal(signum, lighting.request_preview)
+    notifier = G213Notifier(lighting=lighting)
     threading.Thread(target=notifier.watch_keyboard, daemon=True).start()
-    threading.Thread(target=notifier.listen_focus, daemon=True).start()
+    if lighting is None:
+        threading.Thread(target=notifier.listen_focus, daemon=True).start()
     notifier.listen_notifications()
 
 

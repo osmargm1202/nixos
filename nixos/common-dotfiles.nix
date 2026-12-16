@@ -228,7 +228,12 @@ in {
         Unit.Description = "Blink G213 keyboard zones on app notifications";
         Service = {
           ExecStart = "${lg213PythonEnv}/bin/python3 %h/.config/openrgb/lg213/main.py";
-          Environment = [ "PATH=${pkgs.dbus}/bin:${pkgs.openrgb}/bin" ];
+          Environment = [
+            "PATH=${pkgs.dbus}/bin:${pkgs.openrgb}/bin:/run/current-system/sw/bin"
+            "PYTHONPATH=${./openrgb}"
+            "G213_RGB_DATA=${./openrgb}"
+            "WONDER_FFMPEG=${lib.getExe pkgs.ffmpeg}"
+          ];
           Restart = "on-failure";
           RestartSec = 10;
         };

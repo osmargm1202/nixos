@@ -103,3 +103,14 @@ systemctl --user kill --kill-whom=main --signal=SIGUSR2 wonder-rgb.service
 # Arcoíris de ancho completo
 systemctl --user kill --kill-whom=main --signal=SIGRTMIN+0 wonder-rgb.service
 ```
+
+## Logitech G213
+
+El G213 usa la misma programación mediante OpenRGB. Sus cinco zonas muestran
+colores tomados del perfil de la aplicación o del fondo. Los barridos y el
+fundido invertido recorren esas cinco zonas. Al pulsar una tecla, el fundido
+aleatorio ilumina su zona completa.
+
+Para las pruebas manuales, usa los mismos comandos con
+`openrgb-notify.service` como unidad. Los avisos de aplicaciones siguen
+teniendo prioridad mientras parpadean.

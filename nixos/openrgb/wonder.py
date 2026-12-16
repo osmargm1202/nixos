@@ -56,6 +56,11 @@ def find_keyboard():
     return None
 
 
+def hyprland_idle_marker():
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    return RUNTIME / "hypr" / signature / "wonder-rgb.idle" if signature else None
+
+
 class Wonder:
     def __init__(self, node):
         self.fd = os.open(node, os.O_RDWR | os.O_NOFOLLOW)
@@ -293,10 +298,8 @@ class Profile:
         return color, art, self.background
 
 
-def main():
-    rules_path = Path(sys.argv[1])
+def load_profile(rules_path):
     default_icons = rules_path.with_name("wonder-icons.json")
-    default_effects = rules_path.with_name("wonder-effects.json")
     override = CONFIG_HOME / "openrgb/wonder-profiles.json"
     if override.is_file():
         rules_path = override
@@ -308,15 +311,22 @@ def main():
         if rule["color"] != "rainbow" and not RGB_LITERAL.fullmatch(rule["color"]):
             raise ValueError(f"Invalid Wonder color for {rule['name']}")
         visuals[rule["name"]] = application_visual(config, rule, artwork)
+    return Profile(rules, visuals)
 
+
+def load_effects(default_effects):
     override = CONFIG_HOME / "openrgb/wonder-effects.json"
     try:
-        effects = Effects.load(override if override.is_file() else default_effects)
+        return Effects.load(override if override.is_file() else default_effects)
     except (OSError, ValueError, KeyError, TypeError, OverflowError) as error:
         print(f"Could not read Wonder effects: {error}", flush=True)
-        effects = Effects()
+        return Effects()
 
-    profile = Profile(rules, visuals)
+
+def main():
+    rules_path = Path(sys.argv[1])
+    profile = load_profile(rules_path)
+    effects = load_effects(rules_path.with_name("wonder-effects.json"))
     # Wallpaper decoding and desktop queries can outlast an animation frame.
     worker = ThreadPoolExecutor(max_workers=1)
     refresh = None
@@ -330,8 +340,7 @@ def main():
     last_frame = None
     keepalive = 0
     periodic_confirmed = set()
-    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
-    idle_marker = RUNTIME / "hypr" / signature / "wonder-rgb.idle" if signature else None
+    idle_marker = hyprland_idle_marker()
     idle = False
     dark_frame = pixels_for("#000000", 0)
     stopping = False

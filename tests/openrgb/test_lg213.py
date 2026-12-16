@@ -24,6 +24,11 @@ sys.modules["openrgb"] = fake_openrgb
 sys.modules["openrgb.utils"] = fake_utils
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "nixos/openrgb"))
+from g213_lighting import ANCHORS, DARK, ZONE_KEYS, project, zones_from
+from wonder import pixels_for
+from wonder_effects import Effects
+
 MODULE_PATH = ROOT / "dotfiles/config/users/osmarg/programs/openrgb/.config/openrgb/lg213/main.py"
 SPEC = importlib.util.spec_from_file_location("lg213_main", MODULE_PATH)
 assert SPEC is not None and SPEC.loader is not None
@@ -146,7 +151,9 @@ class KeyboardConnectionTests(unittest.TestCase):
         self.assertIsNone(notifier.device)
 
         keyboard = FakeDevice()
-        client.return_value.devices = [keyboard]
+        other_driver = FakeDevice(6)
+        other_driver.name = "Gaming Keyboard G213"
+        client.return_value.devices = [other_driver, keyboard]
         notifier.sync_keyboard(ports)
         self.assertIs(notifier.device, keyboard)
 
@@ -218,6 +225,26 @@ class G213NotifierTests(unittest.TestCase):
         )
         self.assertEqual(sleep.call_args_list, [call(0.5)] * 6)
         self.notifier.apply_ambient.assert_called_once_with()
+
+
+class G213LightingTests(unittest.TestCase):
+    def test_profile_projects_to_five_zones_and_inverts(self):
+        effects = Effects.load(ROOT / "nixos/openrgb/wonder-effects.json")
+        base = project(pixels_for("#123456", 0))
+        self.assertEqual(zones_from(base), (RGBColor(18, 52, 86),) * 5)
+        effects.preview("inverted fade", 0)
+        self.assertEqual(zones_from(effects.render(base, DARK, 1)), (RGBColor(237, 203, 169),) * 5)
+        self.assertEqual(effects.render(base, DARK, 2), base)
+
+    def test_typing_highlights_a_whole_zone_and_keeps_the_other_four(self):
+        effects = Effects(on_key_press=True)
+        self.assertEqual(ZONE_KEYS[16], ANCHORS[0])  # Q
+        self.assertEqual(ZONE_KEYS[103], ANCHORS[3])  # Up
+        self.assertEqual(ZONE_KEYS[71], ANCHORS[4])  # Numpad 7
+        with patch("wonder_effects.random.random", return_value=0):
+            effects.press(ZONE_KEYS[71], 0)
+        self.assertEqual(zones_from(effects.render(DARK, DARK, 0)), (RGBColor(0, 0, 0),) * 4 + (RGBColor(255, 0, 0),))
+        self.assertEqual(effects.render(DARK, DARK, 2), DARK)
 
 
 if __name__ == "__main__":
