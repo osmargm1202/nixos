@@ -132,3 +132,15 @@ También ejecuta el arcoíris de ancho completo a los 22,5 y 52,5 segundos,
 y el fundido invertido a los 15, 30, 45 y 60 segundos del ciclo. Para probarlos
 usa `SIGRTMIN+0` y `SIGUSR1`, respectivamente, con `openrgb-notify.service`
 como unidad.
+
+## Logitech G203 LIGHTSYNC
+
+El ratón usa un color uniforme del perfil de la aplicación enfocada o el
+tono dominante y brillante del fondo. En modo Direct muestra el arcoíris
+largo del ciclo a través de sus tres LEDs. Si el controlador expone solo
+el modo Static, muestra el color de base.
+
+```sh
+# Probar el arcoíris del ratón al instante
+systemctl --user kill --kill-whom=main --signal=SIGUSR1 g203-rgb.service
+```

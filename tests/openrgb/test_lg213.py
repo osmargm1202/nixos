@@ -25,7 +25,9 @@ sys.modules["openrgb.utils"] = fake_utils
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "nixos/openrgb"))
-from g213_lighting import DARK, G213Profile, dominant_color, load_g213_effects, zones_from
+from g213_lighting import DARK, load_g213_effects, zones_from
+from g203_lighting import load_mouse_effects, mouse_colors, select_mouse
+from solid_rgb_profile import SolidRGBProfile, dominant_color
 from wonder import pixels_for
 
 MODULE_PATH = ROOT / "dotfiles/config/users/osmarg/programs/openrgb/.config/openrgb/lg213/main.py"
@@ -252,10 +254,35 @@ class G213LightingTests(unittest.TestCase):
         self.assertEqual(dominant_color(bytes(30)), "#000000")
 
     def test_app_uses_static_g213_override_or_shared_color(self):
-        profile = G213Profile(ROOT / "nixos/openrgb/wonder-profiles.json")
+        profile = SolidRGBProfile(ROOT / "nixos/openrgb/wonder-profiles.json", "G213")
         for identity, color in (("firefox", "#FF7139"), ("discord", "#5865F2"), ("dota2", "#FF2020")):
-            with patch("g213_lighting.focused_app", return_value=[identity]):
+            with patch("solid_rgb_profile.focused_app", return_value=[identity]):
                 self.assertEqual(profile.refresh(0), color)
+
+
+class G203LightingTests(unittest.TestCase):
+    def test_selects_just_one_g203_controller_and_prefers_direct_rgb(self):
+        def device(name, modes, led_count=3):
+            return types.SimpleNamespace(name=name, leds=[None] * led_count,
+                                         modes=[types.SimpleNamespace(name=mode) for mode in modes])
+
+        other = device("Logitech G213", ("Direct",), 5)
+        generic = device("G203 LIGHTSYNC Gaming Mouse", ("Direct", "Static"))
+        mapped = device("Logitech G203 Lightsync", ("Direct", "Static"))
+        self.assertEqual(select_mouse([generic, other, mapped]), (mapped, "Direct"))
+        self.assertEqual(select_mouse([other]), (None, None))
+        static = device("Logitech G203 Lightsync", ("Static",), 1)
+        self.assertEqual(select_mouse([other, static]), (static, "Static"))
+
+    def test_mouse_uses_only_the_wide_wave_and_restores_three_uniform_colors(self):
+        effects = load_mouse_effects(ROOT / "nixos/openrgb/wonder-effects.json")
+        base = pixels_for("#123456", 0)
+        self.assertFalse(effects.preview("short rainbow", 0))
+        self.assertFalse(effects.preview("inverted fade", 0))
+        self.assertTrue(effects.preview("full rainbow", 0))
+        middle = mouse_colors(effects.render(base, DARK, 1.2))
+        self.assertEqual(len(set(middle)), 3)
+        self.assertEqual(mouse_colors(effects.render(base, DARK, 2.5)), (RGBColor(18, 52, 86),) * 3)
 
 
 if __name__ == "__main__":

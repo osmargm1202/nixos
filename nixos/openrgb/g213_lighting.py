@@ -1,18 +1,14 @@
 """Project the desktop lighting and effects onto the G213's five RGB areas."""
 
 from collections import deque
-import colorsys
 from concurrent.futures import ThreadPoolExecutor
 import time
 
 from openrgb.utils import RGBColor
 
-from wonder import (
-    FOCUS_PERIOD, PREVIEW_SIGNALS, RGB_LITERAL, WALLPAPER_PERIOD, app_color, focused_app,
-    hyprland_idle_marker, load_effects, load_profile_config, pixels_for,
-)
+from solid_rgb_profile import SolidRGBProfile
+from wonder import FOCUS_PERIOD, PREVIEW_SIGNALS, hyprland_idle_marker, load_effects, pixels_for
 from wonder_effects import Effects, KEY_POSITIONS
-from wonder_wallpaper import current_wallpaper, wallpaper_raster
 
 
 ANCHORS = tuple(KEY_POSITIONS[key] for key in ("q", "5", "8", "semicolon", "up"))
@@ -23,24 +19,6 @@ def zones_from(frame):
     return tuple(RGBColor(*frame[offset:offset + 3]) for _, _, offset in ANCHORS)
 
 
-def dominant_color(raster):
-    """Pick a well-represented bright hue while limiting dark and gray pixels."""
-    groups = {}
-    for red, green, blue in zip(raster[::3], raster[1::3], raster[2::3]):
-        hue, saturation, value = colorsys.rgb_to_hsv(red, green, blue)
-        if value == 0:
-            continue
-        neutral = saturation < 0.18
-        group = -1 if neutral else round(hue * 12) % 12
-        weight = value ** 2 * (0.4 if neutral else 1 + saturation)
-        score, totals = groups.setdefault(group, (0, [0, 0, 0]))
-        for channel, component in enumerate((red, green, blue)):
-            totals[channel] += weight * component
-        groups[group] = score + weight, totals
-    score, totals = max(groups.values(), key=lambda item: item[0], default=(1, (0, 0, 0)))
-    return "#" + bytes(round(total / score) for total in totals).hex()
-
-
 def load_g213_effects(source):
     shared = load_effects(source)
     return Effects(periodic=[
@@ -49,43 +27,9 @@ def load_g213_effects(source):
     ])
 
 
-class G213Profile:
-    def __init__(self, source):
-        self.rules = []
-        for rule in load_profile_config(source)["applications"]:
-            color = rule.get("g213Color", rule["color"])
-            if color == "rainbow":
-                color = "#FF7139"
-            if not RGB_LITERAL.fullmatch(color):
-                raise ValueError(f"Invalid G213 color for {rule['name']}")
-            self.rules.append({**rule, "color": color})
-        self.wallpaper = None
-        self.wallpaper_color = None
-        self.next_wallpaper = 0
-        self.previous = None
-
-    def refresh(self, now):
-        name, color = app_color(self.rules, focused_app())
-        if color is None:
-            if now >= self.next_wallpaper:
-                self.next_wallpaper = now + WALLPAPER_PERIOD
-                candidate = current_wallpaper()
-                if candidate is not None and candidate != self.wallpaper:
-                    raster = wallpaper_raster(candidate)
-                    if raster is not None:
-                        self.wallpaper_color = dominant_color(raster)
-                        self.wallpaper = candidate
-            color = self.wallpaper_color
-            name = self.wallpaper.path.name if self.wallpaper else "saved profile"
-        if (name, color) != self.previous:
-            print(f"G213 lighting: {name} ({color or 'preset'})", flush=True)
-            self.previous = name, color
-        return color
-
-
 class G213Lighting:
     def __init__(self, data):
-        self.profile = G213Profile(data / "wonder-profiles.json")
+        self.profile = SolidRGBProfile(data / "wonder-profiles.json", "G213")
         self.effects = load_g213_effects(data / "wonder-effects.json")
         self.worker = ThreadPoolExecutor(max_workers=1)
         self.refresh = None

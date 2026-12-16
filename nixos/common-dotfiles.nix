@@ -255,6 +255,24 @@ in {
         Install.WantedBy = [ "graphical-session.target" ];
       };
 
+      systemd.user.services.g203-rgb = lib.mkIf (keyboardLighting && desktopBaseline) {
+        Unit = {
+          Description = "Logitech G203 desktop lighting";
+          PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session-pre.target" ];
+        };
+        Service = {
+          ExecStart = "${lg213PythonEnv}/bin/python3 ${./openrgb}/g203_lighting.py ${./openrgb}";
+          Environment = [
+            "PATH=/run/current-system/sw/bin"
+            "WONDER_FFMPEG=${lib.getExe pkgs.ffmpeg}"
+          ];
+          Restart = "on-failure";
+          RestartSec = 3;
+        };
+        Install.WantedBy = [ "graphical-session.target" ];
+      };
+
       systemd.user.paths.desktop-shortcut-sync = lib.mkIf (programEnabled "steam") {
         Unit.Description = "Watch ~/Desktop for new .desktop shortcuts (e.g. from Steam)";
         Path.PathChanged = "%h/Desktop";
