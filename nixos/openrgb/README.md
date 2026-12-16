@@ -55,8 +55,8 @@ relojes estén sincronizados.
 
 | Segundos del ciclo | Efecto | Duración |
 | --- | --- | --- |
-| 7,5 y 37,5 | Arcoíris estrecho hacia la derecha | 1,4 s |
-| 22,5 y 52,5 | Arcoíris de ancho completo hacia la derecha | 2,4 s |
+| 7,5 y 37,5 | Arcoíris estrecho hacia la derecha | 4 s |
+| 22,5 y 52,5 | Arcoíris de ancho completo hacia la derecha | 6 s |
 | 15 y 45 | Fundido a los colores invertidos y de vuelta | 4 s |
 | 30 y 00 | Fundido de teclas de acceso directo | 4 s |
 

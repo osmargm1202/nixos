@@ -325,11 +325,13 @@ class G203LightingTests(unittest.TestCase):
         reference = 1_800_000_000
         keyboard.reset(100, wall_now=reference + 2)
         mouse.reset(23, wall_now=reference + 12)
-        for timestamp, seconds, effect in ((15.08, 15, "invertFade"), (22.62, 22.5, "rainbowSweep")):
+        for timestamp, seconds, effect, duration in ((15.08, 15, "invertFade", 4),
+                                                     (22.62, 22.5, "rainbowSweep", 6)):
             for device, now in ((keyboard, 98 + timestamp), (mouse, 11 + timestamp)):
                 device.render(DARK, DARK, now, wall_now=reference + timestamp)
                 active, started = device.active
                 self.assertEqual(active.name, effect)
+                self.assertEqual(active.duration, duration)
                 self.assertAlmostEqual(now - started, timestamp - seconds, places=5)
 
 

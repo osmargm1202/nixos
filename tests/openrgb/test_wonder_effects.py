@@ -81,20 +81,20 @@ class WonderEffectsTests(unittest.TestCase):
         self.render(7.5)
         fronts = [
             mean(POSITIONS[key][1] for key in self.changed_keys(self.render(now)))
-            for now in (7.68, 8.15, 8.62)
+            for now in (8, 9.35, 10.7)
         ]
         self.assertLess(fronts[0], fronts[1])
         self.assertLess(fronts[1], fronts[2])
 
-        sweep = self.render(8.65)
+        sweep = self.render(10.75)
         with patch("wonder_effects.random.random", return_value=0):
-            self.effects.press(KEY_POSITIONS["left"], 8.65)
-        with_press = self.render(8.65)
+            self.effects.press(KEY_POSITIONS["left"], 10.75)
+        with_press = self.render(10.75)
         offset = POSITIONS["left"][0]
         self.assertEqual(with_press[offset:offset + 3], b"\xff\x00\x00")
         self.assertEqual(with_press[:offset], sweep[:offset])
         self.assertEqual(with_press[offset + 3:], sweep[offset + 3:])
-        self.assertIs(self.render(10.5), self.base)
+        self.assertIs(self.render(13), self.base)
 
     def test_minute_contains_two_turns_for_each_effect(self):
         small, large, inverse, shortcuts = self.effects.periodic
@@ -109,7 +109,7 @@ class WonderEffectsTests(unittest.TestCase):
                 self.render(started)
                 self.assertEqual(self.effects.active, (effect, started))
                 if effect is large:
-                    self.assertEqual(self.changed_keys(self.render(started + 1.2)), set(POSITIONS))
+                    self.assertEqual(self.changed_keys(self.render(started + effect.duration / 2)), set(POSITIONS))
                 self.assertIs(self.render(started + effect.duration + 0.01), self.base)
                 self.assertIsNone(self.effects.active)
 
@@ -176,11 +176,11 @@ class WonderEffectsTests(unittest.TestCase):
 
     def test_manual_preview_starts_immediately_and_keeps_the_minute_schedule(self):
         small, large, inverse, shortcuts = self.effects.periodic
-        for name, effect, now in (("shortcut fade", shortcuts, 0), ("inverted fade", inverse, 1),
-                                  ("short rainbow", small, 2), ("full rainbow", large, 3)):
+        for name, effect, now in (("shortcut fade", shortcuts, 0), ("inverted fade", inverse, 0.2),
+                                  ("short rainbow", small, 0.4), ("full rainbow", large, 0.6)):
             self.assertTrue(self.effects.preview(name, now))
             self.assertEqual(self.effects.active, (effect, now))
-        self.assertIs(self.render(6), self.base)
+        self.assertIs(self.render(7), self.base)
         self.assertEqual([effect.due for effect in self.effects.periodic], [7.5, 22.5, 15, 30])
         self.render(7.5)
         self.assertEqual(self.effects.active, (small, 7.5))
