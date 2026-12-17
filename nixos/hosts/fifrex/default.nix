@@ -55,7 +55,8 @@ in
   # ---- Accounts ----------------------------------------------------------------------
   # `osmarg` (userName) comes from the terminal profile with uid 1000. `aj` is the owner of
   # the services' data. Each one logs in with its own SSH key. Console/sudo passwords are
-  # set after the install (not stored in Git); SSH never accepts passwords.
+  # temporary development ones, stored as sops-encrypted hashes (secrets/shared/fifrex.yaml)
+  # so the console always works; replace them with real ones later. SSH never accepts passwords.
   users.groups.aj.gid = ajUid;
   users.groups.storage.gid = 1500;
   users.users.aj = {
@@ -70,7 +71,13 @@ in
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHxEsAPOZTl+GF9gYh8253cJ91p5pLFrfRpvYGG5AWIz aj@fifrex"
     ];
   };
-  users.users.${userName}.extraGroups = [ "docker" "storage" ];
+  sops.secrets."osmarg-password-hash" = { sopsFile = ../../../secrets/shared/fifrex.yaml; neededForUsers = true; };
+  sops.secrets."aj-password-hash" = { sopsFile = ../../../secrets/shared/fifrex.yaml; neededForUsers = true; };
+  users.users.${userName} = {
+    extraGroups = [ "docker" "storage" ];
+    hashedPasswordFile = config.sops.secrets."osmarg-password-hash".path;
+  };
+  users.users.aj.hashedPasswordFile = config.sops.secrets."aj-password-hash".path;
 
   # ---- Remote access: SSH only through Tailscale, only with keys ----------------------
   services.openssh = {
