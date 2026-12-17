@@ -37,13 +37,12 @@ in
   system.nixos.label = "fifrex";
   systemd.defaultUnit = "multi-user.target";
 
-  # ---- Boot: legacy BIOS (GRUB on the EF02 partition that disko creates) --------------
-  boot.loader.systemd-boot.enable = lib.mkForce false;
-  boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
-  boot.loader.grub = {
+  # ---- Boot: UEFI (systemd-boot on the ESP that disko creates at /boot) ---------------
+  boot.loader.systemd-boot = {
     enable = true;
     configurationLimit = 5;
   };
+  boot.loader.efi.canTouchEfiVariables = lib.mkForce false;
   # A server laptop: the lid never suspends it.
   services.logind.settings.Login = {
     HandleLidSwitch = "ignore";
