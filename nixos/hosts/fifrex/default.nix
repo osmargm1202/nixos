@@ -92,7 +92,9 @@ in
     };
   };
   # Tailscale keeps the node identity (installed with --extra-files) and name.
-  services.tailscale.extraSetFlags = [ "--hostname=fifrex" ];
+  # No --accept-routes: peers (slci) advertise 172.18.0.0/24, which would hijack the Docker
+  # bridge subnets of this host and break published ports (MinIO).
+  services.tailscale.extraSetFlags = [ "--hostname=fifrex" "--accept-routes=false" ];
 
   # ---- Firewall ("bloqueador") --------------------------------------------------------
   # Nothing is open to the Internet: SSH and every service answer on tailscale0 only.
