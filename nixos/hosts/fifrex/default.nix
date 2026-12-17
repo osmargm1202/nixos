@@ -145,7 +145,7 @@ in
   orgm.storageRecovery = {
     enable = true;
     uuid = storageUuid;
-    units = [ "smb.service" "jellyfin.service" "qbittorrent.service" ];
+    units = [ "samba-smbd.service" "jellyfin.service" "qbittorrent.service" ];
   };
 
   # ---- Cloudflare Tunnel (remote-managed; token in sops) -------------------------------

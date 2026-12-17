@@ -98,7 +98,8 @@ def restore_consumers():
     if data.get('units'):
         run('systemctl', 'restart', *data['units'], timeout=65)
     STATE.unlink()
-    print('Restored storage consumers', flush=True)
+    if data['containers'] or data.get('units'):
+        print('Restored storage consumers', flush=True)
 
 
 def main():
