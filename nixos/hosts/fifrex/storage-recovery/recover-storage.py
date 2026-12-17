@@ -66,7 +66,7 @@ def mount_identity():
     raise RuntimeError('Expected storage mount not found')
 
 
-def save_consumers(include_running=True):
+def save_consumers(include_running=True, include_inactive=False):
     if STATE.exists():
         return json.loads(STATE.read_text())
     data = {'units': [], 'containers': []}
@@ -74,7 +74,9 @@ def save_consumers(include_running=True):
         active = run('systemctl', 'is-active', unit, check=False).stdout.strip()
         # Running units are restarted after a reconnect; units that failed because the
         # disk was missing when they started (dependency failed) are started again too.
-        if (active == 'active' and include_running) or active == 'failed':
+        # When the disk is gone, systemd stops units that Require the mount before this
+        # watchdog runs, so they show 'inactive' (not 'failed'): remember those too.
+        if (active == 'active' and include_running) or active == 'failed' or (include_inactive and active == 'inactive'):
             data['units'].append(unit)
     for name in CONSUMERS:
         result = run('docker', 'inspect', '--format', '{{json .State}}', name, check=False)
@@ -117,10 +119,10 @@ def main():
         GENERATION.write_text(identity)
         return 0
     if status == 'unmounted':
-        save_consumers()
+        save_consumers(include_inactive=True)
     if status == 'stale':
         print('Removing stale mount backed by a device no longer present', flush=True)
-        data = save_consumers()
+        data = save_consumers(include_inactive=True)
         if data['units']:
             run('systemctl', 'stop', *data['units'], timeout=65)
         if data['containers']:

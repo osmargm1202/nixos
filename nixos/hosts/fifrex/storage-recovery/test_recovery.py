@@ -96,5 +96,19 @@ class RecoveryTests(unittest.TestCase):
                 r.restore_consumers()
             self.assertIn(('systemctl', 'restart', 'smb.service', 'jellyfin.service'), calls)
 
+    def test_units_stopped_by_systemd_when_disk_vanishes_are_remembered(self):
+        with tempfile.TemporaryDirectory() as d:
+            states = {'samba-smbd.service': 'active', 'jellyfin.service': 'inactive', 'qbittorrent.service': 'inactive'}
+            def command(*args, **kw):
+                if args[:2] == ('systemctl', 'is-active'):
+                    return subprocess.CompletedProcess(args, 0, states[args[2]] + '\n')
+                return subprocess.CompletedProcess(args, 0, '')
+            units = tuple(states)
+            with patch.object(r, 'UNITS', units), patch.object(r, 'CONSUMERS', ()), patch.object(r, 'STATE', Path(d)/'state.json'), patch.object(r, 'run', side_effect=command):
+                self.assertEqual(r.save_consumers(include_inactive=True)['units'], list(units))
+            with patch.object(r, 'UNITS', units), patch.object(r, 'CONSUMERS', ()), patch.object(r, 'STATE', Path(d)/'other.json'), patch.object(r, 'run', side_effect=command):
+                # A healthy disk must never resurrect a unit the admin stopped on purpose.
+                self.assertEqual(r.save_consumers()['units'], ['samba-smbd.service'])
+
 if __name__ == '__main__':
     unittest.main()
