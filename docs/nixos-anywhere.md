@@ -65,8 +65,11 @@ Wait for the reboot, then `ssh` in. A VPS (e.g. Contabo) can be reinstalled from
   400 to duplicate Host headers (images stop loading). Use `recommendedProxySettings = false` there.
 
 ## 7. Lessons from `fifrex` (BIOS laptop, 2026-12-16)
-- Check `[ -d /sys/firmware/efi ]` first. Legacy BIOS needs GPT + an EF02 partition and GRUB
-  (`systemd-boot` forced off); the vfat ESP of the UEFI hosts does not apply.
+- Check `[ -d /sys/firmware/efi ]` first. Legacy BIOS: use an **MBR (msdos) table** with the root
+  partition active and `boot.loader.grub.device` set (disko `type = "table"; format = "msdos"`).
+  GPT + EF02 installed fine but the HP EliteBook 8570p answered "Boot Device Not Found" (no active
+  protective-MBR entry); a GPT+ESP layout does not boot in legacy mode at all. Match the BIOS mode
+  of the machine to the layout *before* formatting.
 - One btrfs with a subvolume per mount (`@`, `@home`, `@nix`, `@log`, `@swap`) is declared in disko
   (`swap.swapfile.size`); reusing the old `/home` means restoring it from a backup first.
 - Back up to the external data disk with `tar` (NTFS drops owners/permissions); `docker save` the
@@ -77,3 +80,19 @@ Wait for the reboot, then `ssh` in. A VPS (e.g. Contabo) can be reinstalled from
 - A different user owning the data (`aj`, uid 1001 here) needs `owner` on `orgm.stacks` and a chown
   of the restored home (uid 1000 → 1001).
 - External USB/NTFS disks: `orgm.storageRecovery` (see `nixos/hosts/fifrex/storage-recovery.nix`).
+- No USB stick? Netboot the installer: build `kernel + initrd` of `netboot-minimal` and an iPXE with the
+  boot script **embedded** (`pkgs.ipxe.override { embedScript = ...; }`), serve them from a Windows PC
+  with Tiny PXE Server in ProxyDHCP mode (no router change). Lessons: the iPXE bundled with Tiny PXE is
+  old (no relative URLs, HTTP root surprises): put `bzImage`/`initrd` on **TFTP** with absolute
+  `tftp://<ip>/` URLs in the embedded script and set the legacy file name (`.kpxe`) as the boot file.
+  The firmware mode must match the iPXE binary (`.kpxe` legacy, `.efi` UEFI).
+  Run `nixos-anywhere --phases disko,install` and reboot yourself once the firmware mode is right.
+- Tailscale restored from old state may keep `RouteAll`: a peer advertising `172.18.0.0/24` hijacked the
+  Docker bridge and published ports (MinIO) stopped answering. Use `--accept-routes=false` on servers
+  (`ip route get <container-ip>` shows `tailscale0` when this happens).
+- Restored `/home` keeps root-owned service dirs (Jellyfin config) and container users (`nonroot` uid
+  65532 for orgmdns): chown them after the uid remap, or the service crash-loops.
+- Test the storage watchdog with a real unbind/bind of the USB device
+  (`echo 1-2 > /sys/bus/usb/drivers/usb/{unbind,bind}`): systemd stops units that `Require` the mount
+  *before* the watchdog runs, so they are `inactive`, not `failed`; the watchdog must remember those too.
+  NixOS unit names differ from Arch (`samba-smbd.service`, not `smb.service`).
