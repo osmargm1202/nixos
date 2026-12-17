@@ -21,6 +21,13 @@ in
         boot = {
           size = "1M";
           type = "EF02";
+          # The 8570p BIOS answers "Boot Device Not Found" for a GPT disk whose
+          # protective MBR has no active partition: add a hybrid MBR entry marked
+          # bootable so legacy BIOS hands control to GRUB's boot.img.
+          hybrid = {
+            mbrPartitionType = "0x83";
+            mbrBootableFlag = true;
+          };
         };
         root = {
           size = "100%";
