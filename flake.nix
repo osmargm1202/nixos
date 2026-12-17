@@ -170,6 +170,25 @@
                 inherit system;
                 modules = [ ./nixos/hosts/hpelite/installer.nix ];
               }).config.system.build.isoImage;
+            # PXE installer for fifrex (no USB stick): kernel + initrd + iPXE script.
+            fifrex-netboot =
+              let
+                sys = (nixpkgs.lib.nixosSystem {
+                  inherit system;
+                  modules = [ ./nixos/hosts/fifrex/netboot.nix ];
+                }).config.system.build;
+              in
+              pkgs.runCommand "fifrex-netboot" { } ''
+                mkdir -p $out
+                cp ${sys.kernel}/bzImage $out/bzImage
+                cp ${sys.netbootRamdisk}/initrd $out/initrd
+                cat > $out/boot.ipxe <<IPXE
+                #!ipxe
+                kernel bzImage init=${sys.toplevel}/init initrd=initrd console=tty0 loglevel=4
+                initrd initrd
+                boot
+                IPXE
+              '';
             inherit
               braveOrigin
               ;
