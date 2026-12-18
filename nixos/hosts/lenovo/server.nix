@@ -21,6 +21,7 @@ in {
     ./design-desktop.nix
     ../../tmux
     ../../apps/sops.nix
+    ../../apps/wifi-profiles.nix
     ../../apps/nextcloud-server.nix
     ../../apps/orgm-agents.nix
   ];
@@ -43,6 +44,8 @@ in {
   # System sops must read its age key from the root disk: /home is a separate partition and the
   # systemd initrd activates secrets before it is mounted (502 incident, 2026-12-07).
   sops.age.keyFile = "/var/lib/sops-nix/key.txt";
+  # Office Wi-Fi (ORGM5G, ORGM, ARCH) joins by itself; passphrases come from sops (apps/wifi-profiles.nix).
+  orgm.wifi.profiles.enable = true;
   # Admin, Vaultwarden, the Cloudflare tunnel `lenovo` and ORGM Automation moved to macbook13
   # on 2026-12-09 (nixos/hosts/macbook13/README.md); Lenovo is the design server now.
   systemd.defaultUnit = "multi-user.target";

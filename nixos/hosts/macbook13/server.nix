@@ -20,6 +20,7 @@ in
     ../../tmux
     ../../apps/sops.nix
     ../../apps/tailscale-authkey.nix
+    ../../apps/wifi-profiles.nix
     ../../apps/orgm-agents.nix
     ../../apps/orgm-admin-host.nix
     ../../apps/vaultwarden.nix
@@ -115,6 +116,8 @@ in
       # The system sops identity lives on the root disk: with the systemd initrd the
       # activation runs before /home is mounted (see lenovo PENDING.md, 2026-12-07).
       sops.age.keyFile = "/var/lib/sops-nix/key.txt";
+      # Wi-Fi only machine: the office networks join by themselves (apps/wifi-profiles.nix).
+      orgm.wifi.profiles.enable = true;
 
       # Rootless Podman only (no Docker): the projects ship Compose files run with
       # `podman-compose`, as on Lenovo. Images live under the user's home.
