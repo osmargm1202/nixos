@@ -17,6 +17,7 @@ in
     ./stacks.nix
     ./dota-bot.nix
     ./storage-recovery.nix
+    ./home-backup.nix
     ../../tmux
     ../../apps/sops.nix
     ../../apps/cloudflared-token.nix
