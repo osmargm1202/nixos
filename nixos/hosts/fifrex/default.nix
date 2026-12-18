@@ -149,6 +149,26 @@ in
     units = [ "samba-smbd.service" "jellyfin.service" "qbittorrent.service" ];
   };
 
+  # ---- Automatic updates ----------------------------------------------------------------
+  # Weekly: build and switch to whatever `main` of the GitHub repo holds (flake.lock as
+  # committed, no input updates here; update the lock from a PC, test, push). Never reboots
+  # by itself: a new kernel waits for a manual reboot. Root reaches the private flake
+  # inputs through the access token in nix.conf. Low priority so the services stay snappy.
+  system.autoUpgrade = {
+    enable = true;
+    flake = "github:osmargm1202/nixos#fifrex";
+    operation = "switch";
+    dates = "Sun 04:30";
+    randomizedDelaySec = "45min";
+    persistent = true;
+    allowReboot = false;
+    flags = [ "-L" ];
+  };
+  systemd.services.nixos-upgrade.serviceConfig = {
+    Nice = 15;
+    IOSchedulingClass = "idle";
+  };
+
   # ---- Cloudflare Tunnel (remote-managed; token in sops) -------------------------------
   sops.secrets."cloudflared-fifrex-token" = {
     sopsFile = ../../../secrets/shared/cloudflared-fifrex.yaml;
