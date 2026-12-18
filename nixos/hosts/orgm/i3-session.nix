@@ -197,9 +197,11 @@ let
       exec ${config.services.sunshine.package}/bin/sunshine capture=x11 "''${outputArgs[@]}" \
         global_prep_cmd=${lib.escapeShellArg sunshinePrep} ${sunshineSettingArgs} "$@"
     fi
-    # GNOME's screen-sharing prompt can block Sunshine before it opens its ports.
+    # The GNOME and Hyprland screen-sharing prompts (portal grab, the default
+    # when capture is unset) can block Sunshine before it opens its ports and
+    # pop up the share picker on every login. KMS needs no portal.
     case ":''${XDG_CURRENT_DESKTOP,,}:" in
-      *:gnome:*) exec /run/wrappers/bin/sunshine capture=kms ${sunshineSettingArgs} "$@" ;;
+      *:gnome:*|*:hyprland:*) exec /run/wrappers/bin/sunshine capture=kms ${sunshineSettingArgs} "$@" ;;
     esac
     exec /run/wrappers/bin/sunshine ${sunshineSettingArgs} "$@"
   '';
