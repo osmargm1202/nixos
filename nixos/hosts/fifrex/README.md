@@ -6,8 +6,8 @@ home server. Flake output: `nixosConfigurations.fifrex` (role `terminal`). Playb
 `docs/nixos-anywhere.md`; sibling case: `nixos/hosts/orgm-server/README.md`.
 
 ## Layout
-- `disk.nix` — disko, **system SSD only** (`ata-ADATA_SU630_7K1120022994`): GPT, BIOS boot
-  partition (EF02) and one btrfs with subvolumes `@` `/`, `@home` `/home`, `@nix` `/nix`,
+- `disk.nix` — disko, **system SSD only** (`ata-ADATA_SU630_7K1120022994`): MBR (msdos) with the
+  boot flag, because this HP's legacy BIOS does not boot GPT/UEFI variants; one btrfs with subvolumes `@` `/`, `@home` `/home`, `@nix` `/nix`,
   `@log` `/var/log`, `@swap` `/.swap` (8 GB swap file). zram swap on top.
   The external WD disk (NTFS UUID `EE4064E04064B0CF`, `/mnt/storage`) is not in disko, so
   an install cannot format it.
@@ -49,3 +49,14 @@ Samba tdb, `var/lib/sops-nix/key.txt`). After: restore `home.tar.zst`, `chown` u
 for aj's files, `docker load` the images, move qBittorrent/Uptime Kuma/File Browser state
 into `/var/lib`, change the tunnel ingress (Cloudflare API) from Docker names to
 `127.0.0.1:<port>`, set passwords, reboot twice and check `systemctl --failed`.
+
+## Backups
+- `home-backup.nix`: nightly (03:30) restic backup of `/home` from a read-only btrfs
+  snapshot to `/mnt/storage/restic-fifrex-home` (keep 7 daily, 4 weekly, 6 monthly). The
+  unit fails loudly if the WD is not mounted. Password: sops key `restic-home-password`
+  in `secrets/shared/fifrex.yaml`; keep a copy elsewhere, the repo is unreadable without it.
+  Restore: `restic -r /mnt/storage/restic-fifrex-home restore latest --target /x`
+  (paths are stored under `/home/.restic-snapshot/`).
+- `migration/restore.sh` still needs, after restoring, `chown -R 65532:65532` on
+  `/home/aj/notification-events` and `/home/aj/orgmdns/logs` (orgmdns runs as `nonroot`) and
+  `chown -R aj:aj /home/aj/jellyfin`; images for orgmdns/orgmserver come from a separate tarball.
