@@ -9,7 +9,7 @@ local function bind_shell_actions(actions)
   local overrides = load_overrides and load_overrides() or {}
   local chords = {}
 
-  for _, profile in ipairs({ "base", "noctalia", "caelestia", "ml4w", "hyde", "minflair" }) do
+  for _, profile in ipairs({ "base", "noctalia", "caelestia", "ml4w", "hyde", "minflair", "lickintosh" }) do
     local keys = overrides[profile] or {}
     for _, action in ipairs(actions) do
       local chord = keys[action.name] or action.key

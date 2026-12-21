@@ -43,7 +43,7 @@ in
       systemd.user.services = {
         orgm-desktop-widgets = lib.recursiveUpdate waylandService {
           description = "Wayland desktop clock and calendar";
-          # Skip while Noctalia/Caelestia/ML4W/HyDE/MinFlair owns the screen.
+          # Skip while Noctalia/Caelestia/ML4W/HyDE/MinFlair/Lickintosh owns the screen.
           unitConfig.ConditionPathExists = "!%t/orgm-shell-preview.mode";
           serviceConfig.ExecStart = "${config.users.users.${userName}.home}/.local/bin/orgm-desktop-widgets daemon";
         };

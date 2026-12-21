@@ -15,6 +15,7 @@ ml4w_qt=/etc/orgm-hyprland/ml4w-qt
 [[ -d "$ml4w_qt" ]] || ml4w_qt="$root/packages/ml4w-qt5compat"
 minflair="${ORGM_MINFLAIR_ASSETS:-/etc/orgm-hyprland/minflair}"
 [[ -d "$minflair" ]] || minflair="$root/packages/minflair"
+lickintosh=/etc/orgm-hyprland/lickintosh
 
 report() {
   printf '%s\n' "$*" >&2
@@ -47,8 +48,22 @@ profile_command() {
       program=( "$(command -v qs)" --path "$minflair/quickshell" )
       [[ -r "$minflair/quickshell/shell.qml" && -x "$minflair/bin/awww-daemon" ]] || return 1
       ;;
+    lickintosh)
+      program=( "$(command -v qs)" --path "$lickintosh/quickshell" )
+      [[ -r "$lickintosh/quickshell/shell.qml" && -r "$lickintosh/plugins/lickintosh_blur.so" ]] || return 1
+      ;;
   esac
   test -x "${program[0]}"
+}
+
+# Lickintosh draws its glass through its own compositor plugin. It coexists
+# with hyprglass (the allowlists do not overlap) and is dropped on every exit.
+lickintosh_plugin() {
+  local so="$lickintosh/plugins/lickintosh_blur.so"
+  case "$1" in
+    load) hyprctl plugin list 2>/dev/null | grep -q lickintosh_blur || hyprctl plugin load "$so" >/dev/null 2>&1 || true ;;
+    unload) ! hyprctl plugin list 2>/dev/null | grep -q lickintosh_blur || hyprctl plugin unload "$so" >/dev/null 2>&1 || true ;;
+  esac
 }
 
 configure_profile() {
@@ -68,6 +83,27 @@ configure_profile() {
       mv -T "$preferences" "$XDG_CONFIG_HOME/minflair/preferences.conf"
       if [[ -d "$pictures/Wallpapers" && ! -e "$HOME/Pictures/Wallpapers" && ! -L "$HOME/Pictures/Wallpapers" ]]; then
         ln -s "$pictures/Wallpapers" "$HOME/Pictures/Wallpapers"
+      fi
+      ;;
+    lickintosh)
+      local host_data="${XDG_DATA_HOME:-$HOME/.local/share}" pictures="${XDG_PICTURES_DIR:-$HOME/Pictures}"
+      export LICKINTOSH_HOST_HOME="$HOME"
+      export HOME="$state/lickintosh" XDG_DATA_HOME="$state/lickintosh/data"
+      export XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
+      export XDG_DATA_DIRS="$host_data:$host_data/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+      export XDG_PICTURES_DIR="$pictures" GSETTINGS_BACKEND=memory
+      export QML_IMPORT_PATH="$lickintosh/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+      export QS_ICON_THEME=MacTahoe-dark QT_QPA_PLATFORM=wayland
+      mkdir -p "$XDG_CONFIG_HOME/fontconfig" "$XDG_DATA_HOME" "$HOME/.icons" "$HOME/.local/state/lickintosh"
+      # SF Pro ships with the shell; make it visible without touching the real HOME.
+      printf '%s\n' '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>' \
+        '<include ignore_missing="yes">/etc/fonts/fonts.conf</include>' \
+        "<dir>$lickintosh/quickshell/assets/fonts</dir></fontconfig>" > "$XDG_CONFIG_HOME/fontconfig/fonts.conf"
+      export FONTCONFIG_FILE="$XDG_CONFIG_HOME/fontconfig/fonts.conf"
+      local theme
+      for theme in "$lickintosh"/quickshell/assets/icons_desktop/*; do ln -sfn "$theme" "$HOME/.icons/$(basename "$theme")"; done
+      if [[ -d "$pictures/Wallpapers" && ! -e "$HOME/Pictures/wallpapers" ]]; then
+        mkdir -p "$HOME/Pictures"; ln -s "$pictures/Wallpapers" "$HOME/Pictures/wallpapers"
       fi
       ;;
     noctalia)
@@ -498,6 +534,7 @@ start_profile() {
     ) &
   fi
   if [[ "$profile" == noctalia ]]; then watch_noctalia_appearance "$host_config" & fi
+  if [[ "$profile" == lickintosh ]]; then lickintosh_plugin load; fi
   if [[ "$profile" == minflair ]]; then
     awww-daemon --namespace orgm-minflair &
     (
@@ -584,6 +621,14 @@ shell_action() {
           exec orgm-hyde "$action" ;;
       esac
       ;;
+    lickintosh)
+      profile_command lickintosh
+      case "$action" in
+        switcher) exec "${program[@]}" ipc call switcher next ;;
+        switcher-prev) exec "${program[@]}" ipc call switcher prev ;;
+        lock) exec "${program[@]}" ipc call lock lock ;;
+      esac
+      ;;
     minflair)
       profile_command minflair
       case "$action" in
@@ -613,7 +658,7 @@ ml4w_rofi_config() {
 
 case "${1:-menu}" in
   menu) exec orgm-hyprland-desktop shells ;;
-  base|noctalia|caelestia|ml4w|hyde|minflair) switch_profile "$1" ;;
+  base|noctalia|caelestia|ml4w|hyde|minflair|lickintosh) switch_profile "$1" ;;
   run) start_profile "$2" ;;
   action) shell_action "$2" "${3:-}" ;;
   appearance) appearance "$(current_mode)" "${2:-menu}" ;;
@@ -624,6 +669,7 @@ case "${1:-menu}" in
   lock) shell_action lock ;;
   restore)
     rm -f "$mode_file"
+    if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then lickintosh_plugin unload; fi
     if [[ ! -e "$switching" ]] && systemctl --user --quiet is-active orgm-hyprland-session.target; then
       if [[ -f "$active_file" ]]; then
         mapfile -t active < "$active_file"
@@ -636,5 +682,5 @@ case "${1:-menu}" in
       fi
     fi
     ;;
-  *) printf '%s\n' 'Uso: orgm-shell-preview [menu|base|noctalia|caelestia|ml4w|hyde|minflair]' >&2; exit 2 ;;
+  *) printf '%s\n' 'Uso: orgm-shell-preview [menu|base|noctalia|caelestia|ml4w|hyde|minflair|lickintosh]' >&2; exit 2 ;;
 esac

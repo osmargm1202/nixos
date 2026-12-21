@@ -61,6 +61,9 @@ in
   environment.etc."orgm-hyprland/hyde" = lib.mkIf personalSession {
     source = import ./hyde-shell-hub.nix { inherit pkgs; };
   };
+  environment.etc."orgm-hyprland/lickintosh" = lib.mkIf personalSession {
+    source = import ./lickintosh.nix { inherit pkgs hyprlandPkgs; hyprland = hyprlandPackage; };
+  };
   environment.etc."orgm-hyprland/minflair" = lib.mkIf personalSession {
     source = import ./minflair-shell-hub.nix { inherit pkgs; };
   };

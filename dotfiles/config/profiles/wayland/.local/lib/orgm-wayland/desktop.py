@@ -536,6 +536,9 @@ def shell_picker():
         minflair = data/'orgm-shell-trials/packages/minflair'
     if (minflair/'quickshell/shell.qml').is_file():
         items.append(('minflair', 'MinFlair', minflair/'preview.webp'))
+    lickintosh = Path(os.environ.get('ORGM_LICKINTOSH_ASSETS', '/etc/orgm-hyprland/lickintosh'))
+    if (lickintosh/'quickshell/shell.qml').is_file():
+        items.append(('lickintosh', 'Lickintosh', lickintosh/'preview.gif'))
     handled, selection = SWAY['graphical_selection'](catalog(
         'shells', current=current,
         items=[dict(path=key, name=name, url=preview.as_uri()) for key, name, preview in items],
