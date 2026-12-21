@@ -4,6 +4,11 @@ let
   enabled = config.programs.hyprland.enable;
   multiDesktop = config.orgm.multiDesktop.enable or false;
   target = "orgm-hyprland-session.target";
+  # orgm-shell-preview writes this file while another shell (Noctalia, Caelestia,
+  # ML4W, HyDE, MinFlair) owns the screen. ORGM's own bar, dock and clocks must not
+  # start then: a switch, resume or target restart would stack them on top of it.
+  otherShellActive = "!%t/orgm-shell-preview.mode";
+  shellOwned = [ "orgm-hyprland-waybar" "orgm-hyprland-dock" "orgm-desktop-widgets" "orgm-hyprland-media-idle" ];
 in
 {
   imports = [ ../sway/qylock.nix ];
@@ -15,12 +20,16 @@ in
   };
   # Editable tray launchers from previous generations may still start this.
   systemd.user.targets.nixos-fake-graphical-session.partOf = lib.mkIf enabled [ target ];
-  systemd.user.services = lib.mkIf enabled (lib.mapAttrs (_: spec: {
+  systemd.user.services = lib.mkIf enabled (lib.mapAttrs (name: spec: {
     description = spec.description;
     partOf = [ target ];
     wantedBy = [ target ];
     aliases = lib.optional (spec ? busName) "swaync.service";
-    unitConfig.ConditionEnvironment = "HYPRLAND_INSTANCE_SIGNATURE";
+    unitConfig = {
+      ConditionEnvironment = "HYPRLAND_INSTANCE_SIGNATURE";
+    } // lib.optionalAttrs (builtins.elem name shellOwned) {
+      ConditionPathExists = otherShellActive;
+    };
     environment = {
       PATH = lib.mkForce "${home}/.local/bin:/run/wrappers/bin:/etc/profiles/per-user/${userName}/bin:/run/current-system/sw/bin";
     } // lib.optionalAttrs (spec ? waybarBin) {
