@@ -14,10 +14,10 @@ plataforma y solo en lo suyo; cada servidor es su propio hub de agentes (Codeman
 | `lenovo` (config `lenovo-server`) | Diseño: cálculo, planos, Blender/CADCraft | `dis.or-gm.com` | `login-lenovo.or-gm.com` |
 | `macbook13` | Automatizaciones y procesos administrativos | — (Codeman apagado 2026-12-21; el módulo sigue para el login y los certificados) | `login-macbook13.or-gm.com` |
 | `orgm` (config `orgm-server`, HP EliteDesk) | Servidor y backups | — (apagado 2026-12-21) | `login-orgm.or-gm.com` (ya existe) |
-| `slci` (VPS, fuera de este repo) | Plataforma y procesos de SLCI y sus clientes | `slci.slci.or-gm.com` (+ `slci.slci.stream`) — pendiente de apagar a mano | `login-slci.or-gm.com` (en curso, ver abajo) |
+| `slci` (VPS, fuera de este repo) | Plataforma y procesos de SLCI y sus clientes | `slci.slci.or-gm.com` (+ `slci.slci.stream`) — apagado 2026-12-21 (servicio `codeman` y su backup desactivados; el proxy y los archivos siguen) | `login-slci.or-gm.com` (en curso, ver abajo) |
 | `hpebook` (tablet Windows 11) | Automatización Zenon y procesos SLCI | sin hub: acceso por SSH y RDP | — |
 | `fifrex` (config `fifrex`, HP EliteBook 8570p) | Servidor de casa: multimedia, DNS, bot de Dota, Samba | — (sin hub; solo Claude y Codex) | — |
-| `nextcloud` | Plataforma de la nube (acceso a archivos) | `nextcloud.or-gm.com` (Apache como proxy, solo tailnet) — pendiente de apagar a mano | `login-nextcloud.or-gm.com` (sin usar) |
+| `nextcloud` | Plataforma de la nube (acceso a archivos) | `nextcloud.or-gm.com` (Apache como proxy, solo tailnet) — apagado 2026-12-21 (servicio `codeman` y su backup desactivados; el proxy y los archivos siguen) | `login-nextcloud.or-gm.com` (sin usar) |
 | `x13`, `osmar`, `envy` | Accesos personales del dueño; entran a todo sin login | — | — |
 
 Regla del login: siempre `login-<equipo>.or-gm.com`, con `<equipo>` = nombre del equipo en Tailscale
