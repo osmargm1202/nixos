@@ -125,7 +125,7 @@ let
   # A connected physical monitor owns its own mode and refresh rate.
   resolution = pkgs.writeShellApplication {
     name = "orgm-resolution";
-    runtimeInputs = [ config.hardware.nvidia.package.settings pkgs.xorg.xrandr ];
+    runtimeInputs = [ config.hardware.nvidia.package.settings pkgs.xrandr ];
     text = ''
       outputs="$(xrandr --prop)"
       # Hexadecimal product name of the synthetic EDID, "ORGM FHD 144".

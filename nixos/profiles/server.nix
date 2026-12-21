@@ -64,7 +64,7 @@ in
   # Zen 7.0.10 pinned from nixpkgs-zen70.
   boot.kernelPackages =
     lib.mkDefault
-      inputs.nixpkgs-zen70.legacyPackages.${pkgs.system}.linuxPackages_zen;
+      inputs.nixpkgs-zen70.legacyPackages.${pkgs.stdenv.hostPlatform.system}.linuxPackages_zen;
   boot.tmp.cleanOnBoot = true;
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
