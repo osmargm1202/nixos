@@ -60,6 +60,10 @@ case "${1:-open}" in
         if skwd-helm current --json | jq -e '.outputs | all(.[]; (.path // "") == "")' >/dev/null; then
           previous="${XDG_STATE_HOME:-$HOME/.local/state}/hypr-wallpaper/current"
           wallpaper="${XDG_CONFIG_HOME:-$HOME/.config}/waybar-hypr/orgm-hypr.png"
+          # Prefer the ORGM dark-mode picture over the logo as the first-run fallback.
+          for dark in "$HOME/Pictures/Wallpapers/orgm-dark.png" "${XDG_CONFIG_HOME:-$HOME/.config}/wallpapers/orgm-dark.png"; do
+            if [[ -f "$dark" ]]; then wallpaper="$dark"; break; fi
+          done
           if [[ -f "$previous" ]] && [[ -f $(<"$previous") ]]; then wallpaper="$(<"$previous")"; fi
           if [[ -f "$wallpaper" ]]; then skwd-helm apply "$wallpaper"; fi
         fi
