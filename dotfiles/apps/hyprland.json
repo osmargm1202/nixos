@@ -43,6 +43,7 @@
     ".local/bin/orgm-shell-preview",
     ".local/bin/orgm-idle-clock",
     ".local/bin/orgm-hyprland-desktop",
-    ".local/bin/orgm-hyprland-session"
+    ".local/bin/orgm-hyprland-session",
+    ".local/bin/orgm-window-switcher"
   ]
 }
