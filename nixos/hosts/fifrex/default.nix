@@ -183,6 +183,10 @@ in
     tokenFile = config.sops.secrets."cloudflared-fifrex-token".path;
   };
 
+  # fifrex.com is a different Cloudflare zone than or-gm.com: its own DNS token, available at
+  # /run/secrets/CLOUDFLARE_DNS_API_TOKEN (root only) for managing the tunnel's CNAMEs.
+  sops.secrets.CLOUDFLARE_DNS_API_TOKEN.sopsFile = ../../../secrets/shared/cloudflare-fifrex.yaml;
+
   # ---- Docker for the stacks that stay as containers ----------------------------------
   virtualisation.docker = {
     enable = true;
