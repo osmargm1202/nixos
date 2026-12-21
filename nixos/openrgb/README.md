@@ -8,6 +8,9 @@ El servicio selecciona el perfil según la aplicación enfocada. Cada entrada de
 - `image` usa el archivo indicado en `image`. Las rutas relativas se resuelven
   desde el directorio de `wonder-profiles.json`.
 - `keys` usa `keyProfile` para colorear las teclas indicadas, como en Dota.
+  `keyProfile` acepta `keyColor` (por defecto el `color` del perfil), `modifiers`
+  y `modifierColor` para pintar los modificadores en otro color. Kitty lo usa para
+  mostrar en azul Ctrl, Shift y Alt, y en rojo las teclas con atajo `ctrl+shift+…`.
 
 Las entradas antiguas siguen usando `keyProfile` o la opción global `appTheme`
 cuando no declaran `mode`. Cada imagen conserva su proporción y se muestrea

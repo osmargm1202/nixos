@@ -260,15 +260,19 @@ def app_pixels(color, icon, now):
 def key_profile_pixels(rule):
     profile = rule["keyProfile"]
     background = profile["background"]
-    if not RGB_LITERAL.fullmatch(background) or not RGB_LITERAL.fullmatch(rule["color"]):
-        raise ValueError(f"{rule['name']}: keyProfile requires two hex colors")
+    key_color = profile.get("keyColor", rule["color"])
+    modifier_color = profile.get("modifierColor", key_color)
+    if not all(RGB_LITERAL.fullmatch(value) for value in (background, key_color, modifier_color)):
+        raise ValueError(f"{rule['name']}: keyProfile requires hex colors")
     frame = bytearray(pixels_for(background, 0))
-    foreground = bytes.fromhex(rule["color"][1:])
-    for key in profile["keys"]:
-        if key not in KEY_LEDS:
-            raise ValueError(f"{rule['name']}: unknown key {key!r}")
-        offset = KEY_LEDS[key] * 4 + 1
-        frame[offset:offset + 3] = foreground
+    # Modifiers are painted last so a key listed in both groups reads as a modifier.
+    for group, color in (("keys", key_color), ("modifiers", modifier_color)):
+        foreground = bytes.fromhex(color[1:])
+        for key in profile.get(group, []):
+            if key not in KEY_LEDS:
+                raise ValueError(f"{rule['name']}: unknown key {key!r}")
+            offset = KEY_LEDS[key] * 4 + 1
+            frame[offset:offset + 3] = foreground
     return bytes(frame)
 
 
