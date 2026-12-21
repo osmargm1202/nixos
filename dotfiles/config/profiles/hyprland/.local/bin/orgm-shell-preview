@@ -93,6 +93,7 @@ configure_profile() {
       export XDG_DATA_DIRS="$host_data:$host_data/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
       export XDG_PICTURES_DIR="$pictures" GSETTINGS_BACKEND=memory
       export QML_IMPORT_PATH="$lickintosh/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+      export QT_PLUGIN_PATH="$lickintosh/qt-plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
       export QS_ICON_THEME=MacTahoe-dark QT_QPA_PLATFORM=wayland
       mkdir -p "$XDG_CONFIG_HOME/fontconfig" "$XDG_DATA_HOME" "$HOME/.icons" "$HOME/.local/state/lickintosh"
       # SF Pro ships with the shell; make it visible without touching the real HOME.
