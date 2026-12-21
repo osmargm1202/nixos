@@ -11,6 +11,11 @@ let
   programEnabled = name: builtins.elem name programs;
   openrgbEnabled = config.services.hardware.openrgb.enable;
   keyboardLighting = programEnabled "openrgb" && openrgbEnabled && hostName != "lenovo";
+  wonderCommand = "${pkgs.python3}/bin/python3 ${./openrgb}/wonder.py ${./openrgb}/wonder-profiles.json";
+  wonderSeatEnvironment = [
+    "WONDER_LOGINCTL=${pkgs.systemd}/bin/loginctl"
+    "WONDER_DESKTOP_USER=${userName}"
+  ];
   ryokuEnabled = profileName == "ryoku" && (config.programs.ryoku.enable or false);
   # Policy for every desktop: background services run without tray icons.
   retireTrays = true;
@@ -91,6 +96,25 @@ in {
         text = builtins.readFile ./openrgb/70-orgm-wonder-rgb.rules;
       })
     ];
+    # Load hidraw's character major before systemd resolves DeviceAllow.
+    boot.kernelModules = lib.optionals keyboardLighting [ "hid" ];
+    systemd.services.wonder-rgb-console = lib.mkIf keyboardLighting {
+      description = "Wonder keyboard lighting for the login screen and text consoles";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "systemd-logind.service" "systemd-modules-load.service" ];
+      serviceConfig = {
+        ExecStart = "${wonderCommand} --console";
+        Environment = wonderSeatEnvironment;
+        Restart = "on-failure";
+        RestartSec = 3;
+        ProtectHome = true;
+        ProtectSystem = "strict";
+        NoNewPrivileges = true;
+        CapabilityBoundingSet = "";
+        DevicePolicy = "closed";
+        DeviceAllow = "char-hidraw rw";
+      };
+    };
     environment.etc."orgm-dot/context.json".text = contextJSON;
     systemd.services.display-manager = {
       after = [ "home-manager-${userName}.service" ];
@@ -247,13 +271,35 @@ in {
           After = [ "graphical-session-pre.target" ];
         };
         Service = {
-          ExecStart = "${pkgs.python3}/bin/python3 ${./openrgb}/wonder.py ${./openrgb}/wonder-profiles.json";
-          Environment = "WONDER_FFMPEG=${lib.getExe pkgs.ffmpeg}";
+          ExecStart = wonderCommand;
+          Environment = wonderSeatEnvironment ++ [ "WONDER_FFMPEG=${lib.getExe pkgs.ffmpeg}" ];
           Restart = "on-failure";
           RestartSec = 3;
         };
         Install.WantedBy = [ "graphical-session.target" ];
       };
+
+      home.activation.retireLocalWonder = lib.mkIf (keyboardLighting && desktopBaseline)
+        (lib.hm.dag.entryBetween [ "reloadSystemd" ] [ "writeBoundary" ] ''
+          orgmWonderMigrated=
+          for legacy in \
+            "${config.xdg.configHome}/systemd/user/wonder-rgb.service.d/80-wonder-profile.conf" \
+            "${config.xdg.dataHome}/systemd/user/wonder-rgb.service"; do
+            if [ -f "$legacy" ] && ${pkgs.gnugrep}/bin/grep -Eq \
+              '^ExecStart=.*[/]orgm-wonder-rgb/wonder\.py ' "$legacy"; then
+              backup="${config.xdg.stateHome}/orgm-desktop/wonder-backups/$(${pkgs.coreutils}/bin/date +%s%N)"
+              $DRY_RUN_CMD ${pkgs.coreutils}/bin/install -d -m 700 "$backup"
+              $DRY_RUN_CMD ${pkgs.coreutils}/bin/mv -- "$legacy" "$backup/"
+              orgmWonderMigrated=1
+            fi
+          done
+        '');
+      home.activation.restartMigratedWonder = lib.mkIf (keyboardLighting && desktopBaseline)
+        (lib.hm.dag.entryAfter [ "retireLocalWonder" "reloadSystemd" ] ''
+          if [ -n "$orgmWonderMigrated" ]; then
+            $DRY_RUN_CMD ${pkgs.systemd}/bin/systemctl --user try-restart wonder-rgb.service
+          fi
+        '');
 
       systemd.user.services.g203-rgb = lib.mkIf (keyboardLighting && desktopBaseline) {
         Unit = {

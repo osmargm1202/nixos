@@ -112,7 +112,11 @@ def wallpaper_path(mode, output):
     if mode == "ml4w":
         return awww_wallpaper(hub / "cache", output)
     if mode == "minflair":
-        return awww_wallpaper(hub / ".cache", output, "orgm-minflair")
+        current = awww_wallpaper(hub / ".cache", output, "orgm-minflair")
+        if current and Path(current).is_file():
+            return current
+        saved = text_path(hub / ".cache/quickshell/current_wallpaper")
+        return str(hub / "Pictures/Wallpapers" / saved) if saved else None
     if mode == "base":
         try:
             outputs = json.loads(command("skwd-helm", "current", "--json")).get("outputs", [])
