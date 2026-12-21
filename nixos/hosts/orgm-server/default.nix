@@ -38,6 +38,11 @@
     # so the shared age identity lives on the SSD (installed with nixos-anywhere
     # --extra-files). The user profile keeps its own copy in ~/.config/sops/age.
     sops.age.keyFile = "/var/lib/sops-nix/key.txt";
+    sops.secrets.IMMICH_TOKEN = {
+      sopsFile = ../../../secrets/shared/orgm-server.yaml;
+      owner = userName;
+      mode = "0400";
+    };
 
     # Pi-hole owns port 53 on every address: switch the resolved stub (127.0.0.53:53)
     # off and let the host resolve straight against public DNS (independent of Pi-hole).
