@@ -13,7 +13,10 @@ writeShellApplication {
   text = ''
     flatpak_bin="''${FLATPAK_BIN:-${lib.getExe flatpak}}"
     desktop="''${XDG_CURRENT_DESKTOP:-}"
-    flatpak_args=()
+    # Electron needs the GPU on every desktop. A local override with
+    # devices=!all (Flatseal) removes /dev/dri: EGL fails and Discord exits
+    # at startup or shows an "Error" box, so request it explicitly.
+    flatpak_args=(--device=dri)
     args=()
     if [[ ":''${desktop,,}:" == *:gnome:* && -n "''${DISPLAY:-}" ]]; then
       flatpak_args+=(--env=ELECTRON_OZONE_PLATFORM_HINT=x11)

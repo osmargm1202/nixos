@@ -3,6 +3,28 @@ set -eu
 
 policy='--force-webrtc-ip-handling-policy=default_public_and_private_interfaces'
 
+# Keep the last startup output: a failure at login leaves nothing in the journal.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/hypr-discord"
+mkdir -p "$state"
+exec >"$state/autostart.log" 2>&1
+printf '%s DISPLAY=%s WAYLAND_DISPLAY=%s\n' "$(date -Is)" "${DISPLAY:-}" "${WAYLAND_DISPLAY:-}"
+
+# Discord runs through XWayland only. At login this can start before Hyprland
+# has exported DISPLAY, and Electron then exits at once ("Missing X server or
+# $DISPLAY"). Wait for the X socket and take DISPLAY from the user manager.
+n=0
+while [ -z "${DISPLAY:-}" ] && [ "$n" -lt 60 ]; do
+  DISPLAY=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^DISPLAY=//p')
+  if [ -z "$DISPLAY" ]; then
+    for sock in /tmp/.X11-unix/X*; do
+      [ -S "$sock" ] && DISPLAY=":${sock##*/X}" && break
+    done
+  fi
+  [ -n "$DISPLAY" ] || { sleep 0.5; n=$((n + 1)); }
+done
+[ -n "${DISPLAY:-}" ] && export DISPLAY
+printf 'DISPLAY resolved to %s after %s tries\n' "${DISPLAY:-<none>}" "$n"
+
 if command -v discord >/dev/null 2>&1; then
   exec discord "$policy" --start-minimized
 fi
@@ -12,5 +34,5 @@ if command -v Discord >/dev/null 2>&1; then
 fi
 
 if command -v flatpak >/dev/null 2>&1 && flatpak info com.discordapp.Discord >/dev/null 2>&1; then
-  exec flatpak run com.discordapp.Discord "$policy" --start-minimized
+  exec flatpak run --device=dri com.discordapp.Discord "$policy" --start-minimized
 fi
