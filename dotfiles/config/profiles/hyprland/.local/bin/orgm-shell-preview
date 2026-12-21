@@ -101,6 +101,14 @@ configure_profile() {
         '<include ignore_missing="yes">/etc/fonts/fonts.conf</include>' \
         "<dir>$lickintosh/quickshell/assets/fonts</dir></fontconfig>" > "$XDG_CONFIG_HOME/fontconfig/fonts.conf"
       export FONTCONFIG_FILE="$XDG_CONFIG_HOME/fontconfig/fonts.conf"
+      # Skwd Wall is suspended in this profile; Lickintosh paints its own wallpaper,
+      # so start it from the ORGM one instead of a black, glass-less background.
+      local settings="$XDG_CONFIG_HOME/lickintosh/shell-config.json" current_wallpaper
+      current_wallpaper="$(cat "$LICKINTOSH_HOST_HOME/.local/state/hypr-wallpaper/current" 2>/dev/null || true)"
+      mkdir -p "$XDG_CONFIG_HOME/lickintosh"
+      if [[ -f "$current_wallpaper" ]] && ! jq -e '(.wallpaper.path // "") != ""' "$settings" >/dev/null 2>&1; then
+        jq --arg path "$current_wallpaper" '.wallpaper.path = $path' <(cat "$settings" 2>/dev/null || printf '{}') > "$settings.tmp" && mv "$settings.tmp" "$settings"
+      fi
       local theme
       for theme in "$lickintosh"/quickshell/assets/icons_desktop/*; do ln -sfn "$theme" "$HOME/.icons/$(basename "$theme")"; done
       if [[ -d "$pictures/Wallpapers" && ! -e "$HOME/Pictures/wallpapers" ]]; then
@@ -625,9 +633,11 @@ shell_action() {
     lickintosh)
       profile_command lickintosh
       case "$action" in
-        switcher) exec "${program[@]}" ipc call switcher next ;;
-        switcher-prev) exec "${program[@]}" ipc call switcher prev ;;
-        lock) exec "${program[@]}" ipc call lock lock ;;
+        # Lickintosh binds these as Hyprland global shortcuts (appid quickshell).
+        launcher|control|clipboard|wallpaper|themes) exec hyprctl dispatch 'hl.dsp.global("quickshell:spotlight")' ;;
+        switcher) exec hyprctl dispatch 'hl.dsp.global("quickshell:switcher-next")' ;;
+        switcher-prev) exec hyprctl dispatch 'hl.dsp.global("quickshell:switcher-prev")' ;;
+        lock) exec hyprctl dispatch 'hl.dsp.global("lickintosh:lock")' ;;
       esac
       ;;
     minflair)

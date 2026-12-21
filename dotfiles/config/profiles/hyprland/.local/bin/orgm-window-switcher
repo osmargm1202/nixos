@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Fast Alt+Tab: a plain rofi window list, no Quickshell start-up cost.
+# The first press opens it with the previous window selected; pressing again closes it.
+set -euo pipefail
+if pgrep -u "$UID" -x rofi >/dev/null; then
+  pkill -u "$UID" -x rofi
+  exit 0
+fi
+exec rofi -show window -show-icons -selected-row 1 -kb-accept-entry 'Return,KP_Enter,Alt+Tab' -kb-row-down 'Down,Tab,Control+n'

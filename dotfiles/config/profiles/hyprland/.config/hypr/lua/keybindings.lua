@@ -76,8 +76,8 @@ function M.setup(programs)
     { name = "screenshot", key = mainMod .. " + SHIFT + P", fallback = "orgm-hyprland screenshot region" },
     { name = "gaming", key = mainMod .. " + ALT + G", fallback = "hypr-game-mode toggle" },
     { name = "caffeine", key = mainMod .. " + ALT + C", fallback = "orgm-hyprland-desktop control-action caffeine" },
-    { name = "switcher", key = "ALT + Tab", fallback = "orgm-hyprland windows", base_handler = overview.toggle("orgm-hyprland windows") },
-    { name = "switcher-prev", key = "ALT + SHIFT + Tab", fallback = "orgm-hyprland windows prev", base_handler = overview.toggle("orgm-hyprland windows prev") },
+    { name = "switcher", key = "ALT + Tab", fallback = "orgm-hyprland windows", base_handler = function() hl.exec_cmd("orgm-window-switcher") end },
+    { name = "switcher-prev", key = "ALT + SHIFT + Tab", fallback = "orgm-hyprland windows prev", base_handler = function() hl.exec_cmd("orgm-window-switcher") end },
   })
   hl.bind(mainMod .. " + ALT + T", hl.dsp.exec_cmd("orgm-shell-preview appearance"))
   hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("orgm-shell-preview action themes"))
