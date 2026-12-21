@@ -12,6 +12,7 @@ plataforma y solo en lo suyo; cada servidor es su propio hub de agentes (Codeman
 | `orgm` (config `orgm-server`, HP EliteDesk) | Servidor y backups | `orgm-server.or-gm.com` | `login-orgm.or-gm.com` (ya existe) |
 | `slci` (VPS, fuera de este repo) | Plataforma y procesos de SLCI y sus clientes | `slci.slci.or-gm.com` (+ `slci.slci.stream`) | `login-slci.or-gm.com` (en curso, ver abajo) |
 | `hpebook` (tablet Windows 11) | Automatización Zenon y procesos SLCI | sin hub: acceso por SSH y RDP | — |
+| `fifrex` (config `fifrex`, HP EliteBook 8570p) | Servidor de casa: multimedia, DNS, bot de Dota, Samba | `fifrex.fifrex.com` (token propio de la zona fifrex.com) | — |
 | `nextcloud` | Plataforma de la nube (acceso a archivos) | `nextcloud.or-gm.com` (Apache como proxy, solo tailnet) | `login-nextcloud.or-gm.com` (sin usar) |
 | `x13`, `osmar`, `envy` | Accesos personales del dueño; entran a todo sin login | — | — |
 
