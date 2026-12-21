@@ -58,7 +58,7 @@ let
     ${copyPaths "${personal}/i3" [ ".local/bin" ".config/i3/main-menu.conf" ]}
     ${copyPaths idleClock [ ".local/bin/orgm-idle-clock" ".config/hypr/idle-clock" ".config/hypr/hypridle.conf" ]}
     substituteInPlace "$out/.config/hypr/lua/keybindings.lua" \
-      --replace-fail 'hl.dsp.exec_cmd("orgm-shell-hub")' 'hl.dsp.exec_cmd("/run/current-system/sw/bin/orgm-shell-hub")'
+      --replace-fail 'local shell_hub = "orgm-shell-preview"' 'local shell_hub = "/run/current-system/sw/bin/orgm-shell-hub"'
   '';
 in
 {
