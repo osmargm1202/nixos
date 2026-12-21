@@ -70,11 +70,11 @@
     # keeps state on /home starts until images are loaded and data is verified.
     orgm.server.bootstrap = false;
 
-    # This server's own agent hub: the website and the backups (~/Code/amux/PLAN.md §7).
-    # Reachable only over Tailscale, though 443 is also open here for public sites.
+    # No Codeman hub here since 2026-12-21: the only hub is lenovo (docs/hosts-roles.md).
+    # The nginx and ACME of the public sites live in services.nix and do not need it.
     services.orgm-agents = {
-      enable = true;
-      dns.manage = true;
+      enable = false;
+      dns.manage = false;
       domain = "orgm-server.or-gm.com";
       description = "La página web y los backups";
       settings.CODEMAN_NEW_SESSION_AGENTS = "codex,claude,pi";
