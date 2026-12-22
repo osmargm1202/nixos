@@ -148,7 +148,13 @@ alias za='zellij attach'
 tmux() { command tmux -u "$@"; }
 
 # tmux shortcuts: ta attaches to an existing session; tn creates a named one.
-ta() { if command -v codeman-ta >/dev/null 2>&1; then codeman-ta "$@"; else tmux attach "$@"; fi; }  # on a hub: Codeman sessions with your keys
+# Plain `ta` is the one way in: it folds stray sessions into `main` and attaches to it, so every
+# agent window lives in a single group. With arguments it stays a plain `tmux attach`.
+# (`codeman-ta` is still there for the Codeman hub's own sessions, on its own.)
+ta() {
+  if (($# == 0)) && command -v tmux-session >/dev/null 2>&1; then tmux-session attach
+  else tmux attach "$@"; fi
+}
 
 alias tn='tmux new -s'
 

@@ -29,12 +29,17 @@ run_tab() {
   local host=$1
   while true; do
     if [[ $host == local ]]; then
-      tmux -u attach 2>/dev/null || tmux -u new-session -A -s main || true
+      # Una sola sesión (`main`): tmux-session une las sueltas y entra a ella.
+      if command -v tmux-session >/dev/null 2>&1; then
+        tmux-session attach || true
+      else
+        tmux -u new-session -A -s main || true
+      fi
     else
       # `ta` es una función/alias de shell interactivo: de ahí bash -ic.
       # Si no hay sesión que adjuntar, se crea una.
       ssh -t -o ConnectTimeout=10 -o ServerAliveInterval=30 "$host" \
-        "bash -ic 'if type ta >/dev/null 2>&1; then ta; else tmux -u attach; fi || tmux -u new-session -A -s main'" || true
+        "bash -ic 'if type ta >/dev/null 2>&1; then ta; else tmux -u new-session -A -s main; fi || tmux -u new-session -A -s main'" || true
     fi
     printf '\n[%s] sesión terminada. Enter = reconectar, Ctrl-D = cerrar pestaña. ' "$host"
     read -r _ || exit 0
