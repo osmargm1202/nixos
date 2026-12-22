@@ -38,7 +38,11 @@
     KbdInteractiveAuthentication = false;
   };
   users.users.${userName} = {
-    openssh.authorizedKeys.keys = [ (builtins.readFile ./authorized_keys) ];
+    openssh.authorizedKeys.keys = [
+      (builtins.readFile ./authorized_keys)
+      # x13 opens this PC's tmux session from kitty-servidores (Win+Shift+Enter).
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHIaWnTcqaZAzKZc1xUw5SQ3leR7Tow6ZI+A5plkBoig osmarg@x13"
+    ];
     # The installer sets a private initial password in /etc/shadow afterwards.
     # A rebuild must neither embed a password in the store nor reset it.
     initialHashedPassword = "!";

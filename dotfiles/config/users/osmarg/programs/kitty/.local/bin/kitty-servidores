@@ -5,7 +5,9 @@
 #   kitty-servidores            abre la ventana con todas las pestañas
 #   kitty-servidores --tab H    (interno) ejecuta una pestaña; H = local o host SSH
 #
-# Para añadir o quitar equipos edita la lista TABS: "titulo:host-ssh".
+# Para añadir o quitar equipos edita la lista TABS: "titulo:host-ssh". La lista
+# es la misma en todas las PCs: el equipo donde se ejecuta se omite, porque ya
+# es la pestaña "local". El título debe ser el hostname de los equipos personales.
 set -euo pipefail
 
 TABS=(
@@ -13,7 +15,12 @@ TABS=(
   "lenovo:lenovo-server"
   "macbook13:macbook13"
   "slci:slci-server"
-  "orgm:orgm-server"
+  "orgm:orgm" # nombre de Tailscale; el dominio público no acepta todas las llaves
+  "nextcloud:nextcloud"
+  "fifrex:fifrex"
+  "osmar:osmar"
+  "envy:envy"
+  "x13:x13"
 )
 
 self=$(readlink -f "${BASH_SOURCE[0]}")
@@ -41,9 +48,11 @@ fi
 
 session=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/kitty-servidores.XXXXXX")
 trap 'rm -f "$session"' EXIT
+this_host=$(uname -n)
 for entry in "${TABS[@]}"; do
   title=${entry%%:*}
   host=${entry#*:}
+  [[ $title == "${this_host%%.*}" ]] && continue
   printf 'new_tab %s\nlaunch --title %s %s --tab %s\n' "$title" "$title" "$self" "$host" >> "$session"
 done
 

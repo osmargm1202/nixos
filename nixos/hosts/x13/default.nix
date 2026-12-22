@@ -52,4 +52,9 @@ in
   # Provision/change account credentials privately, outside declarative state.
   users.mutableUsers = true;
   services.openssh.settings.PermitRootLogin = lib.mkForce "no";
+
+  # envy opens this PC's tmux session from kitty-servidores (Win+Shift+Enter).
+  users.users.${userName}.openssh.authorizedKeys.keys = [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHikIrrF81RTF3S3wVRARri1eKeN17LBBChGS3zIjt0U osmargm1202@gmail.com"
+  ];
 }
