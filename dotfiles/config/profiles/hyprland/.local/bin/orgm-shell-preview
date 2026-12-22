@@ -96,6 +96,8 @@ configure_profile() {
       export QML_IMPORT_PATH="$lickintosh/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
       export QT_PLUGIN_PATH="$lickintosh/qt-plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
       export PATH="$PATH:$lickintosh/bin"
+      # The shell's own launcher falls back to these when its water simulation misbehaves.
+      export QSG_RHI_BACKEND=opengl QSG_RENDER_LOOP=basic
       export QS_ICON_THEME=MacTahoe-dark QT_QPA_PLATFORM=wayland
       mkdir -p "$XDG_CONFIG_HOME/fontconfig" "$XDG_DATA_HOME" "$HOME/.icons" "$HOME/.local/state/lickintosh"
       # SF Pro ships with the shell; make it visible without touching the real HOME.
