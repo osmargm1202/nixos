@@ -9,7 +9,14 @@ in {
     users.users.${userName}.linger = true;
     home-manager.users.${userName}.systemd.user = {
       services.tmux-session = {
-        Unit.Description = "Restore tmux and agent conversations";
+        Unit = {
+          Description = "Restore tmux and agent conversations";
+          # A rebuild that changes this unit (its store path moves with every tmux-session change)
+          # must not stop it: stopping tears down the tmux server's pane scopes and with them every
+          # running agent, and the save in ExecStop then sees an almost empty server. sd-switch
+          # reads this key from the NEW unit, so the very deploy that adds it is already safe.
+          X-SwitchMethod = "keep-old";
+        };
         Service = {
           Type = "oneshot";
           RemainAfterExit = true;
