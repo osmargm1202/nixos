@@ -1,6 +1,35 @@
 local overview = require("lua.overview")
 local M = {}
 
+local function bind_shell_actions(actions)
+  local home = os.getenv("HOME") or ""
+  local config = os.getenv("XDG_CONFIG_HOME") or home .. "/.config"
+  local runtime = os.getenv("XDG_RUNTIME_DIR")
+  local load_overrides = loadfile(config .. "/hypr/shell-keys.lua")
+  local overrides = load_overrides and load_overrides() or {}
+  local chords = {}
+
+  for _, profile in ipairs({ "base", "noctalia", "caelestia", "ml4w", "hyde", "minflair", "lickintosh" }) do
+    local keys = overrides[profile] or {}
+    for _, action in ipairs(actions) do
+      local chord = keys[action.name] or action.key
+      chords[chord] = chords[chord] or {}
+      local fallback = "'" .. action.fallback:gsub("'", "'\\''") .. "'"
+      local command = "orgm-shell-preview action " .. action.name .. " " .. fallback
+      chords[chord][profile] = profile == "base" and action.base_handler or function() hl.exec_cmd(command) end
+    end
+  end
+
+  for chord, commands in pairs(chords) do
+    hl.bind(chord, function()
+      local active = runtime and io.open(runtime .. "/orgm-shell-preview.mode", "r")
+      local profile = active and active:read("*l") or "base"
+      if active then active:close() end
+      if commands[profile] then commands[profile]() end
+    end)
+  end
+end
+
 
 function M.setup(programs)
   local mainMod = "SUPER"
@@ -8,6 +37,16 @@ function M.setup(programs)
 
   local function program(name, fallback)
     return programs[name] or fallback
+  end
+
+  local function toggle_split()
+    local workspace = hl.get_active_special_workspace() or hl.get_active_workspace()
+    local layout = workspace and workspace.tiled_layout
+    if layout == "scrolling" then
+      hl.dispatch(hl.dsp.layout("consume_or_expel prev"))
+    elseif layout == "dwindle" then
+      hl.dispatch(hl.dsp.layout("togglesplit"))
+    end
   end
 
   -- Help / launchers.
@@ -19,26 +58,38 @@ function M.setup(programs)
   hl.bind(mainMod .. " + CTRL + Return", hl.dsp.exec_cmd("kitty -e tmux -u new-session -A -s main"))
   hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(programs.fileManager))
   hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("chromium"))
+  hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("kitty-codex"))
+  hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("kitty --class orgmai-config -o remember_window_size=no -o initial_window_width=132c -o initial_window_height=38c -e orgmai prev"))
+  hl.bind(mainMod .. " + CTRL + SHIFT + A", hl.dsp.exec_cmd("kitty --class orgmai-config -o remember_window_size=no -o initial_window_width=132c -o initial_window_height=38c -e orgmai config"))
+  -- Personal workflows kept from the Osmar user layer.
+  hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("hypr-obsidian-open-or-focus"))
+  hl.bind(mainMod .. " + CTRL + W", hl.dsp.exec_cmd("windows-rdp toggle"))
+  hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("hypr-rofi-ssh-host"))
+  hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd("record_screen_mp4"))
+  hl.bind(mainMod .. " + SHIFT + Print", hl.dsp.exec_cmd("record_screen_gif"))
+  hl.bind(mainMod .. " + SHIFT + Tab", hl.dsp.exec_cmd("hypr-video-timer"))
   hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("firefox-open-tab --focus"))
   hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("firefox-open-tab --restore-or-focus"))
 
   hl.bind(mainMod .. " + Z", hl.dsp.exec_cmd("woomer"))
 
-  -- Personal workflows retained on top of the Sway-based desktop bindings.
-  hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("hypr-obsidian-open-or-focus"))
-  hl.bind(mainMod .. " + CTRL + W", hl.dsp.exec_cmd("windows-rdp toggle"))
-  hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("kitty-codex"))
-  hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("kitty --class orgmai-config -o remember_window_size=no -o initial_window_width=132c -o initial_window_height=38c -e orgmai prev"))
-  hl.bind(mainMod .. " + CTRL + SHIFT + A", hl.dsp.exec_cmd("kitty --class orgmai-config -o remember_window_size=no -o initial_window_width=132c -o initial_window_height=38c -e orgmai config"))
-  hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("hypr-rofi-ssh-host"))
-  hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd("record_screen_mp4"))
-  hl.bind(mainMod .. " + SHIFT + Print", hl.dsp.exec_cmd("record_screen_gif"))
-  hl.bind(mainMod .. " + SHIFT + Tab", hl.dsp.exec_cmd("hypr-video-timer"))
-
   -- Launchers and control center.
-  hl.bind(mainMod .. " + Space", hl.dsp.exec_cmd(program("app_launcher", "hypr-app-launcher")))
-  hl.bind(mainMod .. " + ALT + Space", hl.dsp.exec_cmd(program("control_center", "hypr-main-menu")))
-  hl.bind(mainMod .. " + CTRL + R", hl.dsp.layout("togglesplit"))
+  bind_shell_actions({
+    { name = "launcher", key = mainMod .. " + Space", fallback = program("app_launcher", "hypr-app-launcher") },
+    { name = "control", key = mainMod .. " + ALT + Space", fallback = program("control_center", "hypr-main-menu") },
+    { name = "clipboard", key = mainMod .. " + V", fallback = "orgm-hyprland clipboard" },
+    { name = "wallpaper", key = mainMod .. " + P", fallback = "orgm-hyprland wallpaper-pick" },
+    { name = "wallpaper-random", key = mainMod .. " + ALT + W", fallback = "orgm-hyprland wallpaper-random" },
+    { name = "screenshot", key = mainMod .. " + SHIFT + P", fallback = "orgm-hyprland screenshot region" },
+    { name = "gaming", key = mainMod .. " + ALT + G", fallback = "hypr-game-mode toggle" },
+    { name = "caffeine", key = mainMod .. " + ALT + C", fallback = "orgm-hyprland-desktop control-action caffeine" },
+    { name = "switcher", key = "ALT + Tab", fallback = "orgm-hyprland windows", base_handler = function() hl.exec_cmd("orgm-window-switcher") end },
+    { name = "switcher-prev", key = "ALT + SHIFT + Tab", fallback = "orgm-hyprland windows prev", base_handler = function() hl.exec_cmd("orgm-window-switcher") end },
+  })
+  hl.bind(mainMod .. " + ALT + T", hl.dsp.exec_cmd("orgm-shell-preview appearance"))
+  hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("orgm-shell-preview action themes"))
+  hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd("orgm-shell-preview action import-themes"))
+  hl.bind(mainMod .. " + CTRL + R", toggle_split)
   hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("firefox-open-tab --new-tab --prompt"))
   hl.bind(mainMod .. " + CTRL + M", hl.dsp.exec_cmd("hypr-rofi-open-file-dir"))
   hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("hypr-rofi-open-file-terminal"))
@@ -50,7 +101,6 @@ function M.setup(programs)
   hl.bind(mainMod .. " + CTRL + P", hl.dsp.exec_cmd(program("power_menu", "wlogout_uniqe")))
   hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(program("lock", "hypr-lock")))
   hl.bind(mainMod .. " + ALT + L", hl.dsp.exec_cmd(program("lock", "hyprlock")))
-  hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("orgm-hyprland clipboard"))
   hl.bind(mainMod .. " + F10", hl.dsp.exec_cmd("kitty --class pulsemixer -e pulsemixer"))
   hl.bind("CTRL + Space", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"))
 
@@ -75,19 +125,11 @@ function M.setup(programs)
   hl.bind("Print", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
   hl.bind("CTRL + Print", hl.dsp.exec_cmd("orgm-hyprland screenshot full"))
   hl.bind("ALT + Print", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
-  -- Same shortcut on every compositor, for keyboards without a Print key.
-  hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("orgm-hyprland screenshot region"))
-
-  hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("orgm-hyprland wallpaper-pick"))
-  hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("orgm-hyprland wallpaper-random"))
-
   hl.bind(mainMod .. " + CTRL + O", hl.dsp.exec_cmd("orgm-osk toggle"))
 
   -- Window/session controls.
-  hl.bind(mainMod .. " + Tab", overview.toggle("orgm-hyprland windows"))
+  hl.bind(mainMod .. " + Tab", hl.dsp.focus({ last = true }), { description = "Focus previous window" })
   overview.bind_navigation(mainMod)
-  hl.bind("ALT + Tab", overview.toggle("orgm-hyprland windows"))
-  hl.bind("ALT + SHIFT + Tab", overview.toggle("orgm-hyprland windows prev"))
   hl.bind(mainMod .. " + Q", hl.dsp.window.close())
   hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exec_cmd("hypr-kill-windows"))
   hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exit())
@@ -96,7 +138,7 @@ function M.setup(programs)
   hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = 0 }))
   hl.bind(mainMod .. " + SHIFT + Space", hl.dsp.window.float({ action = "toggle" }))
   hl.bind(mainMod .. " + G", hl.dsp.group.toggle())
-  hl.bind(mainMod .. " + T", hl.dsp.layout("togglesplit"))
+  hl.bind(mainMod .. " + T", toggle_split, { description = "Toggle window split or column stacking" })
   hl.bind(mainMod .. " + CTRL + C", hl.dsp.window.center())
   hl.bind(mainMod .. " + R", hl.dsp.layout("colresize +conf"))
 
