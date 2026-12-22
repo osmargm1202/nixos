@@ -201,10 +201,11 @@ in
           extraConfig = "client_max_body_size 0; proxy_request_buffering off; proxy_read_timeout 900s;";
           locations."/".proxyPass = "http://127.0.0.1:5000";
         };
+        # WebODM: private, reachable only through Tailscale (DNS points to the tailnet IP).
         "drone.or-gm.com" = {
           useACMEHost = "drone.or-gm.com";
           forceSSL = true;
-          extraConfig = "client_max_body_size 0; proxy_request_buffering off; proxy_read_timeout 900s;";
+          extraConfig = tailnetOnly + "client_max_body_size 0; proxy_request_buffering off; proxy_read_timeout 900s;";
           locations."/" = {
             proxyPass = "http://127.0.0.1:8000";
             proxyWebsockets = true;
