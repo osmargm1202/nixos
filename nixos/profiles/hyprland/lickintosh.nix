@@ -41,7 +41,11 @@ pkgs.runCommand "lickintosh-shell-hub-profile" { } ''
   # Not needed to run the shell: README images (one kept as the picker preview) and the cursor theme.
   cp ${src}/src/assets/readme/dock.gif "$out/preview.gif"
   rm -rf "$out/quickshell/assets/readme" "$out/quickshell/assets/MacOS-Tahoe-Cursor"
-  mkdir -p "$out/plugins" "$out/qml" "$out/qt-plugins"
+  mkdir -p "$out/plugins" "$out/qml" "$out/qt-plugins" "$out/bin"
+  # Wallpaper thumbnails and the colour picker need these; the rest is on the system PATH.
+  for tool in ${pkgs.imagemagick} ${pkgs.hyprpicker}; do
+    for binary in "$tool"/bin/*; do ln -s "$binary" "$out/bin/"; done
+  done
   # Qt modules the shell imports that quickshell's own wrapper does not ship.
   for module in ${pkgs.qt6.qtmultimedia} ${pkgs.qt6.qtgraphs}; do
     for entry in "$module"/lib/qt-6/qml/*; do ln -s "$entry" "$out/qml/"; done

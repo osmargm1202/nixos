@@ -94,6 +94,7 @@ configure_profile() {
       export XDG_PICTURES_DIR="$pictures" GSETTINGS_BACKEND=memory
       export QML_IMPORT_PATH="$lickintosh/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
       export QT_PLUGIN_PATH="$lickintosh/qt-plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+      export PATH="$PATH:$lickintosh/bin"
       export QS_ICON_THEME=MacTahoe-dark QT_QPA_PLATFORM=wayland
       mkdir -p "$XDG_CONFIG_HOME/fontconfig" "$XDG_DATA_HOME" "$HOME/.icons" "$HOME/.local/state/lickintosh"
       # SF Pro ships with the shell; make it visible without touching the real HOME.
@@ -106,6 +107,11 @@ configure_profile() {
       local settings="$XDG_CONFIG_HOME/lickintosh/shell-config.json" current_wallpaper
       current_wallpaper="$(cat "$LICKINTOSH_HOST_HOME/.local/state/hypr-wallpaper/current" 2>/dev/null || true)"
       mkdir -p "$XDG_CONFIG_HOME/lickintosh"
+      # find does not descend into a symlinked directory, so point its library at the real one.
+      if [[ -d "$pictures/Wallpapers" ]]; then
+        jq --arg dir "$pictures/Wallpapers" 'if (.spotlight.indexing.wallpaperDir // "~/Pictures/wallpapers") == "~/Pictures/wallpapers" then .spotlight.indexing.wallpaperDir = $dir else . end' \
+          <(cat "$settings" 2>/dev/null || printf '{}') > "$settings.tmp" && mv "$settings.tmp" "$settings"
+      fi
       if [[ -f "$current_wallpaper" ]] && ! jq -e '(.wallpaper.path // "") != ""' "$settings" >/dev/null 2>&1; then
         jq --arg path "$current_wallpaper" '.wallpaper.path = $path' <(cat "$settings" 2>/dev/null || printf '{}') > "$settings.tmp" && mv "$settings.tmp" "$settings"
       fi
