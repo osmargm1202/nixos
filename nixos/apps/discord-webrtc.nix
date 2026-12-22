@@ -18,7 +18,9 @@ writeShellApplication {
     # at startup or shows an "Error" box, so request it explicitly.
     flatpak_args=(--device=dri)
     args=()
-    if [[ ":''${desktop,,}:" == *:gnome:* && -n "''${DISPLAY:-}" ]]; then
+    # The Flatpak may run without the Wayland socket (sockets=!wayland), and
+    # ELECTRON_OZONE_PLATFORM_HINT=auto then picks Wayland and exits at start.
+    if [[ ":''${desktop,,}:" =~ :(gnome|hyprland): && -n "''${DISPLAY:-}" ]]; then
       flatpak_args+=(--env=ELECTRON_OZONE_PLATFORM_HINT=x11)
       args+=(--ozone-platform=x11)
     fi
