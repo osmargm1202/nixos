@@ -15,6 +15,14 @@ pkgs.runCommand "orgm-shell-hub" {
     install -m755 "${hyprland}/bin/$script" "$out/libexec/"
   done
   install -m755 ${wayland}/bin/orgm-skwd-wallpaper "$out/libexec/"
+  cat > "$out/libexec/cliphist" <<'EOF'
+  #!${pkgs.bash}/bin/bash
+  if [[ -n "''${ORGM_CLIPHIST_DB:-}" ]]; then
+    exec ${pkgs.cliphist}/bin/cliphist -db-path "$ORGM_CLIPHIST_DB" "$@"
+  fi
+  exec ${pkgs.cliphist}/bin/cliphist "$@"
+  EOF
+  chmod +x "$out/libexec/cliphist"
   install -m644 ${hyprland}/lib/orgm-wayland/hyprland.py ${wayland}/lib/orgm-wayland/*.py "$out/lib/orgm-wayland/"
   cp -r ${profiles}/wayland/.config/quickshell/orgm-wallpapers "$out/"
   patchShebangs "$out/libexec"

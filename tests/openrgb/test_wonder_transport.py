@@ -7,13 +7,16 @@ from unittest.mock import patch
 OPENRGB = Path(__file__).resolve().parents[2] / "nixos/openrgb"
 sys.path.insert(0, str(OPENRGB))
 
-from wonder import COMMAND_SETTLE, HID_GET_FEATURE, HID_SET_FEATURE, PACKET_SETTLE, Wonder, pixels_for
+from wonder import (
+    COMMAND_SETTLE, HID_GET_FEATURE, HID_SET_FEATURE, PACKET_SETTLE,
+    Wonder, active_graphical_user, pixels_for,
+)
 from wonder_layout import KEYS, LED_COUNT
 
 
 class WonderTransportTests(unittest.TestCase):
     def setUp(self):
-        with patch("wonder.os.open", return_value=10):
+        with patch("wonder.os.open", return_value=10), patch("wonder.fcntl.flock"):
             self.keyboard = Wonder(Path("/dev/hidraw3"))
         self.keyboard.live_confirmed = True
         self.frame = pixels_for("#132456", 0)
@@ -62,6 +65,31 @@ class WonderTransportTests(unittest.TestCase):
             with self.assertRaisesRegex(OSError, "RGB frame data report 2"):
                 self.keyboard.live(self.frame)
         command.assert_called_once_with(0x20, 8)
+
+    def test_busy_device_closes_the_descriptor(self):
+        with (
+            patch("wonder.os.open", return_value=10),
+            patch("wonder.fcntl.flock", side_effect=BlockingIOError),
+            patch("wonder.os.close") as close,
+        ):
+            with self.assertRaises(BlockingIOError):
+                Wonder(Path("/dev/hidraw3"))
+        close.assert_called_once_with(10)
+
+    def test_seat_distinguishes_desktop_greeter_and_tty(self):
+        for kind, session_class, expected in (
+            ("wayland", "user", "osmarg"),
+            ("x11", "greeter", ""),
+            ("tty", "user", ""),
+        ):
+            with self.subTest(kind=kind, session_class=session_class):
+                properties = f"Type={kind}\nClass={session_class}\nName=osmarg\n"
+                with patch("wonder.run", side_effect=["3\n", properties]):
+                    self.assertEqual(active_graphical_user("loginctl"), expected)
+
+    def test_seat_with_no_session_is_a_console(self):
+        with patch("wonder.run", return_value=""):
+            self.assertEqual(active_graphical_user("loginctl"), "")
 
 
 if __name__ == "__main__":

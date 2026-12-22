@@ -27,7 +27,7 @@ if not keybindings.is_file():
     sys.exit("Shell Hub: no se encontró lua/keybindings.lua en " + str(config))
 
 original = keybindings.read_text()
-if binding in original:
+if binding in original or 'hl.bind(mainMod .. " + ALT + P", hl.dsp.exec_cmd(shell_hub))' in original:
     sys.exit(0)
 if re.search(r'" \+ ALT \+ [Pp]"', original) and not legacy.search(original):
     sys.exit("Shell Hub: Win+Alt+P ya tiene otra función en " + str(keybindings))

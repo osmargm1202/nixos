@@ -74,7 +74,7 @@ let
     ++ lib.optionals (hasProgram "tmux") [ pkgs.tmux ]
     ++ lib.optionals (hasProgram "kitty") [ pkgs.kitty ]
     # Fullscreen Dota 2 dashboard in Kitty on Hyprland, sway, i3, niri and GNOME.
-    ++ lib.optionals (hasProgram "kitty" && inputs != null) [ inputs.dota-stats.packages.${pkgs.system}.default ]
+    ++ lib.optionals (hasProgram "kitty" && inputs != null) [ inputs.dota-stats.packages.${pkgs.stdenv.hostPlatform.system}.default ]
     ++ lib.optionals (hasProgram "sops") [ pkgs.sops ]
     ++ x11TerminalPackages;
   # "development-cli" and "personal-cli" select only the terminal tools of
@@ -239,7 +239,7 @@ in
   # host file only when hardware needs a different kernel.
   boot.kernelPackages =
     lib.mkDefault
-      inputs.nixpkgs-zen70.legacyPackages.${pkgs.system}.linuxPackages_zen;
+      inputs.nixpkgs-zen70.legacyPackages.${pkgs.stdenv.hostPlatform.system}.linuxPackages_zen;
 
   boot.plymouth = {
     enable = true;

@@ -35,6 +35,8 @@ EFFECT_FRAME_PERIOD = 0.075
 FOCUS_PERIOD = 0.40
 WALLPAPER_PERIOD = 1.0
 SHORTCUT_PERIOD = 10.0
+SEAT_PERIOD = 0.5
+CONSOLE_COLOR = "#807060"
 RGB_LITERAL = re.compile(r"#[0-9a-fA-F]{6}")
 CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
@@ -67,6 +69,11 @@ def hyprland_idle_marker():
 class Wonder:
     def __init__(self, node):
         self.fd = os.open(node, os.O_RDWR | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(self.fd)
+            raise
         self.node = node
         self.live_confirmed = False
 
@@ -147,6 +154,23 @@ def window_identities(window, *classes):
 
 def run(*command):
     return subprocess.run(command, capture_output=True, text=True, timeout=0.4, check=True).stdout
+
+
+def active_graphical_user(loginctl):
+    """Return the foreground desktop user, an empty string, or None on failure."""
+    try:
+        session = run(loginctl, "show-seat", "seat0", "-p", "ActiveSession", "--value").strip()
+        if not session:
+            return ""
+        properties = run(
+            loginctl, "show-session", session, "-p", "Type", "-p", "Class", "-p", "Name"
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    values = dict(line.split("=", 1) for line in properties.splitlines() if "=" in line)
+    if values.get("Type") in ("wayland", "x11") and values.get("Class", "").startswith("user"):
+        return values.get("Name")
+    return ""
 
 
 def tree_focus(tree):
@@ -260,15 +284,19 @@ def app_pixels(color, icon, now):
 def key_profile_pixels(rule):
     profile = rule["keyProfile"]
     background = profile["background"]
-    if not RGB_LITERAL.fullmatch(background) or not RGB_LITERAL.fullmatch(rule["color"]):
-        raise ValueError(f"{rule['name']}: keyProfile requires two hex colors")
+    key_color = profile.get("keyColor", rule["color"])
+    modifier_color = profile.get("modifierColor", key_color)
+    if not all(RGB_LITERAL.fullmatch(value) for value in (background, key_color, modifier_color)):
+        raise ValueError(f"{rule['name']}: keyProfile requires hex colors")
     frame = bytearray(pixels_for(background, 0))
-    foreground = bytes.fromhex(rule["color"][1:])
-    for key in profile["keys"]:
-        if key not in KEY_LEDS:
-            raise ValueError(f"{rule['name']}: unknown key {key!r}")
-        offset = KEY_LEDS[key] * 4 + 1
-        frame[offset:offset + 3] = foreground
+    # Modifiers are painted last so a key listed in both groups reads as a modifier.
+    for group, color in (("keys", key_color), ("modifiers", modifier_color)):
+        foreground = bytes.fromhex(color[1:])
+        for key in profile.get(group, []):
+            if key not in KEY_LEDS:
+                raise ValueError(f"{rule['name']}: unknown key {key!r}")
+            offset = KEY_LEDS[key] * 4 + 1
+            frame[offset:offset + 3] = foreground
     return bytes(frame)
 
 
@@ -332,8 +360,12 @@ def load_effects(default_effects):
 
 def main():
     rules_path = Path(sys.argv[1])
-    profile = load_profile(rules_path)
-    effects = load_effects(rules_path.with_name("wonder-effects.json"))
+    console = "--console" in sys.argv[2:]
+    loginctl = os.environ.get("WONDER_LOGINCTL")
+    desktop_user = os.environ.get("WONDER_DESKTOP_USER")
+    profile = None if console else load_profile(rules_path)
+    effects_path = rules_path.with_name("wonder-effects.json")
+    effects = Effects.load(effects_path) if console else load_effects(effects_path)
     # Wallpaper decoding and desktop queries can outlast an animation frame.
     worker = ThreadPoolExecutor(max_workers=1)
     refresh = None
@@ -343,18 +375,21 @@ def main():
     input_error = None
     next_input = 0
     next_focus = 0
-    color = art = background = None
+    color = CONSOLE_COLOR if console else None
+    art = background = None
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":")[0]
     key_colors = {}
     next_shortcuts = 0
     last_frame = None
     keepalive = 0
     periodic_confirmed = set()
-    idle_marker = hyprland_idle_marker()
+    idle_marker = None if console else hyprland_idle_marker()
     idle = False
     dark_frame = pixels_for("#000000", 0)
     stopping = False
     previews = deque(maxlen=1)
+    foreground = not console
+    next_seat = 0
 
     def stop(_signal, _frame):
         nonlocal stopping
@@ -385,15 +420,32 @@ def main():
             now = time.monotonic()
             wall_now = time.time()
             preview = previews.popleft() if previews else None
+            if loginctl and now >= next_seat:
+                active_user = active_graphical_user(loginctl)
+                next_seat = now + SEAT_PERIOD
+                if active_user is not None:
+                    foreground = (active_user != desktop_user) if console else (active_user == desktop_user)
+            if not foreground:
+                if keyboard is not None:
+                    keyboard.close()
+                    keyboard = None
+                if key_input is not None:
+                    key_input.close()
+                    key_input = None
+                time.sleep(SEAT_PERIOD)
+                continue
             if keyboard is None:
                 node = find_keyboard()
                 if node is None:
                     if preview is not None:
                         print(f"Wonder preview {preview}: keyboard unavailable", flush=True)
-                    time.sleep(2)
+                    time.sleep(SEAT_PERIOD)
                     continue
                 try:
                     keyboard = Wonder(node)
+                except BlockingIOError:
+                    time.sleep(SEAT_PERIOD)
+                    continue
                 except OSError as error:
                     print(f"Wonder {node}: {error}", flush=True)
                     time.sleep(5)
@@ -425,11 +477,11 @@ def main():
                     if colors is not None:
                         key_colors = colors
                     refresh = None
-                if refresh is None and now >= next_focus:
+                if profile is not None and refresh is None and now >= next_focus:
                     refresh = worker.submit(refresh_scene, now, refresh_wallpaper)
                     refresh_wallpaper = False
                     next_focus = now + FOCUS_PERIOD
-                if effects.on_key_press and key_input is None and now >= next_input:
+                if not console and effects.on_key_press and key_input is None and now >= next_input:
                     next_input = now + 2
                     try:
                         key_input = KeyInput(keyboard.node)

@@ -8,6 +8,9 @@ El servicio selecciona el perfil según la aplicación enfocada. Cada entrada de
 - `image` usa el archivo indicado en `image`. Las rutas relativas se resuelven
   desde el directorio de `wonder-profiles.json`.
 - `keys` usa `keyProfile` para colorear las teclas indicadas, como en Dota.
+  `keyProfile` acepta `keyColor` (por defecto el `color` del perfil), `modifiers`
+  y `modifierColor` para pintar los modificadores en otro color. Kitty lo usa para
+  mostrar en azul Ctrl, Shift y Alt, y en rojo las teclas con atajo `ctrl+shift+…`.
 
 Las entradas antiguas siguen usando `keyProfile` o la opción global `appTheme`
 cuando no declaran `mode`. Cada imagen conserva su proporción y se muestrea
@@ -98,6 +101,14 @@ tecla de acción aparece igual en rojo. Al terminar, vuelve el perfil activo.
 
 La configuración de escritorio de Envy, `osmar` y X13 inicia el servicio al
 entrar en la sesión gráfica. El servicio detecta el WK75 cuando se conecta.
+En el arranque normal, `wonder-rgb-console.service` ilumina el teclado en GDM
+y en las consolas TTY a partir del inicio de los servicios del sistema. Usa
+un blanco cálido como base y ejecuta los arcoíris y el fundido invertido en
+sus turnos habituales. Al abrir el escritorio, el servicio de la sesión
+recupera el perfil de aplicaciones, fondo y atajos. La iluminación de consola
+no lee pulsaciones. El desbloqueo de disco previo al inicio del sistema usa
+la iluminación integrada del teclado.
+
 Para volver al perfil integrado del teclado o reactivar el perfil de NixOS:
 
 ```sh
@@ -107,6 +118,8 @@ systemctl --user start wonder-rgb.service
 
 Ejecuta solo la línea que corresponda. El perfil integrado reaparece unos
 instantes después de detener el servicio.
+Para detener también la iluminación de GDM y TTY en el arranque actual,
+usa `sudo systemctl stop wonder-rgb-console.service`.
 
 ## Probar un efecto en el teclado
 

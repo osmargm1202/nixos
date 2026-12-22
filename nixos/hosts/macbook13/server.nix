@@ -129,9 +129,13 @@ in
       # Unified memory for every agent on every host (Claude, Codex, pi, omp): see agentmemory-server.nix.
       orgm.agentmemory.server.enable = true;
 
-      # This server's own agent hub (automations and administrative processes).
+      # Codeman itself is off since 2026-12-21 (the only hub is lenovo). The module stays enabled
+      # because it also provides the app-login page (login-macbook13), the certificate for
+      # adm.or-gm.com and the ACME credentials; only the Codeman service and its backup are stopped.
+      systemd.user.services.codeman.enable = false;
       services.orgm-agents = {
         enable = true;
+        backup.enable = false;
         dns.manage = cfg.hubDns;
         domain = "orgm.or-gm.com";
         description = "Automatizaciones y procesos administrativos";

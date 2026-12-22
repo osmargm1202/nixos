@@ -16,6 +16,7 @@ ml4w_qt=/etc/orgm-hyprland/ml4w-qt
 minflair="${ORGM_MINFLAIR_ASSETS:-/etc/orgm-hyprland/minflair}"
 [[ -d "$minflair" ]] || minflair="$root/packages/minflair"
 lickintosh=/etc/orgm-hyprland/lickintosh
+if [[ -d "$minflair" ]]; then minflair="$(realpath -e "$minflair")"; fi
 
 report() {
   printf '%s\n' "$*" >&2
@@ -73,7 +74,7 @@ configure_profile() {
       local host_data="${XDG_DATA_HOME:-$HOME/.local/share}"
       local pictures="${XDG_PICTURES_DIR:-$HOME/Pictures}"
       local preferences
-      export HOME="$state/minflair" PATH="$minflair/bin:$PATH"
+      export HOME="$state/minflair" PATH="$(dirname "$0"):$minflair/bin:$PATH"
       export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
       export XDG_DATA_DIRS="$host_data:$host_data/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
       export XDG_PICTURES_DIR="$pictures" GSETTINGS_BACKEND=memory
@@ -456,7 +457,7 @@ ml4w_caffeine() {
 }
 
 switch_profile() {
-  local requested="$1"
+  local requested="$1" minflair_seed=""
   [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] || { report 'Abre el selector desde Hyprland.'; return 1; }
   exec 9>"$XDG_RUNTIME_DIR/orgm-shell-preview.lock"
   flock 9
@@ -471,6 +472,10 @@ switch_profile() {
   if [[ "$requested" != base ]] && ! profile_command "$requested"; then
     report "El perfil $requested no está instalado."
     return 1
+  fi
+  if [[ "$requested" == minflair && "$(current_mode)" == base ]]; then
+    minflair_seed="$(skwd-helm current --json 2>/dev/null |
+      jq -r 'first(.outputs[] | select(.connected and (.path // "") != "") | .path) // empty')" || minflair_seed=""
   fi
   touch "$switching"
   trap 'rm -f "$switching"; "$0" restore' EXIT
@@ -492,6 +497,7 @@ switch_profile() {
       --setenv=WAYLAND_DISPLAY="${WAYLAND_DISPLAY:?}" \
       --setenv=XDG_CURRENT_DESKTOP=Hyprland \
       --setenv="ORGM_MINFLAIR_ASSETS=$minflair" \
+      --setenv="ORGM_MINFLAIR_INITIAL_WALLPAPER=$minflair_seed" \
       "$0" run "$requested"
   else
     "$0" restore
@@ -503,6 +509,7 @@ start_profile() {
   local profile="$1" service host_config="${XDG_CONFIG_HOME:-$HOME/.config}"
   profile_command "$profile"
   export ORGM_HYPR_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+  export ORGM_CLIPHIST_DB="${XDG_CACHE_HOME:-$HOME/.cache}/cliphist/db"
   if [[ "$profile" == caelestia || "$profile" == ml4w ]]; then
     export QS_ICON_THEME="${QS_ICON_THEME:-Papirus-Dark}"
     export XDG_DATA_DIRS="$root/packages/icon-theme/share:${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
@@ -553,17 +560,27 @@ start_profile() {
   if [[ "$profile" == minflair ]]; then
     awww-daemon --namespace orgm-minflair &
     (
-      local background attempt
+      local background attempt outputs
       local saved="$XDG_CACHE_HOME/quickshell/current_wallpaper"
       if [[ -s "$saved" ]]; then
         background="$(<"$saved")"
         [[ "$background" == /* ]] || background="$HOME/Pictures/Wallpapers/$background"
       else
-        background="$(readlink -f "$XDG_RUNTIME_DIR/hypr-current-wallpaper" || true)"
+        background="${ORGM_MINFLAIR_INITIAL_WALLPAPER:-$(readlink -f "$XDG_RUNTIME_DIR/hypr-current-wallpaper" || true)}"
+        case "${background,,}" in
+          *.png|*.jpg|*.jpeg|*.webp|*.gif|*.avif) ;;
+          *) background="$host_config/waybar-hypr/orgm-hypr.png" ;;
+        esac
+        if [[ ! -f "$background" ]]; then background="$host_config/waybar-hypr/orgm-hypr.png"; fi
       fi
       if [[ -f "${background:-}" ]]; then
         for attempt in {1..30}; do
-          if awww query --namespace orgm-minflair >/dev/null 2>&1; then
+          if outputs="$(awww query --namespace orgm-minflair --json 2>/dev/null)" &&
+             jq -e 'any(.[][]; .name != null)' <<<"$outputs" >/dev/null; then
+            if [[ ! -s "$saved" ]] &&
+               jq -e 'all(.[][]; .displaying.image != null)' <<<"$outputs" >/dev/null; then
+              break
+            fi
             awww img --namespace orgm-minflair --transition-type none "$background"
             break
           fi
@@ -576,10 +593,18 @@ start_profile() {
   exec "${program[@]}"
 }
 
+minflair_ipc() {
+  local pid
+  pid="$(systemctl --user show "$unit" --property MainPID --value)" || pid=""
+  if [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then
+    exec qs ipc --pid "$pid" call "$@"
+  fi
+  exec "${program[@]}" ipc call "$@"
+}
+
 shell_action() {
   local action="$1" fallback="${2:-}"
   if [[ "$action" == gaming ]]; then exec hypr-game-mode toggle; fi
-  if [[ "$action" == clipboard && "$(current_mode)" != hyde ]]; then exec orgm-hyprland-desktop clipboard; fi
   case "$(current_mode)" in
     noctalia)
       profile_command noctalia
@@ -587,10 +612,13 @@ shell_action() {
       case "$action" in
         launcher) exec "${program[@]}" msg panel-toggle launcher ;;
         control) exec "${program[@]}" msg panel-toggle control-center ;;
+        clipboard) exec "${program[@]}" msg panel-toggle clipboard ;;
+        power) exec "${program[@]}" msg panel-toggle session ;;
         caffeine) exec "${program[@]}" msg caffeine-toggle ;;
         wallpaper) exec "${program[@]}" msg panel-toggle wallpaper ;;
         wallpaper-random) exec "${program[@]}" msg wallpaper-random ;;
         screenshot) exec "${program[@]}" msg screenshot-region ;;
+        screenshot-full) exec "${program[@]}" msg screenshot-fullscreen ;;
         switcher) exec "${program[@]}" msg window-switcher hold ;;
         switcher-prev) exec "${program[@]}" msg window-switcher hold reverse ;;
         lock) if "${program[@]}" msg session lock; then return; fi ;;
@@ -601,6 +629,8 @@ shell_action() {
       case "$action" in
         launcher) exec "${program[@]}" ipc call drawers toggle launcher ;;
         control) exec "${program[@]}" ipc call drawers toggle dashboard ;;
+        clipboard) exec "${program[@]}" ipc call launcher openClipboard ;;
+        power) exec "${program[@]}" ipc call drawers toggle session ;;
         caffeine) exec "${program[@]}" ipc call idleInhibitor toggle ;;
         wallpaper) exec "${program[@]}" ipc call launcher openWallpapers ;;
         wallpaper-random) exec "${program[@]}" ipc call wallpaper random ;;
@@ -640,7 +670,12 @@ shell_action() {
       profile_command lickintosh
       case "$action" in
         # Lickintosh binds these as Hyprland global shortcuts (appid quickshell).
-        launcher|control|clipboard|wallpaper|themes) exec hyprctl dispatch 'hl.dsp.global("quickshell:spotlight")' ;;
+        wallpaper)
+          # Spotlight has no direct wallpaper entry: open it, then type its "~" prefix.
+          hyprctl dispatch 'hl.dsp.global("quickshell:spotlight")'
+          sleep 0.45
+          exec wtype '~' ;;
+        launcher|control|clipboard|themes) exec hyprctl dispatch 'hl.dsp.global("quickshell:spotlight")' ;;
         switcher) exec hyprctl dispatch 'hl.dsp.global("quickshell:switcher-next")' ;;
         switcher-prev) exec hyprctl dispatch 'hl.dsp.global("quickshell:switcher-prev")' ;;
         lock) exec hyprctl dispatch 'hl.dsp.global("lickintosh:lock")' ;;
@@ -649,17 +684,24 @@ shell_action() {
     minflair)
       profile_command minflair
       case "$action" in
-        launcher) exec "${program[@]}" ipc call widgets toggle launcher ;;
-        control) exec "${program[@]}" ipc call widgets toggle controlCenter ;;
-        caffeine) exec "${program[@]}" ipc call displayProfile toggleCaffeine ;;
-        themes) exec "${program[@]}" ipc call widgets toggle minflair_settings ;;
-        wallpaper) exec "${program[@]}" ipc call widgets toggle wallpaper ;;
-        wallpaper-random) exec "${program[@]}" ipc call wallpaper shuffle ;;
-        screenshot) exec "${program[@]}" ipc call widgets toggle screenshot ;;
+        launcher) minflair_ipc widgets toggle launcher ;;
+        control) minflair_ipc widgets toggle controlCenter ;;
+        clipboard) minflair_ipc widgets toggle clipboard ;;
+        power) minflair_ipc widgets toggle powerMenu ;;
+        caffeine) minflair_ipc displayProfile toggleCaffeine ;;
+        themes) minflair_ipc widgets toggle minflair_settings ;;
+        wallpaper) minflair_ipc widgets toggle wallpaper ;;
+        wallpaper-random) minflair_ipc wallpaper shuffle ;;
+        screenshot) minflair_ipc widgets toggle screenshot ;;
+        screenshot-full)
+          export XDG_PICTURES_DIR="${XDG_PICTURES_DIR:-$HOME/Pictures}" PATH="$minflair/bin:$PATH"
+          exec "$minflair/quickshell/Modules/ScreenCapture/scripts/screenshot.sh" full
+          ;;
       esac
       ;;
   esac
   if [[ "$action" == lock ]]; then exec hyprlock; fi
+  if [[ "$action" == clipboard && -z "$fallback" ]]; then exec orgm-hyprland-desktop clipboard; fi
   if [[ -n "$fallback" ]]; then exec sh -c "$fallback"; fi
 }
 

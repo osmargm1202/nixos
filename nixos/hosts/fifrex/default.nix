@@ -21,7 +21,6 @@ in
     ../../tmux
     ../../apps/sops.nix
     ../../apps/cloudflared-token.nix
-    ../../apps/orgm-agents.nix
   ];
 
   # Same toolbox as the other servers, but only Claude Code and Codex as AI agents
@@ -36,18 +35,9 @@ in
   # (installed with nixos-anywhere --extra-files), the user keeps its own copy in ~/.config.
   sops.age.keyFile = "/var/lib/sops-nix/key.txt";
 
-  # This server's own agent hub (Codeman), tailnet only. fifrex.com lives in a different
-  # Cloudflare zone than or-gm.com, so DNS and the ACME DNS-01 challenge use their own
-  # token (secrets/shared/cloudflare-fifrex.yaml) instead of the shared one.
-  services.orgm-agents = {
-    enable = true;
-    dns.manage = true;
-    domain = "fifrex.fifrex.com";
-    description = "Servidor de casa: multimedia, DNS, bot de Dota y Samba";
-    settings.CODEMAN_NEW_SESSION_AGENTS = "claude,codex";
-  };
-  sops.secrets.CLOUDFLARE_DNS_API_TOKEN.sopsFile =
-    lib.mkForce ../../../secrets/shared/cloudflare-fifrex.yaml;
+  # No Codeman hub here: the only hub is lenovo (docs/hosts-roles.md). Codex and Claude
+  # run directly in tmux. The fifrex.com Cloudflare token stays in secrets/shared/cloudflare-fifrex.yaml
+  # for any future use of that zone.
 
   system.nixos.label = "fifrex";
   systemd.defaultUnit = "multi-user.target";

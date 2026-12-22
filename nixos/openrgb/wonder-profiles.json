@@ -27,7 +27,27 @@
       }
     },
     {"name": "Firefox", "match": ["firefox"], "mode": "image", "color": "rainbow", "g213Color": "#FF7139", "icon": ["firefox", "org.mozilla.firefox"], "image": "images/firefox.png"},
-    {"name": "Kitty", "match": ["kitty"], "mode": "image", "color": "#FF8000", "icon": ["kitty"], "image": "images/kitty.png"},
+    {
+      "name": "Kitty",
+      "match": ["kitty"],
+      "mode": "keys",
+      "color": "#FF8000",
+      "icon": ["kitty"],
+      "keyProfile": {
+        "background": "#202020",
+        "modifierColor": "#0064FF",
+        "keyColor": "#FF0000",
+        "modifiers": ["left_ctrl", "right_ctrl", "left_shift", "right_shift", "left_alt", "right_alt"],
+        "keys": [
+          "esc", "f1", "f2", "f3", "f5", "f6", "f7", "f8", "f10", "f11",
+          "~", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "minus", "equals", "backspace", "home", "del",
+          "q", "w", "e", "r", "t", "u", "p", "left_bracket", "right_bracket",
+          "a", "s", "f", "g", "h", "j", "k", "l", "enter", "page_up",
+          "z", "x", "c", "v", "b", "n", "comma", "period", "slash", "page_down",
+          "o", "up", "down", "left", "right"
+        ]
+      }
+    },
     {"name": "Steam", "match": ["steam", "com.valvesoftware.Steam"], "mode": "image", "color": "#245478", "image": "images/steam.png"},
     {"name": "btop", "match": ["btop"], "mode": "image", "color": "#FF2020", "image": "images/btop.png"},
     {"name": "Gmail", "match": ["gmail", "gmail.com", "mail.google.com"], "mode": "image", "color": "#EA4335", "image": "images/gmail.png"},
