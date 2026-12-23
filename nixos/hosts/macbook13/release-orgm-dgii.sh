@@ -8,6 +8,9 @@ controller_candidate=${2:-localhost/orgm-automation_dgii-release-controller:late
 worker_candidate=${3:-localhost/orgm-automation_dgii-release-worker:latest}
 export APP_PUBLIC_ORIGIN=https://automation.or-gm.com
 export ORGM_STATE_DIR="$repo/data" ORGM_SECRETS_DIR="$repo/data/secrets"
+if [[ -s data/controller/app-login-proxy-proof ]]; then
+  export APP_LOGIN_PROOF_FILE=/app/data/app-login-proxy-proof
+fi
 export PUID="$(id -u)" PGID="$(id -g)"
 compose=(podman-compose --env-file "$repo/data/config/runtime.env" -p orgm-automation -f compose.yaml -f compose.i3.yaml -f compose.podman.yaml)
 controller=localhost/orgm-automation_controller:latest

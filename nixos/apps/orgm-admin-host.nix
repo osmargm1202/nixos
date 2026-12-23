@@ -197,6 +197,13 @@ in
     group = "nginx";
   };
 
+  services.app-login.apps = lib.mkIf config.services.app-login.enable {
+    "adm.or-gm.com" = {
+      name = "ORGM Admin";
+      sessionTtlHours = 168;
+    };
+  };
+
   services.nginx.virtualHosts = {
     "adm.or-gm.com" = {
       useACMEHost = "adm.or-gm.com";

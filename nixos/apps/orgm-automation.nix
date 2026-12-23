@@ -28,4 +28,18 @@
       sessionTtlHours = 168;
     };
   };
+
+  services.nginx = lib.mkIf (config.services.app-login.enable && config.services.orgm-automation.proxy.enable) {
+    appendHttpConfig = ''
+      map $app_login_bypass $orgm_automation_principal {
+        volatile;
+        1 "device:$remote_addr";
+        default $app_login_email;
+      }
+    '';
+    virtualHosts.${config.services.orgm-automation.domain}.locations."/".extraConfig = ''
+      proxy_set_header X-OrGM-Principal $orgm_automation_principal;
+      include /etc/orgm-automation/nginx-app-login-proof.conf;
+    '';
+  };
 }

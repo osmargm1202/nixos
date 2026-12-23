@@ -1,5 +1,18 @@
 # macbook13 (server)
 
+## AppLogin para Admin y Automation
+
+Admin y Automation usan los permisos de AppLogin en macbook13. Automation recibe del proxy
+la identidad validada por AppLogin o la del equipo reconocido por Tailscale. La credencial
+compartida vive en `~/Code/orgm-automation/data/controller/app-login-proxy-proof` y en el
+include privado de Nginx `/etc/orgm-automation/nginx-app-login-proof.conf`.
+
+El 23 de diciembre de 2026 se aplicó solo la configuración generada de Nginx con
+`/usr/local/lib/systemd/system/nginx.service.d/90-orgm-app-login.conf` y la raíz de GC
+`/nix/var/nix/gcroots/orgm-app-login-nginx`. En la próxima activación coordinada de la
+generación que incluya estos cambios, retira ese drop-in y la raíz de GC después de
+comprobar que la unidad generada incluye el acceso a ambos portales.
+
 MacBookPro14,1 (2017 13", no Touch Bar, no T2 chip). Hardware verified 2026-12-07 from the NixOS live ISO.
 
 | | |
