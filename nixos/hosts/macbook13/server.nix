@@ -26,6 +26,7 @@ in
     ../../apps/vaultwarden.nix
     ../../apps/orgm-automation.nix
     ../../apps/agentmemory-server.nix
+    ./pihole.nix
   ];
 
   options.orgm.macbook13 = {
