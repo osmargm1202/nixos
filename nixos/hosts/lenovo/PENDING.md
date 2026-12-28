@@ -130,6 +130,26 @@ virtual host (Tailscale/loopback, app-login) hacia 127.0.0.1:3080. Los cinco con
 (controller, claro, edeeste, tss, backup) se lanzaban a mano con
 `podman-compose -f compose.yaml -f compose.i3.yaml -f compose.podman.yaml --profile backups up -d`.
 
+## Codeman en modo solo-conectar (2026-12-28)
+
+Codeman (dis.or-gm.com) ya no crea ni revive sesiones: solo muestra las **ventanas de tu tmux
+(`main`) que elijas**. Lo que vive, se guarda y se restaura es tu tmux (`tmux-session`).
+
+- `services.orgm-agents.attachOnly = true` pone `CODEMAN_ATTACH_ONLY=1` (parche 0026 de orgm-amux:
+  las rutas que crean sesiones responden 403, no hay ofertas de reabrir) y arranca el servicio de
+  usuario `codeman-mirror`.
+- Elegir una ventana: `prefix + W` en tmux (o `codeman-mirror toggle|on|off`; `codeman-mirror list`).
+  Cerrar la pestaña en la web deja de mostrar esa ventana; la ventana no se toca. Cerrar la ventana
+  en tmux hace desaparecer la pestaña y no se recrea.
+- Cada pestaña es una sesión `cm-<hex>` en tu tmux con un enlace a la ventana (no un grupo de
+  sesiones: resurrect lo confundiría con la original). `tmux-session` (merge/attach) y el snapshot
+  (`agents.py save`) las ignoran. Las ventanas elegidas se recuerdan por nombre en
+  `~/.local/state/codeman-mirror/chosen` (resurrect no guarda opciones de ventana).
+- Solo lenovo corre Codeman. En slci se detuvo el `codeman-ta --watch` viejo y se quitó el hook
+  `after-new-window`; sus sesiones `-L codeman` y la de nextcloud (`-L codeman-remote`) siguen vivas.
+- Queda la sesión propia de Codeman `w1-calc` (`-L codeman`, creada desde la web el 2026-12-25):
+  no está en `main`.
+
 ## Pendiente
 
 - **ORGM Automation** se volvió a levantar el 2026-12-07 16:17 con `podman-compose` (rootless,
