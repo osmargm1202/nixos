@@ -233,7 +233,10 @@ in
       ]
     )
     ++ lib.optionals (hasProgram "git") [ pkgs.git ]
-    ++ lib.optionals (hasProgram "tmux") [ pkgs.tmux ]
+    # kitty-servidores (Win+Shift+Enter) SSHes from kitty (TERM=xterm-kitty) into
+    # every host and runs tmux there; without this terminfo tmux aborts with
+    # "missing or unsuitable terminal: xterm-kitty" on hosts without kitty.
+    ++ lib.optionals (hasProgram "tmux") [ pkgs.tmux pkgs.kitty.terminfo ]
     ++ lib.optionals (hasProgram "sops") [ pkgs.sops ]
     ++ lib.optionals (hasProgram "development") [
       pkgs.python3
