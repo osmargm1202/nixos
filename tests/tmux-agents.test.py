@@ -187,6 +187,25 @@ class AgentsTest(unittest.TestCase):
                 expected = ['/native/codex', *(['--no-daemon'] if inside else []), 'resume', SID]
                 self.assertEqual(execute.call_args.args[1], expected)
 
+    def test_snapshot_never_records_codeman_mirror_views(self):
+        # cm-* are the per-tab views codeman-mirror makes of chosen windows; they vanish with the tab.
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(agents, 'processes', return_value={}), \
+                patch.object(agents, 'tmux', return_value=''):
+            snapshot = Path(directory) / 'snap'
+            rows = [
+                'pane\tmain\t1\t1\t:*\t0\tx\t:/home\t1\tbash\t:',
+                'pane\tcm-000000c\t1\t1\t:*\t0\tx\t:/home\t1\tbash\t:',
+                'window\tmain\t1\t:w\t1\t:*\tlayout\toff',
+                'window\tcm-000000c\t1\t:w\t1\t:*\tlayout\toff',
+                'grouped_session\tcm-000000c\tmain\t:\t:',
+                'state\tcm-000000c\tmain',
+            ]
+            snapshot.write_text('\n'.join(rows) + '\n')
+            agents.save(snapshot)
+            kept = snapshot.read_text().splitlines()
+            self.assertEqual(kept, [rows[0], rows[2]])
+
 
 if __name__ == '__main__':
     unittest.main()

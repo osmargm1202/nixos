@@ -265,6 +265,9 @@ def save(snapshot):
     lines = []
     for line in snapshot.read_text().splitlines():
         fields = line.split('\t')
+        # cm-* sessions are codeman-mirror's per-tab views of chosen windows; they vanish with the tab.
+        if len(fields) > 1 and fields[0] in ('pane', 'window', 'grouped_session', 'state') and fields[1].startswith('cm-'):
+            continue
         if len(fields) == 11 and fields[0] == 'pane':
             found = panes.get((fields[1], fields[2], fields[5]))
             if found:

@@ -39,6 +39,9 @@ in {
     dns.manage = true;
     domain = "dis.or-gm.com";
     description = "Diseño: cálculo, planos y modelado";
+    # Codeman only shows the tmux windows chosen with `codeman-mirror` (prefix + W in tmux): it starts
+    # nothing and revives nothing. The owner's tmux (session main) is where sessions live and are restored.
+    attachOnly = true;
     settings.CODEMAN_NEW_SESSION_AGENTS = "codex,claude,pi";
   };
   # System sops must read its age key from the root disk: /home is a separate partition and the

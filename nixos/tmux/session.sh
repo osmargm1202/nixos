@@ -10,12 +10,14 @@ merge_sessions() {
   tmux_cmd list-sessions >/dev/null 2>&1 || return 0
   if ! tmux_cmd has-session -t =main 2>/dev/null; then
     best=$(tmux_cmd list-sessions -F '#{session_windows} #{session_id} #{session_name}' |
-      { grep -v ' __orgm_restore__$' || true; } | sort -rn | awk 'NR == 1 { print $2 }')
+      { grep -v -e ' __orgm_restore__$' -e ' cm-' || true; } | sort -rn | awk 'NR == 1 { print $2 }')
     [[ -n $best ]] || return 0
     tmux_cmd rename-session -t "$best" main
   fi
   while read -r id name; do
-    [[ $name == main || $name == __orgm_restore__ ]] && continue
+    # cm-* are the per-tab views codeman-mirror makes of chosen windows (a tmux session group);
+    # they own no windows of their own and vanish with their web tab.
+    [[ $name == main || $name == __orgm_restore__ || $name == cm-* ]] && continue
     # Clients on the folded session follow its windows instead of being dropped.
     while read -r client; do
       [[ -n $client ]] && tmux_cmd switch-client -c "$client" -t =main 2>/dev/null || true
