@@ -16,8 +16,9 @@ in
     # Dota 2 bot's MinIO (the bot and PostgreSQL are native, see dota-bot.nix) and its web.
     discord-dota = stack ../../../server/stacks/fifrex-discord-dota.yaml { workDir = "/home/aj/discord-dota"; };
     discord-dota-web = stack ../../../server/stacks/fifrex-discord-dota-web.yaml { workDir = "/home/aj/discord-dota-web"; };
-    # RSS to Discord (no native package).
-    feedcord = stack ../../../server/stacks/fifrex-feedcord.yaml { workDir = "/home/aj/feedcord"; };
+    # YouTube/Reddit to Discord (osmargm1202/feedhook). Replaces FeedCord; for another Discord
+    # channel copy the directory + this compose file with a new name.
+    dota-feed = stack ../../../server/stacks/feedhook-dota.yaml { workDir = "/home/osmarg/Code/dota-feed"; owner = "osmarg"; };
   };
 
   # Resend key for the mail digests, rendered where the compose env_file expects it.

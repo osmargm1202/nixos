@@ -1,0 +1,20 @@
+# feedhook (YouTube/Reddit -> Discord webhook), instancia "Dota Feed".
+# Código y datos: https://github.com/osmargm1202/feedhook, checkout en /home/osmarg/Code/dota-feed
+# (config.json, .env con CHANNEL_URL y state/ viven ahí, fuera de este repo).
+name: dota-feed
+services:
+  feedhook:
+    image: python:3.13-alpine
+    container_name: dota-feed
+    restart: always
+    working_dir: /app
+    user: "1000:1000"
+    command: ["python", "-u", "/app/feedhook.py"]
+    env_file: .env
+    environment:
+      FEEDHOOK_DIR: /app
+      TZ: America/Santo_Domingo
+    volumes:
+      - ./feedhook.py:/app/feedhook.py:ro
+      - ./config.json:/app/config.json:ro
+      - ./state:/app/state
