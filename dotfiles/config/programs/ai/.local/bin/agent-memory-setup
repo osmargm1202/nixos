@@ -69,6 +69,13 @@ health() {
   elif [[ -z $secret ]]; then
     say "  autenticación: SIN secreto en este equipo"
   fi
+  # Prueba real del MCP: el servidor puede responder y aun así no arrancar el lanzador del agente.
+  local init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
+  if { printf '%s\n' "$init"; sleep 3; } | timeout 20 "$HOME/.local/bin/agent-memory-mcp" 2>/dev/null | grep -q '"serverInfo"'; then
+    say "  MCP local: ok"
+  else
+    say "  MCP local: FALLA (~/.local/bin/agent-memory-mcp)"
+  fi
   local pending; pending=$(find "$SPOOL" -maxdepth 1 -name '*.md' 2>/dev/null | wc -l)
   say "  notas pendientes en el spool: $pending"
 }

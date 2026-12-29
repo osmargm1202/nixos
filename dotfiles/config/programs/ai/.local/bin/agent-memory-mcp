@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
 # agent-memory-mcp — arranca el MCP de agentmemory leyendo URL y secreto de ~/.agentmemory/.env.
 # Así el MCP funciona aunque el agente se haya abierto sin el entorno (daemon de Codex, escritorio, systemd).
+#
+# Usa el paquete ya instalado por agent-memory-setup (versión fijada). No usar `npx -y` aquí: resuelve
+# e instala en cada arranque, y varias sesiones a la vez chocan en ~/.npm/_npx (ENOTEMPTY) o superan los
+# 30 s que espera el agente, que se queda sin memoria (incidente de Lenovo, 2026-12).
 set -euo pipefail
 export PATH="$HOME/.local/bin:$HOME/.local/state/nix/profiles/agent-node/bin:$PATH:$HOME/.bun/bin:$HOME/.npm-global/bin"
 if [[ -r $HOME/.agentmemory/.env ]]; then set -a; . "$HOME/.agentmemory/.env"; set +a; fi
 export AGENTMEMORY_FORCE_PROXY="${AGENTMEMORY_FORCE_PROXY:-1}"
-exec npx -y @agentmemory/mcp "$@"
+for root in "$HOME/.bun/install/global/node_modules" "$HOME/.npm-global/lib/node_modules"; do
+  entry="$root/@agentmemory/agentmemory/dist/standalone.mjs"
+  [[ -r $entry ]] && exec node "$entry" "$@"
+done
+echo "agent-memory-mcp: falta @agentmemory/agentmemory; ejecuta agent-memory-setup" >&2
+exit 1
