@@ -7,11 +7,12 @@ la identidad validada por AppLogin o la del equipo reconocido por Tailscale. La 
 compartida vive en `~/Code/orgm-automation/data/controller/app-login-proxy-proof` y en el
 include privado de Nginx `/etc/orgm-automation/nginx-app-login-proof.conf`.
 
-El 23 de diciembre de 2026 se aplicó solo la configuración generada de Nginx con
-`/usr/local/lib/systemd/system/nginx.service.d/90-orgm-app-login.conf` y la raíz de GC
-`/nix/var/nix/gcroots/orgm-app-login-nginx`. En la próxima activación coordinada de la
-generación que incluya estos cambios, retira ese drop-in y la raíz de GC después de
-comprobar que la unidad generada incluye el acceso a ambos portales.
+El 23 de diciembre de 2026 se aplicó solo la configuración generada de Nginx con un drop-in
+manual (`/usr/local/lib/systemd/system/nginx.service.d/90-orgm-app-login.conf`) que fijaba
+`ExecStart` a una `nginx.conf` vieja. El 29 de diciembre de 2026, al añadir el vhost
+`pihole.local`, se comprobó que la unidad generada ya incluye ambos portales y se retiró el
+drop-in (copia en `/root/old-nginx-dropin/`) y la raíz de GC `orgm-app-login-nginx`. Si vuelve a
+aparecer un drop-in con `ExecStart=` en esa carpeta, los cambios de Nginx del repo no se aplican.
 
 MacBookPro14,1 (2017 13", no Touch Bar, no T2 chip). Hardware verified 2026-12-07 from the NixOS live ISO.
 
