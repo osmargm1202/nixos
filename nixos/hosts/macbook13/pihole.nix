@@ -7,6 +7,7 @@
 { config, lib, pkgs, ... }:
 let
   lan = "wlp2s0"; # macbook13 is Wi-Fi only (BCM4350)
+  lanIp = "10.0.0.58"; # DHCP reservation for this MAC in the router
   webPort = 8086; # 80/443 belong to the local nginx
 in
 {
@@ -19,6 +20,10 @@ in
         listeningMode = "ALL";
         upstreams = [ "1.1.1.1" "1.0.0.1" "8.8.8.8" ];
         cache.size = 10000;
+        # Local DNS: names the LAN resolves through Pi-hole itself, no Tailscale needed.
+        # Pi-hole answers them even though they do not exist upstream. The web UI listens
+        # on webPort, so the address is http://pihole.lan:8086/admin.
+        hosts = [ "${lanIp} pihole.lan pihole" ];
       };
       webserver.port = toString webPort;
     };
