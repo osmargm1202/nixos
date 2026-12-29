@@ -22,8 +22,8 @@ in
         cache.size = 10000;
         # Local DNS: names the LAN resolves through Pi-hole itself, no Tailscale needed.
         # Pi-hole answers them even though they do not exist upstream. The web UI listens
-        # on webPort; nginx (below) lets http://pihole.local reach it without port or /admin.
-        hosts = [ "${lanIp} pihole.local" ];
+        # on webPort; nginx (below) lets http://pihole.lan reach it without port or /admin.
+        hosts = [ "${lanIp} pihole.lan" ];
       };
       webserver.port = toString webPort;
     };
@@ -55,9 +55,9 @@ in
     DNS = [ "1.1.1.1" "8.8.8.8" ];
   };
 
-  # http://pihole.local -> the Pi-hole web UI (plain HTTP, LAN only; the firewall below
+  # http://pihole.lan -> the Pi-hole web UI (plain HTTP, LAN only; the firewall below
   # opens 80 on the Wi-Fi interface and the Tailscale rules are untouched).
-  services.nginx.virtualHosts."pihole.local" = {
+  services.nginx.virtualHosts."pihole.lan" = {
     listen = [ { addr = "0.0.0.0"; port = 80; } ];
     locations."= /".return = "302 /admin/";
     locations."/" = {
