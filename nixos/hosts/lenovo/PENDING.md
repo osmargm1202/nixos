@@ -130,6 +130,22 @@ virtual host (Tailscale/loopback, app-login) hacia 127.0.0.1:3080. Los cinco con
 (controller, claro, edeeste, tss, backup) se lanzaban a mano con
 `podman-compose -f compose.yaml -f compose.i3.yaml -f compose.podman.yaml --profile backups up -d`.
 
+## CloudCLI sustituye a Codeman en Lenovo (2026-12-30)
+
+`dis.or-gm.com` ya sirve **CloudCLI** (`@cloudcli-ai/cloudcli`, fijado en `services.cloudcli.version`), no
+Codeman. Módulo: `nixos/apps/cloudcli.nix`; servicio de usuario `cloudcli` en `127.0.0.1:3000`, instalado
+desde npm en `~/.local/share/cloudcli` (se reinstala solo al cambiar versión o ABI de node). TLS, nginx solo
+Tailscale y DNS siguen viniendo de `services.orgm-agents` (su `port` es el upstream de nginx). Codeman está
+apagado (`systemd.user.services.codeman.enable = false`, `attachOnly` off); su estado sigue en `~/.codeman`.
+- Desplegar con `nh os switch path:/home/osmarg/Hobby/nixos -H lenovo-server`: `sudo nixos-rebuild` evalúa como
+  root y no puede bajar `orgm-amux` (repo privado, sin credenciales de root).
+- CloudCLI tiene su propio login: el primer visitante crea la cuenta. Verificar con
+  `curl -s https://dis.or-gm.com/api/auth/status` (`needsSetup` debe ser `false`).
+- CloudCLI no refleja las ventanas de tmux: lee `~/.claude` y `~/.codex` y reanuda sesiones con su propio
+  proceso. No abrir la misma sesión a la vez en tmux y en la web.
+- Pendiente: quitar `services.orgm-agents` por completo (mover ACME/nginx/DNS a un módulo propio) y limpiar
+  las sesiones `cm-*` de tmux que dejó `codeman-mirror`; probar en SLCI; actualizar `docs/hosts-roles.md`.
+
 ## Codeman en modo solo-conectar (2026-12-28)
 
 Codeman (dis.or-gm.com) ya no crea ni revive sesiones: solo muestra las **ventanas de tu tmux
