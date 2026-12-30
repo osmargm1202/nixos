@@ -24,6 +24,7 @@ in {
     ../../apps/wifi-profiles.nix
     ../../apps/nextcloud-server.nix
     ../../apps/orgm-agents.nix
+    ../../apps/cloudcli.nix
   ];
 
   # Retain headless services and CLI tools without building a desktop session.
@@ -39,11 +40,14 @@ in {
     dns.manage = true;
     domain = "dis.or-gm.com";
     description = "Diseño: cálculo, planos y modelado";
-    # Codeman only shows the tmux windows chosen with `codeman-mirror` (prefix + W in tmux): it starts
-    # nothing and revives nothing. The owner's tmux (session main) is where sessions live and are restored.
-    attachOnly = true;
+    # Codeman is retired here (2026-12-30): CloudCLI is the hub's backend. This module still gives
+    # the TLS cert, the tailnet-only nginx vhost and the DNS record for dis.or-gm.com; nginx proxies
+    # to services.orgm-agents.port, where CloudCLI listens.
+    attachOnly = lib.mkForce false;
     settings.CODEMAN_NEW_SESSION_AGENTS = "codex,claude,pi";
   };
+  services.cloudcli.enable = true;
+  systemd.user.services.codeman.enable = false;
   # System sops must read its age key from the root disk: /home is a separate partition and the
   # systemd initrd activates secrets before it is mounted (502 incident, 2026-12-07).
   sops.age.keyFile = "/var/lib/sops-nix/key.txt";
