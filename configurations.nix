@@ -18,7 +18,7 @@ in
 {
   inherit (historical) profiles;
   aliases.orgm = "osmar";
-  configurations = {
+  configurations = rec {
     thinkpad11e = {
       role = "desktop";
       hostName = "thinkpad11e";
@@ -131,6 +131,16 @@ in
         # The zen 7.0.10 pin from the NVIDIA module no longer builds its module tree
         # on 26.11 ("modules.cer" missing): use the stable 6.18 kernel of 26.11 here.
         ({ lib, pkgs, ... }: { boot.kernelPackages = lib.mkForce pkgs.linuxPackages; })
+      ];
+    };
+    # Same desktop as `osmar`, on a freshly formatted NVMe: btrfs subvolumes declared by
+    # disko (nixos/hosts/orgm/disk.nix). Used only for the reinstall; see nixos/hosts/orgm/RESTORE.md.
+    osmar-btrfs = osmar // {
+      hardware = ./nixos/hosts/orgm/hardware-configuration-btrfs.nix;
+      extraModules = osmar.extraModules ++ [
+        ./nixos/hosts/orgm/disk.nix
+        # x13 drives the reinstall over SSH; without this key the first boot is unreachable.
+        { users.users.osmarg.openssh.authorizedKeys.keys = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHIaWnTcqaZAzKZc1xUw5SQ3leR7Tow6ZI+A5plkBoig osmarg@x13" ]; }
       ];
     };
     orgm-ryoku = historical.configurations.orgm-ryoku // {
