@@ -37,6 +37,18 @@
     fsType = "ext4";
   };
 
+  # HDD de archivo frío (WD 500 GB, btrfs). nofail: arranca aunque el disco no esté.
+  fileSystems."/home/osmarg/Archivo" = {
+    device = "/dev/disk/by-uuid/61bbb736-3928-4393-bb13-3ad7462a7409";
+    fsType = "btrfs";
+    options = [
+      "compress=zstd:3"
+      "noatime"
+      "nofail"
+      "x-systemd.device-timeout=10s"
+    ];
+  };
+
   fileSystems."/" = {
     device = "/dev/disk/by-uuid/8417da22-d554-4f06-ab91-f384ddfb3df4";
     fsType = "ext4";
