@@ -44,6 +44,10 @@
     ];
   };
 
+  # System sops reads its age key from /home/osmarg/.config/sops during activation, which
+  # runs in the initrd: without /home there, /run/secrets stays empty and ACME fails at boot.
+  fileSystems."/home".neededForBoot = true;
+
   swapDevices = [ ];
 
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";

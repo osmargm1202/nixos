@@ -60,7 +60,9 @@ Then, still inside the installer (`ssh root@<LAN-IP>`), before rebooting:
 1. Mount the HDD **read-only** if it is needed during the restore: `mount -o ro /dev/disk/by-uuid/61bbb736-3928-4393-bb13-3ad7462a7409 /mnt/hdd`.
 2. Set the user's password (the declared user has none): `nixos-enter --root /mnt -c 'passwd osmarg'` (owner types it).
 3. Restore the age key first so system sops can decrypt on first boot:
-   `install -D -m600 -o 1000 -g 100 /mnt/hdd/<backup>/sops-age-keys.txt /mnt/home/osmarg/.config/sops/age/keys.txt`.
+   osmarg is uid 1000, gid 1000 (not 100), and the parent directories must be theirs too or Home Manager cannot write:
+   `install -d -m700 -o 1000 -g 1000 /mnt/home/osmarg/.config{,/sops,/sops/age}` and then
+   `install -m600 -o 1000 -g 1000 /mnt/hdd/<backup>/<path of keys.txt> /mnt/home/osmarg/.config/sops/age/keys.txt`.
    Also restore `/etc/ssh/ssh_host_*`, `/var/lib/tailscale`, `/var/lib/bluetooth`, `/etc/NetworkManager/system-connections`
    into `/mnt` with the original owners and modes (the old host keys keep `known_hosts` valid everywhere).
 4. Reboot (`--phases reboot` or `reboot`) and `ssh osmarg@osmar` over Tailscale.
@@ -85,3 +87,4 @@ browser/webapp/VS Code profiles, Steam `config`/`userdata`/`compatdata`, root st
 Code/calc*, hvac-ep200 which has no remote, Server/mac/orgm-automation, Server/slci/slc-manage).
 The HDD had about 80 GB free after Nextcloud on 2026-12-31; its SMART was PASSED (0 reallocated, 60 038 power-on hours).
 Owner decision: no second copy elsewhere; the HDD is the single copy.
+Owner decision (2026-12-31): no LUKS on osmar (games and processing desktop); LUKS is for envy, x13 and laptops.
