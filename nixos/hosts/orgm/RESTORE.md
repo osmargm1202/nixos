@@ -42,6 +42,13 @@ These large dirs may instead stay on the HDD and be used in place (`~/Archivo` i
    hand the closure to nixos-anywhere (`--build-on local`).
 5. RAM: osmar has 31 GB, enough for kexec.
 
+## Final resync (right before kexec, with the owner's apps closed)
+The backup in `~/Archivo/respaldo-2026-12-31/` (home 50 GB, root 8 MB, config-old 5 GB) was verified on 2026-12-31 16:15; only live files differed
+(`.claude`, Steam `config`, webapps, `.var/app`, syncthing, tailscale). Re-run `sudo bash ~/Archivo/respaldo-2026-12-31/resync-final.sh` on osmar
+(incremental, a few minutes; the log is root-only: `.respaldo.log`) after closing the browser, Steam, Syncthing and every agent except yours, then
+re-run the dry-run comparison. The Nextcloud copy (`~/Archivo/Nextcloud`, journal included) was verified identical with the client closed;
+keep that client closed. Originals are NOT deleted by hand: the format wipes them.
+
 ## Dry checks (safe, no disk touched)
 ```sh
 nix build .#nixosConfigurations.osmar-btrfs.config.system.build.toplevel --no-link   # already built 2026-12-31
@@ -62,7 +69,8 @@ Then, still inside the installer (`ssh root@<LAN-IP>`), before rebooting:
 3. Restore the age key first so system sops can decrypt on first boot:
    osmarg is uid 1000, gid 1000 (not 100), and the parent directories must be theirs too or Home Manager cannot write:
    `install -d -m700 -o 1000 -g 1000 /mnt/home/osmarg/.config{,/sops,/sops/age}` and then
-   `install -m600 -o 1000 -g 1000 /mnt/hdd/<backup>/<path of keys.txt> /mnt/home/osmarg/.config/sops/age/keys.txt`.
+   `install -m600 -o 1000 -g 1000 /mnt/hdd/respaldo-2026-12-31/home/age-keys.txt /mnt/home/osmarg/.config/sops/age/keys.txt`.
+   (The original `keys.txt` is a symlink into `~/Nextcloud/Documentos/keys/age.txt`; `age-keys.txt` is a real, byte-identical copy, so it works before Nextcloud is synced.)
    Also restore `/etc/ssh/ssh_host_*`, `/var/lib/tailscale`, `/var/lib/bluetooth`, `/etc/NetworkManager/system-connections`
    into `/mnt` with the original owners and modes (the old host keys keep `known_hosts` valid everywhere).
 4. Reboot (`--phases reboot` or `reboot`) and `ssh osmarg@osmar` over Tailscale.
