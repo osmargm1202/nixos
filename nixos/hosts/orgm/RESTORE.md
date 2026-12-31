@@ -32,7 +32,11 @@ These large dirs may instead stay on the HDD and be used in place (`~/Archivo` i
    If there is no cable, boot a NixOS minimal USB instead and run only the `disko,install` phases.
 3. x13's key `osmarg@x13` already enters osmar (`ssh osmarg@osmar` over Tailscale, tested 2026-12-31) and is declared
    for the new system in `configurations.nix` (`osmar-btrfs`). kexec needs root: use `--ssh-option` with a root-capable
-   user (`osmarg` with sudo; the owner supplies the sudo password when asked, never store it).
+   user. nixos-anywhere needs passwordless sudo for a non-root user: ask the owner for the sudo password once, add a temporary
+   `/etc/sudoers.d/zz-reinstall` (`osmarg ALL=(ALL) NOPASSWD:ALL`) on osmar over SSH, and never store the password. The disk is
+   wiped by the install, so the file disappears with it.
+   Gate file: do not start any destructive phase until `~/Archivo/respaldo-2026-12-31/LISTO` exists on osmar (written by the
+   osmar session after the backup was verified) and the owner has said "formatea" with the cable plugged in.
 4. `claude auth login` is valid on x13 and `~/Hobby/nixos` there equals `origin/main` after this work is pushed.
    The private flake input `dota-stats` cannot be fetched as root: build as the user (`nix build` first), then
    hand the closure to nixos-anywhere (`--build-on local`).
