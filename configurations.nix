@@ -116,9 +116,14 @@ in
       hardware = ./nixos/hosts/orgm-server/hardware-configuration.nix;
       extraModules = [ ./nixos/hosts/orgm-server/default.nix ];
     };
+    # btrfs subvolumes declared by disko (nixos/hosts/orgm/disk.nix), reinstalled 2026-12-31.
     osmar = historical.configurations.orgm-hyprland // {
       hostName = "osmar";
+      hardware = ./nixos/hosts/orgm/hardware-configuration-btrfs.nix;
       extraModules = historical.configurations.orgm-hyprland.extraModules ++ [
+        ./nixos/hosts/orgm/disk.nix
+        # x13 drives reinstalls over SSH; without this key the first boot is unreachable.
+        { users.users.osmarg.openssh.authorizedKeys.keys = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHIaWnTcqaZAzKZc1xUw5SQ3leR7Tow6ZI+A5plkBoig osmarg@x13" ]; }
         ./nixos/profiles/server-ssh-aliases.nix
         ./nixos/profiles/multi-desktop.nix
         ./nixos/profiles/gnome.nix
@@ -133,19 +138,15 @@ in
         ({ lib, pkgs, ... }: { boot.kernelPackages = lib.mkForce pkgs.linuxPackages; })
       ];
     };
-    # Same desktop as `osmar`, on a freshly formatted NVMe: btrfs subvolumes declared by
-    # disko (nixos/hosts/orgm/disk.nix). Used only for the reinstall; see nixos/hosts/orgm/RESTORE.md.
-    osmar-btrfs = osmar // {
-      hardware = ./nixos/hosts/orgm/hardware-configuration-btrfs.nix;
-      extraModules = osmar.extraModules ++ [
-        ./nixos/hosts/orgm/disk.nix
-        # x13 drives the reinstall over SSH; without this key the first boot is unreachable.
-        { users.users.osmarg.openssh.authorizedKeys.keys = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHIaWnTcqaZAzKZc1xUw5SQ3leR7Tow6ZI+A5plkBoig osmarg@x13" ]; }
-      ];
-    };
+    # Name used by the reinstall runbook (nixos/hosts/orgm/RESTORE.md); same system.
+    osmar-btrfs = osmar;
     orgm-ryoku = historical.configurations.orgm-ryoku // {
       hostName = "osmar";
-      extraModules = historical.configurations.orgm-ryoku.extraModules ++ [ { orgm.personalDesktop.enable = true; } ];
+      hardware = ./nixos/hosts/orgm/hardware-configuration-btrfs.nix;
+      extraModules = historical.configurations.orgm-ryoku.extraModules ++ [
+        ./nixos/hosts/orgm/disk.nix
+        { orgm.personalDesktop.enable = true; }
+      ];
     };
     ero = historical.configurations.ero-i3;
     jarq = jarqMultimedia;
