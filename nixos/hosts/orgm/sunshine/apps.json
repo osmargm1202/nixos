@@ -117,24 +117,6 @@
       "exit-timeout": 15
     },
     {
-      "name": "Super Mario Bros. Wonder – Nintendo Switch 2 Edition",
-      "working-dir": "@home@/Apps/lichii-linux-x86_64-pgo",
-      "image-path": "@config@/sunshine/moonlight-covers/super-mario-bros-wonder-switch-2.png",
-      "cmd": "python3 \"@config@/sunshine/session/launch.py\" @home@/Apps/lichii-linux-x86_64-pgo/tools/launch-lichii.sh --fullscreen --game \"@home@/Games/SSD/ROMs/S2/Super Mario Bros Wonders Switch 2 Edition [010015100B514000].nup\"",
-      "auto-detach": false,
-      "wait-all": true,
-      "exit-timeout": 15
-    },
-    {
-      "name": "Resident Evil 4 Gold Edition",
-      "working-dir": "@home@/Apps/lichii-linux-x86_64-pgo",
-      "image-path": "@config@/sunshine/moonlight-covers/resident-evil-4-gold.png",
-      "cmd": "python3 \"@config@/sunshine/session/launch.py\" @home@/Apps/lichii-linux-x86_64-pgo/tools/launch-lichii.sh --fullscreen --game \"@home@/Games/SSD/ROMs/S2/Resident Evil 4 Gold Edition [0400569027BF4000].nup\"",
-      "auto-detach": false,
-      "wait-all": true,
-      "exit-timeout": 15
-    },
-    {
       "name": "Mario Kart World",
       "working-dir": "@home@/Apps/lichii-linux-x86_64-pgo",
       "image-path": "@config@/sunshine/moonlight-covers/mario-kart-world.png",
