@@ -302,6 +302,12 @@ in
     enableBashIntegration = true;
   };
   programs.git.enable = hasProgram "git";
+  # `gh auth setup-git` writes an absolute store path to ~/.gitconfig that breaks after an
+  # upgrade or reinstall. Declared here it always follows the installed gh; the token stays
+  # in the keyring. Needed to fetch private inputs (dota-stats).
+  programs.git.config.credential = lib.genAttrs [ "https://github.com" "https://gist.github.com" ] (_: {
+    helper = "!${lib.getExe pkgs.gh} auth git-credential";
+  });
 
   # networking.wireless.enable = true;  # Enables wireless support via wpa_supplicant.
 
