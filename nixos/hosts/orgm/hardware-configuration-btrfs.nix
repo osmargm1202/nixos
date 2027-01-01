@@ -1,6 +1,6 @@
 # Hand-maintained hardware file for the btrfs reinstall (`osmar-btrfs`). The system
 # filesystems (/, /home, /nix, /var/log, /boot, swap file) come from disk.nix (disko);
-# only the cold-storage HDD is declared here. Do not use --generate-hardware-config.
+# only the cold-storage HDD and the games SSD are declared here. Do not use --generate-hardware-config.
 {
   config,
   lib,
@@ -38,6 +38,19 @@
     fsType = "btrfs";
     options = [
       "compress=zstd:3"
+      "noatime"
+      "nofail"
+      "x-systemd.device-timeout=10s"
+    ];
+  };
+
+  # SSD SATA de juegos (P3-512, btrfs): ROMs, juegos ligeros y una biblioteca de Steam.
+  # El punto de montaje vacío lleva `chattr +i` para que nada se escriba en el NVMe si falta.
+  fileSystems."/home/osmarg/Games/SSD" = {
+    device = "/dev/disk/by-uuid/41b9924f-27ef-424f-865d-3af0f5833533";
+    fsType = "btrfs";
+    options = [
+      "compress=zstd:1"
       "noatime"
       "nofail"
       "x-systemd.device-timeout=10s"

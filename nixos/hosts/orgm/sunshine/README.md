@@ -27,7 +27,7 @@ antes de volver a activar Home Manager. Tras activar un cambio de catálogo,
 reinicia `sunshine.service` cuando puedas interrumpir la transmisión.
 
 El lanzador de Lichii vive en `~/Apps/lichii-linux-x86_64-pgo/tools/launch-lichii.sh`
-y las entradas de emulación apuntan a juegos en `~/Games/S2`. Restaura estos
+y las entradas de emulación apuntan a juegos en `~/Games/SSD/ROMs/S2`. Restaura estos
 archivos desde su propia copia antes de usar esas entradas. Los juegos de Steam
 requieren Steam y sus instalaciones locales.
 

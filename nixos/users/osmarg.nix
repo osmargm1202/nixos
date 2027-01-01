@@ -72,6 +72,7 @@ in
       "org.gnome.SimpleScan"
       "org.inkscape.Inkscape"
       "org.libreoffice.LibreOffice"
+      "org.qbittorrent.qBittorrent"
       "org.sqlitebrowser.sqlitebrowser"
       "org.videolan.VLC"
       "com.github.johnfactotum.Foliate"
