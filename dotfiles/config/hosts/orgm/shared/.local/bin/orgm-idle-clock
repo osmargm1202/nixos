@@ -3,7 +3,9 @@
 import json
 import os
 from pathlib import Path
+import random
 import select
+import shutil
 import signal
 import socket
 import subprocess
@@ -43,6 +45,44 @@ def caffeine_clock_allowed():
         return not any(client.get('inhibitingIdle') and client.get('mapped') and not client.get('hidden') for client in clients)
     except (OSError, ValueError, subprocess.SubprocessError):
         return False
+
+
+def locked():
+    try:
+        result = subprocess.run(['hyprctl', 'locked'], capture_output=True, text=True, timeout=2)
+        return result.stdout.strip() == 'true'
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def saver_videos():
+    """Wallpaper videos as file URLs: the last one used first, the rest shuffled."""
+    last = ''
+    try:
+        last = subprocess.run(['hypr-current-wallpaper', '--video'], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    library = Path.home() / 'Pictures/Wallpapers'
+    videos = [p for p in library.glob('*') if p.suffix.lower() in ('.mp4', '.mkv', '.webm', '.mov', '.m4v')
+              and p.is_file() and str(p) != last] if library.is_dir() else []
+    random.shuffle(videos)
+    if last and Path(last).is_file():
+        videos.insert(0, Path(last))
+    return [p.absolute().as_uri() for p in videos]
+
+
+def saver_command():
+    # The system Quickshell has no QtMultimedia; the locker's own one does.
+    env = dict(os.environ)
+    env.pop('ORGM_SAVER_VIDEOS', None)
+    player = shutil.which('orgm-qylock-qs')
+    videos = saver_videos() if player else []
+    if videos:
+        env['ORGM_SAVER_VIDEOS'] = json.dumps(videos)
+        # Probing every decoder keeps the screen black for seconds on NVIDIA.
+        env.setdefault('QT_FFMPEG_DECODING_HW_DEVICE_TYPES', 'vaapi')
+        env.setdefault('QT_FFMPEG_ENCODING_HW_DEVICE_TYPES', ',')
+    return [player if videos else 'qs', '--no-duplicate', '--path', str(config)], env
 
 
 def send(command):
@@ -125,10 +165,10 @@ def daemon():
                 command = conn.recv(128).decode().strip()
                 ok = True
                 if command in ('show', 'show-caffeine'):
-                    allowed = not gaming() and (not playing() if command == 'show' else caffeine_clock_allowed())
+                    allowed = not gaming() and not locked() and (not playing() if command == 'show' else caffeine_clock_allowed())
                     if allowed and (clock is None or clock.poll() is not None):
-                        clock = subprocess.Popen(['qs', '--no-duplicate', '--path', str(config)],
-                                                 stdin=subprocess.DEVNULL)
+                        arguments, env = saver_command()
+                        clock = subprocess.Popen(arguments, stdin=subprocess.DEVNULL, env=env)
                 elif command in ('hide', 'wake'):
                     hide()
                     if command == 'wake':

@@ -103,6 +103,11 @@ class IdleTest(unittest.TestCase):
         self.call('show-caffeine')
         self.wait(lambda: self.entries().count('clock') == 2)
 
+    def test_locked_session_does_not_start_the_saver(self):
+        self.clients.write_text('true')
+        self.call('show')
+        self.assertNotIn('clock', self.entries())
+
     def test_entering_gaming_hides_an_existing_clock(self):
         self.call('show')
         self.wait(lambda: 'clock' in self.entries())

@@ -47,7 +47,11 @@ en los tres equipos, modifica su fuente y ejecuta `nh os switch`.
 Los ajustes adicionales por equipo pueden vivir en `hypr/local.lua`,
 `sway/local.d/*.conf` e `i3/local.d/*.conf` dentro de `~/.config`.
 El perfil base de Hyprland usa Skwd Wall y retira las superficies antiguas
-cuando Skwd ya tiene un fondo. El bloqueo base usa Hyprlock.
+cuando Skwd ya tiene un fondo. El bloqueo base usa
+Qylock (`orgm-qylock lock --wallpaper`) con el video de fondo difuminado, o el
+último video usado si el fondo es una imagen. Hyprlock queda como respaldo y en
+Win+Alt+L. El protector de los 3 minutos reproduce los videos de
+`~/Pictures/Wallpapers`.
 
 HyDE aparece en el selector. Win+Shift+T abre su selector de temas instalados
 y Win+Ctrl+T abre el importador oficial en Kitty. Win+P abre el selector de

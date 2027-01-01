@@ -13,6 +13,18 @@ if [[ "$(hyprctl locked)" == true ]]; then
     exit 0
 fi
 
+# Refresh the Hyprlock background; a failure must never prevent locking.
+hypr-current-wallpaper >/dev/null 2>&1 || true
+
+# The base desktop locks with Qylock over the blurred wallpaper video. The other
+# shells keep their own locker, and Hyprlock remains the fallback.
+mode_file="$XDG_RUNTIME_DIR/orgm-shell-preview.mode"
+if [[ ! -s "$mode_file" || "$(<"$mode_file")" == base ]] && command -v orgm-qylock >/dev/null 2>&1; then
+    if orgm-qylock lock --wallpaper || [[ "$(hyprctl locked)" == true ]]; then
+        exit 0
+    fi
+fi
+
 # The idle timeout and suspend hook can both request a lock.
 locker=orgm-shell-preview
 if [[ -x /run/current-system/sw/bin/orgm-shell-hub ]]; then

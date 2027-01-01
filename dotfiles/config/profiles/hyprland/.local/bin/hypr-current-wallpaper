@@ -1,19 +1,95 @@
 #!/bin/sh
+# Point Hyprlock's background at the wallpaper currently on screen.
+# With --video, print the video on screen or, under an image, the last one used.
+# With --poster, print a small cached first frame of that same video.
 set -eu
 
 runtime_dir="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is required}"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/hypr-wallpaper"
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/orgm-lock-wallpaper"
 current="${state_dir}/current"
 fallback="${HOME}/Pictures/Wallpapers/xnm1-background.png"
+[ -f "$fallback" ] || fallback="${XDG_CONFIG_HOME:-$HOME/.config}/wallpapers/xnm1-background.png"
 out="${runtime_dir}/hypr-current-wallpaper"
 
-wallpaper="$fallback"
-if [ -s "$current" ] && [ -f "$(cat "$current")" ]; then
-  candidate="$(cat "$current")"
-  case "${candidate##*.}" in
-    avif|AVIF|bmp|BMP|gif|GIF|jpeg|JPEG|jpg|JPG|png|PNG|webp|WEBP) wallpaper="$candidate" ;;
+# Skwd owns the wallpaper and does not update the legacy state file.
+skwd_wallpaper() {
+  [ -f "${ORGM_HYPR_SKWD_MARKER:-/etc/orgm-hyprland/skwd-wall}" ] || return 0
+  timeout 2 skwd-helm current --json 2>/dev/null |
+    jq -r 'first(.outputs[] | select(.connected and (.path // "") != "") | .path) // empty' 2>/dev/null || true
+}
+
+is_video() {
+  case "${1##*.}" in
+    mp4|MP4|mkv|MKV|webm|WEBM|mov|MOV|m4v|M4V|avi|AVI) [ -f "$1" ] ;;
+    *) return 1 ;;
   esac
+}
+
+# Videos in Skwd's history, most recent first, connected outputs before others.
+skwd_video_history() {
+  [ -f "${ORGM_HYPR_SKWD_MARKER:-/etc/orgm-hyprland/skwd-wall}" ] || return 0
+  connected="$(timeout 2 skwd-helm current --json 2>/dev/null | jq -c '[.outputs[] | select(.connected) | .name]' 2>/dev/null)" || return 0
+  timeout 2 skwd-helm history --json 2>/dev/null | jq -r --argjson connected "${connected:-[]}" '
+    .outputs | to_entries | sort_by(.key as $name | $connected | index($name) == null) | .[].value
+    | (.entries[0:((.pos // .position // (.entries | length)) + 1)] | reverse)[]
+    | select(.ty == "video") | .path' 2>/dev/null || true
+}
+
+last_video() {
+  remembered="${state_dir}/last-video"
+  video="$(skwd_wallpaper)"
+  if ! is_video "$video"; then
+    video="$(skwd_video_history | while IFS= read -r candidate; do
+      if is_video "$candidate"; then printf '%s\n' "$candidate"; break; fi
+    done)"
+  fi
+  if ! is_video "$video" && [ -s "$remembered" ]; then video="$(cat "$remembered")"; fi
+  is_video "$video" || return 1
+  mkdir -p "$state_dir"
+  printf '%s\n' "$video" >"$remembered"
+  printf '%s\n' "$video"
+}
+
+# Print an image Hyprlock can load; videos become one cached frame.
+as_image() {
+  [ -f "$1" ] || return 1
+  width="${2:-}"
+  case "${1##*.}" in
+    avif|AVIF|bmp|BMP|gif|GIF|jpeg|JPEG|jpg|JPG|png|PNG|webp|WEBP) printf '%s\n' "$1" ;;
+    mp4|MP4|mkv|MKV|webm|WEBM|mov|MOV|m4v|M4V|avi|AVI)
+      key="$(printf '%s:%s' "$1" "$(stat -Lc %Y "$1")" | sha256sum | cut -d ' ' -f1)"
+      frame="${cache_dir}/${key}${width:+-$width}.jpg"
+      if [ ! -s "$frame" ]; then
+        mkdir -p "$cache_dir"
+        temporary="${cache_dir}/.${key}.$$.jpg"
+        if ! timeout 4 ffmpeg -nostdin -v error -y -i "$1" -frames:v 1 ${width:+-vf "scale=$width:-2"} -q:v 2 "$temporary" 2>/dev/null ||
+          [ ! -s "$temporary" ]; then
+          rm -f "$temporary"
+          return 1
+        fi
+        mv -f "$temporary" "$frame"
+      fi
+      printf '%s\n' "$frame"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+if [ "${1:-}" = --video ]; then
+  last_video
+  exit
 fi
 
-ln -sfn "$wallpaper" "$out"
+if [ "${1:-}" = --poster ]; then
+  as_image "$(last_video)" 1280
+  exit
+fi
+
+wallpaper="$(as_image "$(skwd_wallpaper)")" || wallpaper=""
+if [ -z "$wallpaper" ] && [ -s "$current" ]; then
+  wallpaper="$(as_image "$(cat "$current")")" || wallpaper=""
+fi
+
+ln -sfn "${wallpaper:-$fallback}" "$out"
 printf '%s\n' "$out"

@@ -201,6 +201,32 @@ class Qylock(unittest.TestCase):
                 popen.assert_called_once();self.assertEqual(len(checked),2)
         finally:os.close(held)
 
+    def test_video_lock_shows_its_poster_and_skips_slow_decoder_probes(self):
+        with tempfile.TemporaryDirectory() as d:
+            video,poster=Path(d)/'v.mp4',Path(d)/'p.jpg';video.touch();poster.touch()
+            (Path(d)/'WallpaperLock.qml').touch()
+            def run(command,**_):
+                return Mock(stdout=str({'--video':video,'--poster':poster}[command[1]])+'\n')
+            with patch.object(client.subprocess,'run',side_effect=run):
+                settings=client.wallpaper_settings(dict(self.metadata,lockQml=str(Path(d)/'lock.qml')))
+            self.assertEqual((settings['video'],settings['image']),(video.resolve().as_uri(),poster.resolve().as_uri()))
+        with patch.dict(os.environ,{'QT_FFMPEG_DECODING_HW_DEVICE_TYPES':'vdpau'}):
+            self.assertEqual(client.video_acceleration()['QT_FFMPEG_DECODING_HW_DEVICE_TYPES'],'vdpau')
+        with patch.dict(os.environ):
+            os.environ.pop('QT_FFMPEG_DECODING_HW_DEVICE_TYPES',None)
+            self.assertEqual(client.video_acceleration()['QT_FFMPEG_DECODING_HW_DEVICE_TYPES'],'vaapi')
+
+    def test_wallpaper_lock_needs_package_support_and_survives_missing_video(self):
+        with self.assertRaises(RuntimeError):client.wallpaper_settings(self.metadata)
+        qml=self.root/'qml';qml.mkdir();(qml/'WallpaperLock.qml').touch()
+        metadata=dict(self.metadata,lockQml=str(qml/'lock.qml'))
+        with patch.object(client.subprocess,'run',side_effect=OSError):
+            self.assertEqual(client.wallpaper_settings(metadata),dict(wallpaper=True,video='',image=''))
+
+    def test_pam_modules_match_the_lock_quickshell_glibc(self):
+        # A newer glibc makes pam_unix fail to load: the lock rejects every password.
+        self.assertIn('pam = lockPkgs.pam;',(ROOT/'nixos/profiles/sway/qylock.nix').read_text())
+
     def test_untrusted_lock_file_symlink_rejected(self):
         _,lock,_=client.runtime_paths();target=self.root/'unrelated';target.write_text('keep')
         lock.symlink_to(target)

@@ -86,8 +86,12 @@ ShellRoot {
                 // Acquire/paint the minimal secure surface before loading a
                 // potentially heavy skin/video; before-sleep must not wait on it.
                 active: session.secure && root.configured && !root.emergency
-                source: root.settings.themeUrl ? root.settings.themeUrl + "/Main.qml" : ""
-                onLoaded: if (root.clockVisible) idleClock.forceActiveFocus(); else item.forceActiveFocus()
+                source: root.settings.wallpaper ? Qt.resolvedUrl("WallpaperLock.qml")
+                    : root.settings.themeUrl ? root.settings.themeUrl + "/Main.qml" : ""
+                onLoaded: {
+                    if (root.settings.wallpaper) item.auth = backendAuth
+                    if (root.clockVisible) idleClock.forceActiveFocus(); else item.forceActiveFocus()
+                }
             }
             Fallback {
                 anchors.fill: parent

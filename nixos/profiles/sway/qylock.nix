@@ -12,6 +12,9 @@ let
   runtime = pkgs.callPackage ./qylock-runtime.nix {
     quickshell = lockPkgs.quickshell;
     lockQt6 = lockPkgs.qt6;
+    # PAM modules load inside this Quickshell process, so they need its glibc.
+    # A newer one fails with "Module is unknown" and nobody can unlock.
+    pam = lockPkgs.pam;
     defaultTheme = aliases.${selected} or selected;
     fprintd = config.services.fprintd.package;
     fingerprintEnabled = config.orgm.sway.fingerprint.enable;
