@@ -12,14 +12,18 @@ for _ in $(seq 1 30); do
   sleep 0.3
 done
 
-[[ "$port" == analog-input-rear-mic ]] || exit 0
+# Front and rear jacks share the same codec, and both leak playback into the mic.
+[[ "$port" == analog-input-rear-mic || "$port" == analog-input-front-mic ]] || exit 0
 output_port=$(pactl --format=json list sinks | jq -er --arg sink "$sink" \
   '.[] | select(.name == $sink) | .active_port')
-[[ "$output_port" == analog-output-lineout ]] || exit 0
+[[ "$output_port" == analog-output-lineout || "$output_port" == analog-output-headphones ]] || exit 0
 default_source=$(pactl get-default-source)
 default_sink=$(pactl get-default-sink)
 [[ "$default_source" == "$source" || "$default_source" == "$filtered_source" ]] || exit 0
 [[ "$default_sink" == "$sink" || "$default_sink" == "$filtered_sink" ]] || exit 0
+
+# At 100% the codec applies +60 dB, which clips the mic and amplifies the leakage.
+pactl set-source-volume "$source" 40%
 
 if ! pactl get-source-mute "$filtered_source" >/dev/null 2>&1; then
   pactl load-module module-echo-cancel \

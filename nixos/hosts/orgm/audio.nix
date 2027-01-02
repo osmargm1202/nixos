@@ -38,9 +38,15 @@ let
     runtimeInputs = [
       pkgs.pipewire
       pkgs.coreutils
+      pkgs.alsa-utils
     ];
     text = ''
       set -euo pipefail
+
+      # Codec auto-mute keeps the rear speakers off while front headphones are
+      # plugged in. PipeWire already mutes whichever output is not selected.
+      amixer -q -c PCH sset 'Auto-Mute Mode' Disabled ||
+        printf '%s\n' 'Could not disable codec auto-mute.' >&2
 
       for _ in $(seq 1 50); do
         if
